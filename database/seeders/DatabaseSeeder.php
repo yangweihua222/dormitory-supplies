@@ -69,21 +69,21 @@ class DatabaseSeeder extends Seeder
      * 「物资管理」= material + inbound + outbound。
      */
     private const USERS = [
-        ['username' => '张明', 'employee_no' => '1001', 'identity' => Identity::Admin,
+        ['username' => '刘天骄', 'employee_no' => '1001', 'identity' => Identity::Admin,
             'menus' => '*'],
-        ['username' => '李静', 'employee_no' => '1002', 'identity' => Identity::Supervisor,
+        ['username' => '高秀华', 'employee_no' => '1002', 'identity' => Identity::Supervisor,
             'menus' => ['dashboard', 'accommodation', 'repair', 'card', 'attendance', 'shift', 'dutylog', 'safety', 'volunteer', 'training', 'assess', 'assess-appeal', 'peer-review']],
-        ['username' => '王芳', 'employee_no' => '1003', 'identity' => Identity::Staff,
+        ['username' => '郑晓南', 'employee_no' => '1003', 'identity' => Identity::Staff,
             'menus' => ['dashboard', 'accommodation', 'repair', 'card', 'attendance', 'shift', 'dutylog', 'safety', 'volunteer', 'training', 'assess', 'assess-appeal', 'peer-review']],
-        ['username' => '陈晓',   'employee_no' => '1004', 'identity' => Identity::Staff,
+        ['username' => '马艳',   'employee_no' => '1004', 'identity' => Identity::Staff,
             'menus' => ['dashboard', 'accommodation', 'repair', 'card', 'attendance', 'shift', 'dutylog', 'safety', 'volunteer', 'training', 'assess', 'assess-appeal', 'peer-review']],
-        ['username' => '刘洋',   'employee_no' => '1005', 'identity' => Identity::Staff,
+        ['username' => '张杨',   'employee_no' => '1005', 'identity' => Identity::Staff,
             'menus' => ['dashboard', 'accommodation', 'repair', 'card', 'attendance', 'shift', 'dutylog', 'safety', 'volunteer', 'training', 'assess', 'assess-appeal', 'peer-review']],
-        ['username' => '赵磊',   'employee_no' => '1006', 'identity' => Identity::Staff,
+        ['username' => '巫昊',   'employee_no' => '1006', 'identity' => Identity::Staff,
             'menus' => ['dashboard', 'accommodation', 'repair', 'card', 'attendance', 'shift', 'dutylog', 'safety', 'volunteer', 'training', 'assess', 'assess-appeal', 'peer-review']],
-        ['username' => '孙悦', 'employee_no' => '1007', 'identity' => Identity::Staff,
+        ['username' => '徐婷婷', 'employee_no' => '1007', 'identity' => Identity::Staff,
             'menus' => ['dashboard', 'accommodation', 'repair', 'card', 'attendance', 'shift', 'dutylog', 'safety', 'volunteer', 'training', 'assess', 'assess-appeal', 'peer-review']],
-        ['username' => '周涛', 'employee_no' => '1008', 'identity' => Identity::Staff,
+        ['username' => '徐长东', 'employee_no' => '1008', 'identity' => Identity::Staff,
             'menus' => ['dashboard', 'attendance', 'shift', 'material', 'inbound', 'outbound', 'assess', 'assess-appeal', 'peer-review']],
     ];
 
@@ -325,7 +325,7 @@ class DatabaseSeeder extends Seeder
                 'private_wiring' => false, 'strip_overload' => true, 'high_wattage' => false,
                 'power_off' => true, 'trash_at_door' => false, 'smoke_blocked' => false,
                 'result' => CheckResult::ABNORMAL, 'rectify' => 'pending',
-                'external_inspector' => '物业外包人员某某', 'remark' => '发现大功率插座',
+                'external_inspector' => '物业外包人员张三', 'remark' => '发现大功率插座',
             ],
             [
                 'category' => SafetyCategory::DORM_FIRE, 'check_date' => '2026-04-12', 'room_id' => $roomA301,
@@ -381,7 +381,7 @@ class DatabaseSeeder extends Seeder
             ['示例学员一', '2023001', '大二', '2026-08-20', '协助开展宿舍楼消防疏散演练引导', 5, '表现积极'],
             ['示例学员二', '2023002', '大三', '2026-08-18', '参与消防知识海报张贴与宣传', 3, null],
             ['示例学员三', '2023004', '研一', '2026-07-10', '消防知识进班级宣讲', 4, null],
-            ['刘洋', '2023005', '大四', '2026-06-12', '消防演练现场引导与签到', 5, null],
+            ['张杨', '2023005', '大四', '2026-06-12', '消防演练现场引导与签到', 5, null],
             ['示例学员四', '2023006', '大二', '2026-05-15', '参与消防宣传海报制作', 3, null],
             ['示例学员五', '2023007', '大一', '2026-04-20', '灭火器及消防栓器材检查协助', 4, '协助完成台账'],
         ];
@@ -423,17 +423,17 @@ class DatabaseSeeder extends Seeder
         // 物资列表（含 2 条已报废；投影仪 scrap_year=2026 用于验证报废提醒待办）
         $materials = [
             // kind, sub, name, purchase, scrap, scrapped, actual_scrap, location, use, furniture, code, qty, in_at, in_by, out_at, out_by, stock
-            ['consumable', 'bedding', '棉被', 2024, 2028, false, null, 'A栋301室', 'life', null, 'BX-001', 60, '2024-09-01', '张明', null, null, 48],
-            ['consumable', 'cleaning', '消毒液', 2026, 2027, false, null, 'A栋302室', 'life', null, 'QJ-001', 30, '2026-05-10', '周涛', null, null, 22],
-            ['consumable', 'appliance', 'LED灯泡', 2025, 2027, false, null, 'B栋205室', 'office', null, 'JD-001', 200, '2025-03-15', '周涛', null, null, 165],
-            ['fixed', null, '办公桌', 2023, 2033, false, null, 'B栋206室', 'office', '桌椅类', 'GZ-001', 10, '2023-06-01', '张明', null, null, 10],
-            ['consumable', 'toiletries', '洗衣液', 2026, 2027, false, null, 'C栋410室', 'life', null, 'XH-001', 40, '2026-01-20', '张明', null, null, 12],
-            ['fixed', null, '更衣柜', 2022, 2032, true, 2026, 'C栋411室', 'life', '柜类', 'GZ-002', 8, '2022-09-01', '张明', '2026-06-01', '周涛', 0],
-            ['fixed', null, '投影仪', 2016, 2026, false, null, 'B栋206室', 'office', '其他', 'GZ-003', 2, '2016-03-01', '张明', null, null, 2],
-            ['fixed', null, '单人床', 2023, 2033, false, null, 'A栋301室', 'life', '床类', 'GZ-004', 4, '2023-09-01', '张明', null, null, 4],
-            ['fixed', null, '书桌椅', 2023, 2033, false, null, 'B栋205室', 'life', '桌椅类', 'GZ-005', 4, '2023-09-01', '张明', null, null, 4],
-            ['fixed', null, '衣柜', 2023, 2033, false, null, 'A栋302室', 'life', '柜类', 'GZ-006', 4, '2023-09-01', '张明', null, null, 4],
-            ['consumable', 'bedding', '旧床垫', 2021, 2026, true, 2026, 'D栋108室', 'life', null, 'BX-002', 20, '2021-03-01', '周涛', '2026-03-15', '周涛', 0],
+            ['consumable', 'bedding', '棉被', 2024, 2028, false, null, 'A栋301室', 'life', null, 'BX-001', 60, '2024-09-01', '刘天骄', null, null, 48],
+            ['consumable', 'cleaning', '消毒液', 2026, 2027, false, null, 'A栋302室', 'life', null, 'QJ-001', 30, '2026-05-10', '徐长东', null, null, 22],
+            ['consumable', 'appliance', 'LED灯泡', 2025, 2027, false, null, 'B栋205室', 'office', null, 'JD-001', 200, '2025-03-15', '徐长东', null, null, 165],
+            ['fixed', null, '办公桌', 2023, 2033, false, null, 'B栋206室', 'office', '桌椅类', 'GZ-001', 10, '2023-06-01', '刘天骄', null, null, 10],
+            ['consumable', 'toiletries', '洗衣液', 2026, 2027, false, null, 'C栋410室', 'life', null, 'XH-001', 40, '2026-01-20', '刘天骄', null, null, 12],
+            ['fixed', null, '更衣柜', 2022, 2032, true, 2026, 'C栋411室', 'life', '柜类', 'GZ-002', 8, '2022-09-01', '刘天骄', '2026-06-01', '徐长东', 0],
+            ['fixed', null, '投影仪', 2016, 2026, false, null, 'B栋206室', 'office', '其他', 'GZ-003', 2, '2016-03-01', '刘天骄', null, null, 2],
+            ['fixed', null, '单人床', 2023, 2033, false, null, 'A栋301室', 'life', '床类', 'GZ-004', 4, '2023-09-01', '刘天骄', null, null, 4],
+            ['fixed', null, '书桌椅', 2023, 2033, false, null, 'B栋205室', 'life', '桌椅类', 'GZ-005', 4, '2023-09-01', '刘天骄', null, null, 4],
+            ['fixed', null, '衣柜', 2023, 2033, false, null, 'A栋302室', 'life', '柜类', 'GZ-006', 4, '2023-09-01', '刘天骄', null, null, 4],
+            ['consumable', 'bedding', '旧床垫', 2021, 2026, true, 2026, 'D栋108室', 'life', null, 'BX-002', 20, '2021-03-01', '徐长东', '2026-03-15', '徐长东', 0],
         ];
         foreach ($materials as $m) {
             Material::create([
@@ -450,10 +450,10 @@ class DatabaseSeeder extends Seeder
 
         // 入库流水
         $inbounds = [
-            ['fixed', '办公桌', 10, 'GZ-001', '2026-08-20', '张明', 'B栋206室', '新学期补充'],
-            ['consumable', '棉被', 60, null, '2026-09-01', '周涛', '地下库', '迎新物资'],
-            ['consumable', '消毒液', 30, null, '2026-09-05', '周涛', '1133库房', null],
-            ['fixed', '更衣柜', 8, 'GZ-002', '2026-09-10', '张明', 'C栋411室', null],
+            ['fixed', '办公桌', 10, 'GZ-001', '2026-08-20', '刘天骄', 'B栋206室', '新学期补充'],
+            ['consumable', '棉被', 60, null, '2026-09-01', '徐长东', '地下库', '迎新物资'],
+            ['consumable', '消毒液', 30, null, '2026-09-05', '徐长东', '1133库房', null],
+            ['fixed', '更衣柜', 8, 'GZ-002', '2026-09-10', '刘天骄', 'C栋411室', null],
         ];
         foreach ($inbounds as $s) {
             MaterialStock::create([
@@ -465,9 +465,9 @@ class DatabaseSeeder extends Seeder
 
         // 出库流水
         $outbounds = [
-            ['consumable', '棉被', 12, null, '2026-09-02', '周涛', 'A栋301室', '新生领取'],
-            ['fixed', '办公桌', 2, 'GZ-001', '2026-09-03', '张明', 'B栋206室', null],
-            ['consumable', '消毒液', 8, null, '2026-09-08', '周涛', 'A栋302室', null],
+            ['consumable', '棉被', 12, null, '2026-09-02', '徐长东', 'A栋301室', '新生领取'],
+            ['fixed', '办公桌', 2, 'GZ-001', '2026-09-03', '刘天骄', 'B栋206室', null],
+            ['consumable', '消毒液', 8, null, '2026-09-08', '徐长东', 'A栋302室', null],
         ];
         foreach ($outbounds as $s) {
             MaterialStock::create([
