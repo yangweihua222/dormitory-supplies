@@ -152,7 +152,18 @@ const total = ref(0);
 const loading = ref(false);
 const users = ref([]);
 const shifts = ref([]);
-const query = reactive({ dateRange: [], user_id: '', shift_id: '', page: 1, pageSize: 10 });
+
+// 默认日期范围：本月 1 号 ~ 月底
+function currentMonthRange() {
+    const now = new Date();
+    const first = new Date(now.getFullYear(), now.getMonth(), 1);
+    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+    return [fmt(first), fmt(last)];
+}
+
+const query = reactive({ dateRange: currentMonthRange(), user_id: '', shift_id: '', page: 1, pageSize: 10 });
 
 async function load(page = 1) {
     query.page = page;
