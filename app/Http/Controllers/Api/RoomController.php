@@ -45,16 +45,21 @@ class RoomController extends Controller
         return $this->page($paginator);
     }
 
-    /** GET /api/rooms/all 房间下拉（住宿 / 房卡表单用） */
-    public function all(): JsonResponse
+    /** GET /api/rooms/all 房间下拉（住宿 / 房卡表单用；?type= 可按类型过滤，如 type=dorm 只出宿舍） */
+    public function all(Request $request): JsonResponse
     {
+        $type = $request->input('type');
+
         return $this->ok(
-            Room::orderBy('room_code')->get()->map(fn ($r) => [
-                'id' => $r->id,
-                'room_code' => $r->room_code,
-                'room_no' => $r->room_no,
-                'beds' => $r->beds,
-            ])
+            Room::when($type, fn ($q) => $q->where('type', $type))
+                ->orderBy('room_code')
+                ->get()
+                ->map(fn ($r) => [
+                    'id' => $r->id,
+                    'room_code' => $r->room_code,
+                    'room_no' => $r->room_no,
+                    'beds' => $r->beds,
+                ])
         );
     }
 

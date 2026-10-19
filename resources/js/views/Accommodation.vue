@@ -669,7 +669,8 @@ async function onExport() {
 }
 
 onMounted(async () => {
-    const opt = await roomApi.all();
+    // 住宿业务只面向宿舍房源（type=dorm）
+    const opt = await roomApi.all({ type: 'dorm' });
     rooms.value = opt.data || [];
     load();
 });

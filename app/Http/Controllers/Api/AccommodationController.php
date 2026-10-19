@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\AccommodationStatus;
+use App\Enums\RoomType;
 use App\Enums\TodoStatus;
 use App\Enums\TodoType;
 use App\Http\Controllers\Controller;
@@ -40,6 +41,8 @@ class AccommodationController extends Controller
         $rooms = Room::withCount([
             'accommodations as living_count' => fn ($q) => $q->where('status', AccommodationStatus::LIVING),
         ])
+            // 住宿业务只面向宿舍（需求 §5.2）：库房/厨房/晾衣间/办公室等房源不出现在住宿管理
+            ->where('type', RoomType::DORM)
             ->when($roomNo, fn ($q) => $q->where('room_no', 'like', "%{$roomNo}%"))
             ->when($bizType, fn ($q) => $q->whereHas(
                 'accommodations',

@@ -382,7 +382,8 @@ async function onDelete(row) {
 }
 
 onMounted(async () => {
-    const opt = await roomApi.all();
+    // 房卡面向宿舍门禁，只出宿舍房源
+    const opt = await roomApi.all({ type: 'dorm' });
     rooms.value = opt.data || [];
     load();
 });

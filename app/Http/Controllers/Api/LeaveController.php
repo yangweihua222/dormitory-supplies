@@ -163,6 +163,11 @@ class LeaveController extends Controller
             return $this->fail(3001, '只能为自己申请请假');
         }
 
+        // 年假余额校验（需求 §4.1）：无年假记录或余额不足时拒绝提交
+        if ($reject = $this->guardAnnualBalance($data)) {
+            return $reject;
+        }
+
         $leave = DB::transaction(function () use ($data, $user) {
             $leave = Leave::create([
                 'user_id' => $data['user_id'],
@@ -211,6 +216,11 @@ class LeaveController extends Controller
             'end_date.after_or_equal' => '结束时间不能早于开始时间',
             'images.max' => '图片最多 9 张',
         ]);
+
+        // 年假余额校验（需求 §4.1）：无年假记录或余额不足时拒绝保存
+        if ($reject = $this->guardAnnualBalance($data)) {
+            return $reject;
+        }
 
         DB::transaction(function () use ($leave, $data, $user) {
             $leave->fill([
@@ -404,6 +414,36 @@ class LeaveController extends Controller
     private function defaultApproverId(): ?int
     {
         return User::where('identity', 'admin')->orderBy('id')->value('id');
+    }
+
+    /**
+     * 年假余额校验（需求 §4.1，提交/编辑时拦截）：
+     * - 无年假记录 → 拒绝
+     * - 剩余天数 < 请假天数（含首尾）→ 拒绝
+     * 个人/病假不校验。返回 null 表示放行。
+     */
+    private function guardAnnualBalance(array $data): ?JsonResponse
+    {
+        if ($data['type'] !== LeaveType::ANNUAL->value) {
+            return null;
+        }
+
+        $balance = LeaveBalance::where('user_id', $data['user_id'])->first();
+
+        if (! $balance) {
+            return $this->fail(3004, '该人员暂无年假记录，无法申请年假');
+        }
+
+        $days = (int) Carbon::parse($data['start_date'])->diffInDays(Carbon::parse($data['end_date'])) + 1;
+
+        if ((float) $balance->remain_days < $days) {
+            return $this->fail(
+                3004,
+                sprintf('年假余额不足：剩余 %.1f 天，本次申请 %d 天', (float) $balance->remain_days, $days)
+            );
+        }
+
+        return null;
     }
 
     private function toRow(Leave $leave): array
