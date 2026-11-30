@@ -31,6 +31,12 @@ body {
   width: 220px; background: var(--primary); color: #fff;
   display: flex; flex-direction: column; flex-shrink: 0;
 }
+/* 表单弹窗打开时仍允许点击左侧导航（否则遮罩会吞掉导航点击，表现为"点了不跳转"）。
+   仅对业务表单 .el-dialog 生效，不影响 ElMessageBox 确认框的遮罩拦截。 */
+.qt-app:has(.el-dialog) .qt-sidebar {
+  position: relative;
+  z-index: 10000;
+}
 .qt-sidebar-logo {
   height: 56px; display: flex; align-items: center; gap: 8px;
   padding: 0 18px; font-size: 15px; font-weight: 600;
@@ -202,3 +208,20 @@ body {
   --el-button-active-bg-color: var(--primary-dark);
   --el-button-active-border-color: var(--primary-dark);
 }
+
+/* ========== 补卡提示 / 辅助文字 ========== */
+.qt-tip {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.6;
+  margin-top: 4px;
+}
+.qt-tip-warn {
+  color: var(--warning);
+  background: #fdf6ec;
+  border: 1px solid #faecd8;
+  border-radius: 4px;
+  padding: 8px 10px;
+  margin-top: 10px;
+}
+.qt-muted { color: var(--text-muted); font-size: 13px; }
