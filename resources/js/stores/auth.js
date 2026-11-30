@@ -15,7 +15,7 @@ export const useAuthStore = defineStore('auth', {
     actions: {
         async fetchMe() {
             try {
-                const res = await http.get('/me');
+                const res = await http.get('/me', { silent401: true });
                 this.user = res.data;
             } catch {
                 this.user = null;

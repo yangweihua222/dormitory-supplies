@@ -21,7 +21,8 @@ http.interceptors.response.use(
 
         if (res?.status === 401) {
             // 未登录：清状态回登录页（避免在登录页自身重复跳转）
-            if (router.currentRoute.value.name !== 'login') {
+            // /me 身份探测的 401 表示"尚未登录"，属正常状态，静默处理，不误报"登录已过期"
+            if (!err.config?.silent401 && router.currentRoute.value.name !== 'login') {
                 ElMessage.error(message);
                 router.push({ name: 'login' });
             }
