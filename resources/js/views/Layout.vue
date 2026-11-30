@@ -11,7 +11,7 @@
           <!-- 单项菜单 -->
           <el-tooltip v-if="!item.children" :disabled="!collapsed" :content="item.label" placement="right">
             <router-link class="qt-menu-item"
-              :class="{ active: activeKey === item.key }" :to="menuPath(item.key)">
+              :class="{ active: activeKey === item.key }" :to="menuPath(item.key)" @click="onNavClick">
               <QtIcon :name="item.icon" :size="16" /><span v-show="!collapsed">{{ item.label }}</span>
             </router-link>
           </el-tooltip>
@@ -27,7 +27,7 @@
             <div v-show="collapsed || !isGroupClosed(item.label)" class="qt-menu-sub">
               <el-tooltip v-for="c in item.children" :key="c.key" :disabled="!collapsed" :content="c.label" placement="right">
                 <router-link class="qt-menu-item"
-                  :class="{ active: activeKey === c.key }" :to="menuPath(c.key)">
+                  :class="{ active: activeKey === c.key }" :to="menuPath(c.key)" @click="onNavClick">
                   <QtIcon :name="c.icon" :size="15" /><span v-show="!collapsed">{{ c.label }}</span>
                 </router-link>
               </el-tooltip>
@@ -68,7 +68,7 @@
       </header>
 
       <main class="qt-content">
-        <router-view />
+        <router-view :key="viewKey" />
       </main>
     </div>
   </div>
@@ -89,6 +89,13 @@ const auth = useAuthStore();
 
 /** 侧边栏收缩状态，记住用户上次选择 */
 const collapsed = ref(localStorage.getItem('qt.sidebar.collapsed') === '1');
+
+/** 点击任意导航都重建当前页组件：弹窗关闭、页内新增表单回到列表（含点击当前模块） */
+const viewKey = ref(0);
+function onNavClick() {
+    viewKey.value += 1;
+}
+
 function toggleCollapse() {
     collapsed.value = !collapsed.value;
     localStorage.setItem('qt.sidebar.collapsed', collapsed.value ? '1' : '0');
