@@ -46,8 +46,9 @@
         <el-table-column prop="updated_at" label="修改时间" width="150" />
         <el-table-column label="操作" width="130" fixed="right">
           <template #default="{ row }">
-            <template v-if="row.is_builtin">
-              <span class="qt-tag">内置账号</span>
+            <template v-if="row.is_super">
+              <span class="qt-tag qt-tag-super">超级管理员</span>
+              <a v-if="row.id === auth.user?.id" class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
             </template>
             <template v-else>
               <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
@@ -77,7 +78,7 @@
           </el-col>
           <el-col :span="12">
             <el-form-item label="工号" prop="employee_no">
-              <el-input v-model.trim="form.employee_no" placeholder="请输入工号" />
+              <el-input v-model.trim="form.employee_no" placeholder="请输入工号" :disabled="dialog.isSuperEdit" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -106,7 +107,7 @@
           </el-col>
           <el-col :span="24">
             <el-form-item label="身份" prop="identity">
-              <el-radio-group v-model="form.identity" @change="onIdentityChange">
+              <el-radio-group v-model="form.identity" :disabled="dialog.isSuperEdit" @change="onIdentityChange">
                 <el-radio v-for="o in dicts.identity" :key="o.value" :value="o.value">{{ o.label }}</el-radio>
               </el-radio-group>
             </el-form-item>
@@ -163,7 +164,7 @@ function identityTagType(identity) {
 
 // ---------- 弹窗表单 ----------
 const formRef = ref();
-const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
+const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null, isSuperEdit: false });
 const form = reactive({
     username: '', employee_no: '', phone: '', password: '',
     identity: 'staff', menu_keys: [],
@@ -226,6 +227,7 @@ function resetForm() {
 function openCreate() {
     dialog.isEdit = false;
     dialog.editId = null;
+    dialog.isSuperEdit = false;
     resetForm();
     dialog.visible = true;
 }
@@ -233,6 +235,7 @@ function openCreate() {
 function openEdit(row) {
     dialog.isEdit = true;
     dialog.editId = row.id;
+    dialog.isSuperEdit = !!row.is_super;
     Object.assign(form, {
         username: row.username,
         employee_no: row.employee_no,

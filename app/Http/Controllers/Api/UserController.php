@@ -83,11 +83,20 @@ class UserController extends Controller
     /** PUT /api/users/{id} 编辑用户（密码留空则不修改） */
     public function update(UserUpdateRequest $request, User $user)
     {
-        if ($user->isBuiltin()) {
-            return $this->fail(3005, '内置系统账号不可编辑');
+        // 超级管理员：只有本人可编辑自己；他人一律不可编辑。
+        // 工号是超管标识，编辑时强制保持 admin，防止改工号后丢失超管身份。
+        if ($user->isSuperAdmin()) {
+            if (! $request->user()->isSuperAdmin() || (int) $request->user()->id !== (int) $user->id) {
+                return $this->fail(3005, '超级管理员账号不可由他人编辑');
+            }
         }
 
         $data = $request->validated();
+
+        if ($user->isSuperAdmin()) {
+            $data['employee_no'] = User::BUILTIN_EMPLOYEE_NO;
+            $data['identity'] = \App\Enums\Identity::Admin->value;
+        }
 
         DB::transaction(function () use ($user, $data) {
             $user->fill([
@@ -106,11 +115,11 @@ class UserController extends Controller
         return $this->ok($this->toRow($user->fresh()->load('menus')), '已保存');
     }
 
-    /** DELETE /api/users/{id} 删除（软删除；不允许删除自己） */
+    /** DELETE /api/users/{id} 删除（软删除；不允许删除自己、不允许删除超级管理员） */
     public function destroy(Request $request, User $user)
     {
-        if ($user->isBuiltin()) {
-            return $this->fail(3005, '内置系统账号不可删除');
+        if ($user->isSuperAdmin()) {
+            return $this->fail(3005, '超级管理员账号不可删除');
         }
 
         if ($request->user()->id === $user->id) {
@@ -133,8 +142,13 @@ class UserController extends Controller
             'identity' => $u->identity->value,
             'identity_label' => $u->identity->label(),
             'is_builtin' => $u->isBuiltin(),
-            'menu_keys' => $u->menus->pluck('key')->all(),
-            'menu_labels' => $u->menus->sortBy('sort')->pluck('label')->values()->all(),
+            'is_super' => $u->isSuperAdmin(),
+            'menu_keys' => $u->isSuperAdmin()
+                ? Menu::query()->pluck('key')->all()
+                : $u->menus->pluck('key')->all(),
+            'menu_labels' => $u->isSuperAdmin()
+                ? Menu::orderBy('sort')->pluck('label')->all()
+                : $u->menus->sortBy('sort')->pluck('label')->values()->all(),
             'created_at' => $u->created_at?->format('Y-m-d H:i'),
             'updated_at' => $u->updated_at?->format('Y-m-d H:i'),
         ];

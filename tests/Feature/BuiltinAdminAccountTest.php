@@ -9,9 +9,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * 内置系统管理账号（工号 admin）规则：
- *  - 可登录、在用户管理列表可见、带 is_builtin 标记
- *  - 不可编辑、不可删除（后端硬拦截）
+ * 超级管理员（内置工号 admin）规则：
+ *  - 可登录、在用户管理列表可见、带 is_super / is_builtin 标记
+ *  - 权限全开：不依赖菜单勾选，任意 menu:xxx 路由放行、/me 返回全部菜单
+ *  - 本人可编辑自己（含改密码），工号/身份锁定；他人不可编辑
+ *  - 不可删除（后端硬拦截）
  *  - 不出现在任何选人下拉
  *  - 不接收系统自动派发的待办
  */
@@ -57,11 +59,64 @@ class BuiltinAdminAccountTest extends TestCase
         $builtinRow = collect($res->json('data.list'))->firstWhere('employee_no', 'admin');
         $this->assertNotNull($builtinRow);
         $this->assertTrue($builtinRow['is_builtin']);
+        $this->assertTrue($builtinRow['is_super']);
         $normalRow = collect($res->json('data.list'))->firstWhere('employee_no', $admin->employee_no);
         $this->assertFalse($normalRow['is_builtin']);
+        $this->assertFalse($normalRow['is_super']);
     }
 
-    public function test_builtin_cannot_be_updated(): void
+    /** 超级管理员权限全开：未勾选任何菜单，hasMenu/menuKeys 仍然全放行 */
+    public function test_super_admin_has_all_menu_permissions_without_grants(): void
+    {
+        $u = $this->builtin(); // 工厂默认无菜单勾选
+        $this->assertSame([], $u->menus()->pluck('key')->all());
+        $this->assertTrue($u->hasMenu('user'));
+        $this->assertTrue($u->hasMenu('work'));
+        $this->assertTrue($u->hasMenu('any-future-key'));
+
+        foreach (Menu::pluck('key') as $key) {
+            $this->assertContains($key, $u->menuKeys());
+        }
+    }
+
+    /** /me 下发 is_super 标记与全部菜单（侧边栏据此全开） */
+    public function test_me_returns_super_flag_and_all_menus(): void
+    {
+        $u = $this->builtin();
+        $menuCount = Menu::count();
+        $this->assertGreaterThan(0, $menuCount);
+
+        $res = $this->actingAs($u)->getJson('/api/me');
+        $res->assertOk()->assertJsonPath('code', 0);
+        $this->assertTrue($res->json('data.is_super'));
+        $this->assertCount($menuCount, $res->json('data.menus'));
+    }
+
+    /** 超级管理员本人可编辑自己（含改密码），工号/身份锁定 */
+    public function test_super_admin_can_edit_self_with_locked_employee_no(): void
+    {
+        $u = $this->builtin();
+        Menu::updateOrCreate(['key' => 'dashboard'], ['label' => '工作台', 'sort' => 1]);
+        $res = $this->actingAs($u)->putJson('/api/users/'.$u->id, [
+            'username' => '改名超管',
+            'employee_no' => 'hacked',
+            'identity' => 'staff',
+            'password' => 'newpass123',
+            'menu_keys' => ['dashboard'],
+        ]);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $fresh = $u->fresh();
+        $this->assertSame('改名超管', $fresh->username);
+        $this->assertSame('admin', $fresh->employee_no);
+        $this->assertSame('admin', $fresh->identity->value);
+
+        // 新密码可登录
+        $this->postJson('/api/login', ['employee_no' => 'admin', 'password' => 'newpass123'])
+            ->assertOk()->assertJsonPath('code', 0);
+    }
+
+    /** 他人不可编辑超级管理员 */
+    public function test_other_admin_cannot_edit_super_admin(): void
     {
         $u = $this->builtin();
         $admin = $this->adminUser();
@@ -75,7 +130,7 @@ class BuiltinAdminAccountTest extends TestCase
         $this->assertSame('系统管理员', $u->fresh()->username);
     }
 
-    public function test_builtin_cannot_be_deleted(): void
+    public function test_super_admin_cannot_be_deleted(): void
     {
         $u = $this->builtin();
         $admin = $this->adminUser();

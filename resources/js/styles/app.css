@@ -132,6 +132,7 @@ body {
 .qt-tag-success { background: #f0f9eb; color: var(--success); border-color: #e1f3d8; }
 .qt-tag-warning { background: #fdf6ec; color: var(--warning); border-color: #faecd8; }
 .qt-tag-danger  { background: #fef0f0; color: var(--danger); border-color: #fde2e2; }
+.qt-tag-super   { background: #fef0f0; color: #c0392b; border-color: #f5c6c2; font-weight: 600; }
 .qt-tag-info    { background: #f4f4f5; color: var(--info); border-color: #e9e9eb; }
 .qt-tag-primary { background: #ecf5ff; color: var(--primary); border-color: #d9ecff; }
 

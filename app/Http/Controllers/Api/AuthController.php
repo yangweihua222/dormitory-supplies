@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\LoginRequest;
+use App\Models\Menu;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -41,6 +42,11 @@ class AuthController extends Controller
     {
         $user = $request->user()->load('menus');
 
+        // 超级管理员：全部菜单永远可见；普通账号：以勾选为准
+        $menus = $user->isSuperAdmin()
+            ? Menu::orderBy('sort')->get()
+            : $user->menus->sortBy('sort');
+
         return $this->ok([
             'id' => $user->id,
             'username' => $user->username,
@@ -49,10 +55,11 @@ class AuthController extends Controller
             'identity' => $user->identity->value,
             'identity_label' => $user->identity->label(),
             'is_admin' => $user->isAdmin(),
+            'is_super' => $user->isSuperAdmin(),
             // 报修模块字段级权限（需求 §6：维修情况仅管理员与维修负责人可改）
             'can_edit_repair_status' => $user->canEditRepairStatus(),
             'is_repair_follower' => $user->isRepairFollower(),
-            'menus' => $user->menus->map(fn ($m) => [
+            'menus' => $menus->map(fn ($m) => [
                 'key' => $m->key,
                 'label' => $m->label,
                 'icon' => $m->icon,

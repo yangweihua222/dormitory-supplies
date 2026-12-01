@@ -49,8 +49,14 @@ class User extends Authenticatable
         return $this->identity === Identity::Admin;
     }
 
-    /** 是否为内置系统账号（工号 admin）——不可删改、不出现在选人下拉、不接收自动派发 */
+    /** 是否为内置系统账号（工号 admin）——不出现在选人下拉、不接收自动派发、不可删除 */
     public function isBuiltin(): bool
+    {
+        return $this->employee_no === self::BUILTIN_EMPLOYEE_NO;
+    }
+
+    /** 是否为超级管理员（内置工号 admin）：权限永远全开，不依赖菜单勾选 */
+    public function isSuperAdmin(): bool
     {
         return $this->employee_no === self::BUILTIN_EMPLOYEE_NO;
     }
@@ -61,15 +67,26 @@ class User extends Authenticatable
         return $query->where('employee_no', '!=', self::BUILTIN_EMPLOYEE_NO);
     }
 
-    /** 是否拥有某个菜单 key 的权限（以勾选为准——需求 §2.2 身份不直接决定可见性） */
+    /**
+     * 是否拥有某个菜单 key 的权限。
+     * 超级管理员永远放行（不依赖菜单勾选）；其余用户以勾选为准。
+     */
     public function hasMenu(string $key): bool
     {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
         return $this->menus()->where('key', $key)->exists();
     }
 
-    /** 已授权菜单 key 列表 */
+    /** 已授权菜单 key 列表（超级管理员返回全部菜单，不依赖勾选） */
     public function menuKeys(): array
     {
+        if ($this->isSuperAdmin()) {
+            return Menu::query()->pluck('key')->all();
+        }
+
         return $this->menus()->pluck('key')->all();
     }
 
