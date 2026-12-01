@@ -264,8 +264,10 @@ watch(() => [form.type, form.user_id], loadAnnual);
 function openCreate() {
     dialog.isEdit = false;
     dialog.editId = null;
+    // 默认带出当前登录人；若其不在可选名单（如超级管理员被业务排除），则不预填，避免出现裸数字 id
+    const defaultUserId = users.value.some((u) => u.id === auth.user?.id) ? auth.user.id : '';
     Object.assign(form, {
-        user_id: auth.user?.id || '',
+        user_id: defaultUserId,
         type: 'annual',
         applied_at: dayjs().format('YYYY-MM-DD HH:mm'),
         start_date: dayjs().format('YYYY-MM-DD'),

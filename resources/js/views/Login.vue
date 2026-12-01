@@ -71,8 +71,10 @@ async function submit() {
         await auth.login(form);
         ElMessage.success('登录成功');
         router.push('/dashboard');
-    } catch {
-        // 错误提示由拦截器/后端 message 统一处理
+    } catch (e) {
+        // 登录失败多为 422（工号或密码错误），拦截器按表单校验静默处理，
+        // 这里显式弹出后端 message，避免"点了没反应"
+        ElMessage.error(e?.message || '登录失败，请稍后重试');
     } finally {
         loading.value = false;
     }
