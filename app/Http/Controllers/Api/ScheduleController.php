@@ -214,6 +214,7 @@ class ScheduleController extends Controller
             $days[] = [
                 'date' => $dateStr,
                 'cells' => $sorted->map(fn ($s) => [
+                    'id' => $s->id,
                     'user_id' => $s->user_id,
                     'username' => $s->user?->username,
                     'shift_id' => $s->shift_id,

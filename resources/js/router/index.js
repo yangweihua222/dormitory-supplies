@@ -20,7 +20,8 @@ const routes = [
             { path: 'shift', name: 'shift', component: () => import('../views/Shift.vue'), meta: { menu: 'shift', title: '班次管理' } },
             { path: 'schedule', name: 'schedule', component: () => import('../views/Schedule.vue'), meta: { menu: 'schedule', title: '排班管理' } },
             { path: 'dutylog', name: 'dutylog', component: () => import('../views/DutyLog.vue'), meta: { menu: 'dutylog', title: '值班日志' } },
-            { path: 'calendar', name: 'calendar', component: () => import('../views/ScheduleCalendar.vue'), meta: { menu: 'calendar', title: '排班日历' } },
+            // 排班日历已合并进排班管理，旧地址重定向过去（兼容历史书签）
+            { path: 'calendar', redirect: '/schedule' },
             { path: 'leave', name: 'leave', component: () => import('../views/Leave.vue'), meta: { menu: 'leave', title: '请假列表' } },
             { path: 'leavebalance', name: 'leavebalance', component: () => import('../views/LeaveBalance.vue'), meta: { menu: 'leavebalance', title: '假勤管理' } },
             { path: 'rooms', name: 'room', component: () => import('../views/Room.vue'), meta: { menu: 'room', title: '房源管理' } },
@@ -57,7 +58,7 @@ export function menuPath(key) {
         shift: '/shift',
         schedule: '/schedule',
         dutylog: '/dutylog',
-        calendar: '/calendar',
+        calendar: '/schedule',
         leave: '/leave',
         leavebalance: '/leavebalance',
         room: '/rooms',

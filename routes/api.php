@@ -54,6 +54,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/attendance/stats', [AttendanceController::class, 'stats'])->middleware('menu:attendance');
     Route::get('/attendance/export', [AttendanceController::class, 'export'])->middleware('menu:attendance');
 
+    // 补卡申请（提交：登录即可；审批：管理员）
+    Route::post('/attendance/makeup', [AttendanceController::class, 'makeupStore']);
+    Route::post('/attendance/makeup/{makeup}/decide', [AttendanceController::class, 'makeupDecide']);
+
     // 班次字典（排班管理下拉依赖，登录即可访问）
     Route::get('/shifts/options', [ShiftController::class, 'options']);
 
@@ -71,9 +75,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/schedules/batch', [ScheduleController::class, 'batch'])->middleware('menu:schedule');
     Route::get('/schedules/template', [ScheduleController::class, 'template'])->middleware('menu:schedule');
     Route::post('/schedules/import', [ScheduleController::class, 'import'])->middleware('menu:schedule');
-
-    // 排班日历（需勾选「排班日历」菜单权限）
-    Route::get('/schedules/calendar', [ScheduleController::class, 'calendar'])->middleware('menu:calendar');
+    // 日历数据并入排班管理页，统一用「排班管理」权限
+    Route::get('/schedules/calendar', [ScheduleController::class, 'calendar'])->middleware('menu:schedule');
 
     // 值班日志（需勾选「值班日志」菜单权限；扁平单表结构，需求 2-2）
     Route::get('/duty-logs', [DutyLogController::class, 'index'])->middleware('menu:dutylog');

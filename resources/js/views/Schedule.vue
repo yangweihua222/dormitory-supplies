@@ -1,16 +1,15 @@
 <template>
   <div class="qt-page">
-    <!-- 搜索条 -->
+    <!-- 工具条 -->
     <div class="qt-filter-bar">
       <div class="qt-filter">
-        <span class="qt-filter-label">日期范围</span>
-        <el-date-picker v-model="query.dateRange" type="daterange" range-separator="至"
-          start-placeholder="开始日期" end-placeholder="结束日期" value-format="YYYY-MM-DD"
-          style="width:240px" />
+        <span class="qt-filter-label">月份</span>
+        <el-date-picker v-model="query.month" type="month" placeholder="选择月份" value-format="YYYY-MM"
+          style="width:140px" @change="load" />
       </div>
       <div class="qt-filter">
         <span class="qt-filter-label">人员</span>
-        <el-select v-model="query.user_id" placeholder="全部" clearable style="width:140px">
+        <el-select v-model="query.user_id" placeholder="全部" clearable filterable style="width:140px">
           <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.id" />
         </el-select>
       </div>
@@ -20,12 +19,12 @@
           <el-option v-for="s in shifts" :key="s.id" :label="s.name" :value="s.id" />
         </el-select>
       </div>
-      <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
+      <el-button type="primary" @click="load"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
       <el-button @click="onExport"><QtIcon name="download" :size="13" />&nbsp;导出 Excel</el-button>
       <el-button type="primary" style="margin-left:auto;" @click="openBatch">
         <QtIcon name="plus" :size="13" />&nbsp;批量排班
       </el-button>
-      <el-button type="primary" @click="openCreate">
+      <el-button type="primary" @click="openCreate()">
         <QtIcon name="plus" :size="13" />&nbsp;新增排班
       </el-button>
       <el-button @click="downloadTemplate">
@@ -36,34 +35,50 @@
       </el-button>
     </div>
 
-    <!-- 列表 -->
-    <div class="qt-table-wrap">
-      <el-table :data="rows" v-loading="loading" style="width:100%">
-        <el-table-column prop="date" label="日期" min-width="120" />
-        <el-table-column prop="username" label="人员" min-width="120" />
-        <el-table-column prop="shift_name" label="班次" min-width="120" />
-        <el-table-column prop="shift_check_in" label="签到时间" min-width="120" />
-        <el-table-column prop="shift_check_out" label="签退时间" min-width="120" />
-        <el-table-column label="状态" min-width="100">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 'leave' ? 'danger' : 'success'" disable-transitions>{{ row.status_label }}</el-tag>
+    <!-- 日历主视图：点条目编辑、点"+"新增(带入当天日期)、点日期/+N 展开当天全部 -->
+    <div class="qt-table-wrap" v-loading="loading">
+      <div class="cal-grid">
+        <div v-for="day in calendarDays" :key="day.date" class="cal-day" :class="{ 'is-today': day.isToday }">
+          <div class="cal-head">
+            <span class="cal-date" @click="openDayDetail(day)">{{ day.dayOfMonth }} 日</span>
+            <span v-if="day.cells.length > 4" class="cal-more" @click="openDayDetail(day)">+{{ day.cells.length - 4 }}</span>
+            <span class="cal-add" @click="openCreate(day.date)" title="当天新增排班">+</span>
+          </div>
+          <template v-if="day.cells.length">
+            <div v-for="cell in day.cells.slice(0, 4)" :key="cell.id" class="cal-cell" @click="openEdit(cell, day.date)">
+              <span class="cal-name">{{ cell.username }}</span>
+              <span class="cal-shift">{{ cell.shift_name }}</span>
+              <el-tag :type="cell.status === 'leave' ? 'warning' : 'success'" size="small" disable-transitions>
+                {{ cell.status === 'leave' ? '请假' : '正常' }}
+              </el-tag>
+            </div>
           </template>
-        </el-table-column>
-        <el-table-column label="操作" width="130" fixed="right">
-          <template #default="{ row }">
-            <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-            <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
-          </template>
-        </el-table-column>
-        <template #empty><el-empty description="暂无排班" /></template>
-      </el-table>
-
-      <div style="display:flex;justify-content:flex-end;margin-top:14px;">
-        <el-pagination background layout="total, prev, pager, next" :total="total"
-          :page-size="query.pageSize" :current-page="query.page"
-          @current-change="(p) => load(p)" />
+          <div v-else class="cal-cell cal-empty">—</div>
+        </div>
       </div>
     </div>
+
+    <!-- 当天排班详情弹窗（看全 + 快捷编辑/删除） -->
+    <el-dialog v-model="dayDialog.visible" :title="dayDialog.title" width="520px" :close-on-click-modal="false">
+      <div v-if="dayDialog.cells.length" class="day-list">
+        <div v-for="cell in dayDialog.cells" :key="cell.id" class="day-item">
+          <span class="day-name">{{ cell.username }}</span>
+          <span class="day-shift">{{ cell.shift_name }}</span>
+          <el-tag :type="cell.status === 'leave' ? 'warning' : 'success'" size="small" disable-transitions>
+            {{ cell.status === 'leave' ? '请假' : '正常' }}
+          </el-tag>
+          <span class="day-ops">
+            <a class="qt-link" @click="openEdit(cell, dayDialog.date)"><QtIcon name="edit" :size="13" /> 编辑</a>
+            <a class="qt-link danger" @click="onDelete(cell, dayDialog.date)"><QtIcon name="trash" :size="13" /> 删除</a>
+          </span>
+        </div>
+      </div>
+      <el-empty v-else description="当天暂无排班" />
+      <template #footer>
+        <el-button @click="dayDialog.visible = false">关 闭</el-button>
+        <el-button type="primary" @click="openCreate(dayDialog.date)">新增排班</el-button>
+      </template>
+    </el-dialog>
 
     <!-- 新增/编辑弹窗 -->
     <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? '编辑排班' : '新增排班'"
@@ -113,6 +128,7 @@
         <el-button type="primary" :loading="batchDialog.saving" @click="onBatchSave">保 存</el-button>
       </template>
     </el-dialog>
+
     <!-- 导入弹窗 -->
     <el-dialog v-model="importDialog.visible" title="导入排班" width="560px" :close-on-click-modal="false" destroy-on-close>
       <el-alert type="info" :closable="false" show-icon style="margin-bottom:14px;">
@@ -140,62 +156,68 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { onMounted, reactive, ref, computed } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { scheduleApi } from '../api/schedule';
 import { shiftApi } from '../api/shift';
 import http from '../api';
 import QtIcon from '../components/QtIcon.vue';
+import dayjs from 'dayjs';
 
-const rows = ref([]);
-const total = ref(0);
 const loading = ref(false);
 const users = ref([]);
 const shifts = ref([]);
+const days = ref([]);
+const query = reactive({ month: dayjs().format('YYYY-MM'), user_id: '', shift_id: '' });
 
-// 默认日期范围：本月 1 号 ~ 月底
-function currentMonthRange() {
-    const now = new Date();
-    const first = new Date(now.getFullYear(), now.getMonth(), 1);
-    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// 日历格子：当月每天 + 按人员/班次筛选后的排班条目
+const calendarDays = computed(() => {
+    if (!query.month) return [];
+    const daysInMonth = dayjs(`${query.month}-01`).daysInMonth();
+    const map = new Map((days.value || []).map((d) => [d.date, d.cells]));
+    const result = [];
+    for (let d = 1; d <= daysInMonth; d++) {
+        const dateStr = `${query.month}-${String(d).padStart(2, '0')}`;
+        const raw = map.get(dateStr) || [];
+        const cells = raw.filter((c) =>
+            (!query.user_id || c.user_id === query.user_id) &&
+            (!query.shift_id || c.shift_id === query.shift_id)
+        );
+        result.push({
+            date: dateStr,
+            dayOfMonth: d,
+            isToday: dayjs(dateStr).isSame(dayjs(), 'day'),
+            cells,
+        });
+    }
+    return result;
+});
 
-    return [fmt(first), fmt(last)];
-}
-
-const query = reactive({ dateRange: currentMonthRange(), user_id: '', shift_id: '', page: 1, pageSize: 10 });
-
-async function load(page = 1) {
-    query.page = page;
+async function load() {
+    if (!query.month) return;
     loading.value = true;
     try {
-        const params = {
-            page: query.page,
-            pageSize: query.pageSize,
-            user_id: query.user_id || undefined,
-            shift_id: query.shift_id || undefined,
-        };
-        if (query.dateRange && query.dateRange.length === 2) {
-            params.start_date = query.dateRange[0];
-            params.end_date = query.dateRange[1];
-        }
-        const res = await scheduleApi.list(params);
-        rows.value = res.data.list || [];
-        total.value = res.data.total || 0;
+        const [year, mon] = query.month.split('-').map(Number);
+        const res = await scheduleApi.calendar({ year, month: mon });
+        days.value = res.data.days || [];
     } finally {
         loading.value = false;
     }
 }
 
-function search() {
-    load(1);
+// 导出用当前月份的起止日期
+function monthRange() {
+    const start = dayjs(`${query.month}-01`).format('YYYY-MM-DD');
+    const end = dayjs(`${query.month}-01`).endOfMonth().format('YYYY-MM-DD');
+    return [start, end];
 }
 
 async function onExport() {
     try {
+        const [start_date, end_date] = monthRange();
         const res = await scheduleApi.export({
-            start_date: query.dateRange?.[0] || undefined,
-            end_date: query.dateRange?.[1] || undefined,
+            start_date,
+            end_date,
             user_id: query.user_id || undefined,
             shift_id: query.shift_id || undefined,
         });
@@ -223,6 +245,16 @@ async function loadOptions() {
     shifts.value = shiftRes.data || [];
 }
 
+// ===== 当天详情 =====
+const dayDialog = reactive({ visible: false, date: '', title: '', cells: [] });
+function openDayDetail(day) {
+    dayDialog.date = day.date;
+    dayDialog.title = `${day.dayOfMonth} 日排班详情（共 ${day.cells.length} 人）`;
+    dayDialog.cells = day.cells;
+    dayDialog.visible = true;
+}
+
+// ===== 新增/编辑弹窗 =====
 const formRef = ref();
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
 const form = reactive({ user_id: '', date: '', shift_id: '' });
@@ -237,17 +269,18 @@ function resetForm() {
     Object.assign(form, { user_id: '', date: '', shift_id: '' });
 }
 
-function openCreate() {
+function openCreate(date = '') {
     dialog.isEdit = false;
     dialog.editId = null;
     resetForm();
+    if (date) form.date = date;
     dialog.visible = true;
 }
 
-function openEdit(row) {
+function openEdit(cell, date) {
     dialog.isEdit = true;
-    dialog.editId = row.id;
-    Object.assign(form, { user_id: row.user_id, date: row.date, shift_id: row.shift_id });
+    dialog.editId = cell.id;
+    Object.assign(form, { user_id: cell.user_id, date, shift_id: cell.shift_id });
     dialog.visible = true;
 }
 
@@ -263,17 +296,30 @@ async function onSave() {
             ElMessage.success('已添加');
         }
         dialog.visible = false;
-        load(query.page);
+        await load();
+        refreshDayDialog();
     } finally {
         dialog.saving = false;
     }
 }
 
-async function onDelete(row) {
-    await ElMessageBox.confirm(`确定删除 ${row.username} ${row.date} 的排班吗？`, '提示', { type: 'warning' });
+async function onDelete(row, date) {
+    await ElMessageBox.confirm(`确定删除 ${row.username} ${date} 的排班吗？`, '提示', { type: 'warning' });
     await scheduleApi.destroy(row.id);
     ElMessage.success('已删除');
-    load(query.page);
+    await load();
+    refreshDayDialog();
+}
+
+// 详情弹窗打开时，编辑/删除后同步刷新它的数据
+function refreshDayDialog() {
+    if (!dayDialog.visible || !dayDialog.date) return;
+    const hit = days.value.find((d) => d.date === dayDialog.date);
+    dayDialog.cells = ((hit?.cells || []).filter((c) =>
+        (!query.user_id || c.user_id === query.user_id) &&
+        (!query.shift_id || c.shift_id === query.shift_id)
+    ));
+    dayDialog.title = `${Number(dayDialog.date.slice(-2))} 日排班详情（共 ${dayDialog.cells.length} 人）`;
 }
 
 const batchFormRef = ref();
@@ -303,7 +349,7 @@ async function onBatchSave() {
         });
         ElMessage.success(`新增 ${res.data.created} 条，跳过 ${res.data.skipped} 条`);
         batchDialog.visible = false;
-        load(1);
+        load();
     } finally {
         batchDialog.saving = false;
     }
@@ -326,7 +372,7 @@ async function downloadTemplate() {
         link.click();
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
-    } catch (e) {
+    } catch {
         ElMessage.error('模板下载失败，请重试');
     }
 }
@@ -366,7 +412,7 @@ async function onImport() {
             ElMessage.success(msg);
             importDialog.visible = false;
         }
-        load(1);
+        load();
     } finally {
         importDialog.saving = false;
     }
@@ -377,3 +423,142 @@ onMounted(() => {
     load();
 });
 </script>
+
+<style scoped>
+.cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 8px;
+    padding: 12px;
+}
+
+.cal-day {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    height: 148px;
+    padding: 6px;
+    background: #fff;
+    overflow: hidden;
+}
+
+.cal-day.is-today {
+    border-color: var(--primary);
+    background: #f0f7ff;
+}
+
+.cal-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.cal-date {
+    font-size: 12px;
+    color: var(--text-muted);
+    cursor: pointer;
+    flex: 1;
+}
+
+.cal-date:hover {
+    color: var(--primary);
+}
+
+.cal-more {
+    font-size: 11px;
+    color: var(--primary);
+    background: #e8f3ff;
+    border-radius: 8px;
+    padding: 0 5px;
+    cursor: pointer;
+}
+
+.cal-add {
+    font-size: 15px;
+    line-height: 1;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 0 2px;
+}
+
+.cal-add:hover {
+    color: var(--primary);
+}
+
+.cal-cell {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--bg-soft);
+    margin-bottom: 3px;
+    overflow: hidden;
+    cursor: pointer;
+}
+
+.cal-cell:hover {
+    background: #e8f3ff;
+}
+
+.cal-cell :deep(.el-tag) {
+    height: 18px;
+    padding: 0 5px;
+    font-size: 11px;
+    flex: none;
+}
+
+.cal-cell .cal-name {
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.cal-cell .cal-shift {
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+}
+
+.cal-cell.cal-empty {
+    color: var(--text-muted);
+    justify-content: center;
+    cursor: default;
+}
+
+.day-list {
+    max-height: 420px;
+    overflow-y: auto;
+}
+
+.day-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 4px;
+    border-bottom: 1px solid var(--border);
+}
+
+.day-item:last-child {
+    border-bottom: none;
+}
+
+.day-name {
+    font-weight: 500;
+    min-width: 80px;
+}
+
+.day-shift {
+    color: var(--text-muted);
+    flex: 1;
+}
+
+.day-ops {
+    display: flex;
+    gap: 12px;
+    white-space: nowrap;
+}
+</style>
