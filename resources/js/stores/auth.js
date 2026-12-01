@@ -29,8 +29,12 @@ export const useAuthStore = defineStore('auth', {
             this.loaded = true;
         },
         async logout() {
-            await http.post('/logout');
-            this.user = null;
+            // session 已过期时 /logout 会返回 401/419（CSRF），此时依然要清空前端状态
+            try {
+                await http.post('/logout', {}, { silentAuth: true });
+            } finally {
+                this.user = null;
+            }
         },
         hasMenu(key) {
             return this.menuKeys.includes(key);

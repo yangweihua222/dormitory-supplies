@@ -139,8 +139,12 @@ const pageTitle = computed(() => {
 async function handleCommand(cmd) {
     if (cmd !== 'logout') return;
     await ElMessageBox.confirm('确定退出登录吗？', '提示', { type: 'warning' });
-    await auth.logout();
-    router.push({ name: 'login' });
+    try {
+        await auth.logout();
+    } finally {
+        // 无论后端请求成功与否（session 过期会 401/419），都强制回登录页
+        router.push({ name: 'login' });
+    }
 }
 </script>
 

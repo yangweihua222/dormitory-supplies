@@ -19,18 +19,22 @@ http.interceptors.response.use(
         const res = err.response;
         const message = res?.data?.message || '网络异常，请稍后重试';
 
-        if (res?.status === 401) {
-            // 未登录：清状态回登录页（避免在登录页自身重复跳转）
-            // /me 身份探测的 401 表示"尚未登录"，属正常状态，静默处理，不误报"登录已过期"
-            if (!err.config?.silent401 && router.currentRoute.value.name !== 'login') {
+        // 退出登录等场景：请求失败也应静默（session 过期会返回 401/419），
+        // 由调用方 finally 负责清状态与跳转，不弹错误、不重复跳转
+        if (!err.config?.silentAuth) {
+            if (res?.status === 401) {
+                // 未登录：清状态回登录页（避免在登录页自身重复跳转）
+                // /me 身份探测的 401 表示"尚未登录"，属正常状态，静默处理，不误报"登录已过期"
+                if (!err.config?.silent401 && router.currentRoute.value.name !== 'login') {
+                    ElMessage.error(message);
+                    router.push({ name: 'login' });
+                }
+            } else if (res?.status === 403) {
                 ElMessage.error(message);
-                router.push({ name: 'login' });
+            } else if (res?.status !== 422) {
+                // 422 由表单内联提示处理
+                ElMessage.error(message);
             }
-        } else if (res?.status === 403) {
-            ElMessage.error(message);
-        } else if (res?.status !== 422) {
-            // 422 由表单内联提示处理
-            ElMessage.error(message);
         }
 
         return Promise.reject(res?.data || err);
