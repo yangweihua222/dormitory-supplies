@@ -50,6 +50,11 @@
           </div>
         </div>
 
+        <div v-if="signStatus === '已签到' || signStatus === '已签退'" class="sign-actual">
+          <span class="actual-item">实际签到：<b>{{ dashboard.sign_info?.check_in_at && dashboard.sign_info.check_in_at !== '—' ? dashboard.sign_info.check_in_at : '—' }}</b></span>
+          <span class="actual-item">实际签退：<b>{{ dashboard.sign_info?.check_out_at && dashboard.sign_info.check_out_at !== '—' ? dashboard.sign_info.check_out_at : '未签退' }}</b></span>
+        </div>
+
         <div v-if="signWindowTip" class="sign-window-tip">可打卡时段：{{ signWindowTip }}</div>
         <div class="sign-actions">
           <el-button type="success" :disabled="!canSignIn" :plain="signStatus !== '未签到'"
@@ -563,6 +568,14 @@ onUnmounted(() => {
 .meta-value {
     font-size: 14px; font-weight: 500; color: var(--text);
     white-space: nowrap;
+}
+.sign-actual {
+    display: flex; justify-content: center; gap: 32px;
+    font-size: 13px; color: var(--text-muted);
+    margin: -6px 0 10px; line-height: 1.5; flex-shrink: 0;
+}
+.sign-actual .actual-item b {
+    color: var(--text); font-weight: 600; margin-left: 4px;
 }
 .sign-window-tip {
     font-size: 12px; color: var(--text-muted); text-align: center;
