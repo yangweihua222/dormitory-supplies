@@ -99,6 +99,8 @@
         </el-form-item>
       </el-form>
       <template #footer>
+        <el-button v-if="dialog.isEdit" type="danger" plain style="margin-right:auto;"
+          @click="onDeleteFromEdit">删 除</el-button>
         <el-button @click="dialog.visible = false">取 消</el-button>
         <el-button type="primary" :loading="dialog.saving" @click="onSave">保 存</el-button>
       </template>
@@ -307,6 +309,21 @@ async function onDelete(row, date) {
     await ElMessageBox.confirm(`确定删除 ${row.username} ${date} 的排班吗？`, '提示', { type: 'warning' });
     await scheduleApi.destroy(row.id);
     ElMessage.success('已删除');
+    await load();
+    refreshDayDialog();
+}
+
+// 编辑弹窗内的删除：用当前表单数据，删除后关闭编辑弹窗
+async function onDeleteFromEdit() {
+    const name = users.value.find((u) => u.id === form.user_id)?.username || '';
+    try {
+        await ElMessageBox.confirm(`确定删除 ${name} ${form.date} 的排班吗？`, '提示', { type: 'warning' });
+    } catch {
+        return; // 用户取消确认，保持编辑弹窗
+    }
+    await scheduleApi.destroy(dialog.editId);
+    ElMessage.success('已删除');
+    dialog.visible = false;
     await load();
     refreshDayDialog();
 }
