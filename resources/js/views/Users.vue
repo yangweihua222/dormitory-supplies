@@ -46,8 +46,13 @@
         <el-table-column prop="updated_at" label="修改时间" width="150" />
         <el-table-column label="操作" width="130" fixed="right">
           <template #default="{ row }">
-            <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-            <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+            <template v-if="row.is_builtin">
+              <span class="qt-tag">内置账号</span>
+            </template>
+            <template v-else>
+              <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+              <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+            </template>
           </template>
         </el-table-column>
         <template #empty><el-empty description="暂无用户" /></template>

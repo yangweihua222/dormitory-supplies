@@ -11,14 +11,14 @@ use App\Models\Todo;
 use App\Models\TodoAssignee;
 use App\Models\User;
 use App\Support\ApiResponse;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 /**
  * 值班日志（需求 2-2：扁平单表结构，一条记录 = 日期 + 分类 + 分类字段详情 + 创建人 + 状态）
- * 分类：phone 电话接听 / visit 咨询接待 / exception 异常情况 / service 服务保障
+ * 分类：reception 前台接待（原电话接听 + 咨询接待合并）/ exception 异常情况 / service 服务保障
  */
 class DutyLogController extends Controller
 {
@@ -26,23 +26,23 @@ class DutyLogController extends Controller
 
     /** 分类元数据：标签 + 字段定义（label / 是否必填 / 类型） */
     private const CATEGORIES = [
-        'phone' => [
-            'label' => '电话接听',
-            'fields' => [
-                'caller' => ['label' => '来电人/单位', 'required' => true],
-                'need_callback' => ['label' => '是否需要回电', 'required' => true, 'type' => 'bool'],
-                'contact' => ['label' => '联系方式', 'required' => true],
-                'callback_done' => ['label' => '是否已回电', 'required' => true, 'type' => 'bool'],
-            ],
-        ],
-        'visit' => [
-            'label' => '咨询接待',
+        'reception' => [
+            'label' => '前台接待',
             'fields' => [
                 'visitor' => ['label' => '来访人/单位', 'required' => true],
-                'matter' => ['label' => '咨询事项', 'required' => true],
+                'contact' => ['label' => '联系方式', 'required' => false],
+                'consult_type' => [
+                    'label' => '咨询类型', 'required' => true, 'type' => 'radio',
+                    'options' => ['电话接听', '线上咨询', '线下来访'],
+                ],
+                'matter_type' => [
+                    'label' => '事项类型', 'required' => true, 'type' => 'radio',
+                    'options' => ['咨询类', '投诉类'],
+                ],
+                'matter' => ['label' => '事项内容', 'required' => true, 'type' => 'textarea'],
                 'need_transfer' => ['label' => '是否需要移交其他部门', 'required' => true, 'type' => 'bool'],
-                'transfer_to' => ['label' => '移交部门/联系人', 'required' => false],
                 'done' => ['label' => '是否完成', 'required' => true, 'type' => 'bool'],
+                'transfer_to_user_id' => ['label' => '移交部门/联系人', 'required' => false, 'type' => 'user'],
             ],
         ],
         'exception' => [
@@ -87,10 +87,13 @@ class DutyLogController extends Controller
         $logs = $paginator->getCollection();
         $targets = $this->handoverTargetsMap($logs->pluck('id'));
         $dutyUsers = $this->dutyUsersMap($logs);
+        $userIds = $logs->map(fn ($log) => $log->detail['transfer_to_user_id'] ?? null)->filter()->unique()->all();
+        $userNames = $userIds ? User::whereIn('id', $userIds)->pluck('username', 'id')->all() : [];
         $logs->transform(fn ($log) => $this->toRow(
             $log,
             $targets[$log->id] ?? '',
-            $dutyUsers[$log->log_date->format('Y-m-d')] ?? []
+            $dutyUsers[$log->log_date->format('Y-m-d')] ?? [],
+            $userNames
         ));
 
         return $this->page($paginator);
@@ -105,13 +108,18 @@ class DutyLogController extends Controller
             return $this->fail(1002, '无权以他人名义记录日志');
         }
 
-        $log = DutyLog::create([
-            'log_date' => $data['log_date'],
-            'category' => $data['category'],
-            'detail' => $detail,
-            'creator_id' => $creatorId,
-            'status' => $data['status'],
-        ]);
+        $log = DB::transaction(function () use ($data, $detail, $creatorId) {
+            $log = DutyLog::create([
+                'log_date' => $data['log_date'],
+                'category' => $data['category'],
+                'detail' => $detail,
+                'creator_id' => $creatorId,
+                'status' => $data['status'],
+            ]);
+            $this->syncReceptionTodo($log, $detail, $creatorId);
+
+            return $log;
+        });
 
         return $this->ok($this->toRow($log->load('creator')), '新增成功');
     }
@@ -124,12 +132,15 @@ class DutyLogController extends Controller
             return $this->fail(1002, '无权修改他人日志');
         }
 
-        $dutyLog->update([
-            'log_date' => $data['log_date'],
-            'category' => $data['category'],
-            'detail' => $detail,
-            'status' => $data['status'],
-        ]);
+        DB::transaction(function () use ($dutyLog, $data, $detail) {
+            $dutyLog->update([
+                'log_date' => $data['log_date'],
+                'category' => $data['category'],
+                'detail' => $detail,
+                'status' => $data['status'],
+            ]);
+            $this->syncReceptionTodo($dutyLog, $detail, $dutyLog->creator_id);
+        });
 
         return $this->ok($this->toRow($dutyLog->load('creator')), '更新成功');
     }
@@ -140,7 +151,17 @@ class DutyLogController extends Controller
             return $this->fail(1002, '无权删除他人日志');
         }
 
-        $dutyLog->delete();
+        DB::transaction(function () use ($dutyLog) {
+            $todos = Todo::where('type', TodoType::CONSULT_TRANSFER)
+                ->where('source_type', DutyLog::class)
+                ->where('source_id', $dutyLog->id)
+                ->get();
+            foreach ($todos as $todo) {
+                TodoAssignee::where('todo_id', $todo->id)->delete();
+                $todo->delete();
+            }
+            $dutyLog->delete();
+        });
 
         return $this->ok(null, '删除成功');
     }
@@ -171,24 +192,17 @@ class DutyLogController extends Controller
                 'handed_over_at' => now(),
             ]);
 
-            // 待办派发给次日排班人员；次日无人排班时兜底派给全体管理员
-            $nextDay = Carbon::parse($dutyLog->log_date)->addDay()->format('Y-m-d');
-            $nextUsers = Schedule::with('user')
-                ->where('date', $nextDay)
-                ->get()
-                ->pluck('user')
-                ->filter()
-                ->unique('id')
-                ->values();
+            // 待办只派给次日「值班」人员（班次类型 = 值班）；次日无人值班时兜底派给全体管理员
+            $nextUsers = Schedule::nextDayDutyUsers($dutyLog->log_date);
 
             $fallbackAdmins = false;
             if ($nextUsers->isEmpty()) {
                 $fallbackAdmins = true;
-                $nextUsers = User::where('identity', 'admin')->get();
+                $nextUsers = User::withoutBuiltin()->where('identity', 'admin')->get();
             }
             $notified = $nextUsers->pluck('username')->filter()->implode('、');
             $noticeMessage = $fallbackAdmins
-                ? '次日无人排班，已通知全体管理员：'.($notified ?: '无')
+                ? '次日无值班排班，已通知全体管理员：'.($notified ?: '无')
                 : '交接完成，已通知次日值班人：'.($notified ?: '无');
 
             $todo = Todo::create([
@@ -222,6 +236,68 @@ class DutyLogController extends Controller
         });
 
         return $this->ok($this->toRow($dutyLog->load('creator')), $noticeMessage ?: '交接完成');
+    }
+
+    /**
+     * 前台接待「需要移交其他部门」→ 给选定人员派发首页待办。
+     * 幂等：编辑改内容/换人则更新原待办并重设接收人；取消移交则删除未完成待办。
+     */
+    private function syncReceptionTodo(DutyLog $log, array $detail, int $creatorId): void
+    {
+        $todo = Todo::where('type', TodoType::CONSULT_TRANSFER)
+            ->where('source_type', DutyLog::class)
+            ->where('source_id', $log->id)
+            ->where('status', TodoStatus::PENDING)
+            ->first();
+
+        $assigneeId = $log->category === 'reception' && ! empty($detail['need_transfer'])
+            ? (int) ($detail['transfer_to_user_id'] ?? 0)
+            : 0;
+
+        if (! $assigneeId) {
+            $todo?->delete();
+
+            return;
+        }
+
+        $title = sprintf(
+            '咨询移交：%s %s（%s）',
+            $log->log_date->format('Y-m-d'),
+            $detail['consult_type'] ?? '—',
+            $detail['visitor'] ?? '—'
+        );
+        $content = sprintf(
+            '来访人/单位：%s%s咨询类型：%s%s事项内容：%s%s事项类型：%s%s联系方式：%s%s移交人：%s%s请查阅处理后在待办中点「完成」。',
+            $detail['visitor'] ?? '—',
+            PHP_EOL,
+            $detail['consult_type'] ?? '—',
+            PHP_EOL,
+            $detail['matter'] ?? '—',
+            PHP_EOL,
+            $detail['matter_type'] ?? '—',
+            PHP_EOL,
+            ($detail['contact'] ?? null) ?: '—',
+            PHP_EOL,
+            $log->creator?->username ?? '—',
+            PHP_EOL
+        );
+
+        if (! $todo) {
+            $todo = Todo::create([
+                'type' => TodoType::CONSULT_TRANSFER,
+                'title' => $title,
+                'content' => $content,
+                'status' => TodoStatus::PENDING,
+                'source_type' => DutyLog::class,
+                'source_id' => $log->id,
+                'created_by' => $creatorId,
+            ]);
+        } else {
+            $todo->update(['title' => $title, 'content' => $content]);
+        }
+
+        TodoAssignee::where('todo_id', $todo->id)->delete();
+        TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $assigneeId]);
     }
 
     /**
@@ -275,7 +351,7 @@ class DutyLogController extends Controller
     {
         $data = $request->validate([
             'log_date' => ['required', 'date'],
-            'category' => ['required', 'in:phone,visit,exception,service'],
+            'category' => ['required', 'in:'.implode(',', array_keys(self::CATEGORIES))],
             'status' => ['required', 'in:pending,done'],
             'creator_id' => ['nullable', 'integer', 'exists:users,id'],
         ], [
@@ -301,8 +377,31 @@ class DutyLogController extends Controller
             } else {
                 $rules["detail.{$key}"] = ['nullable'];
             }
+
+            $type = $field['type'] ?? null;
+            if ($type === 'radio' && ! empty($field['options'])) {
+                $rules["detail.{$key}"][] = 'in:'.implode(',', $field['options']);
+                $messages["detail.{$key}.in"] = "{$field['label']}值无效";
+            } elseif ($type === 'user') {
+                $rules["detail.{$key}"][] = 'integer';
+                $rules["detail.{$key}"][] = 'exists:users,id';
+                $messages["detail.{$key}.exists"] = "{$field['label']}对应人员不存在";
+            }
         }
         $detailInput = $request->validate($rules, $messages)['detail'] ?? [];
+
+        // 前台接待：需要移交时必须指定接收人；不需要移交时清空；是否完成与顶部状态联动（以 tab 内为准）
+        if ($data['category'] === 'reception') {
+            if (! empty($detailInput['need_transfer']) && empty($detailInput['transfer_to_user_id'])) {
+                throw ValidationException::withMessages([
+                    'detail.transfer_to_user_id' => '请选择移交部门/联系人',
+                ]);
+            }
+            if (empty($detailInput['need_transfer'])) {
+                $detailInput['transfer_to_user_id'] = null;
+            }
+            $data['status'] = ! empty($detailInput['done']) ? 'done' : 'pending';
+        }
 
         // 只保留该分类定义过的字段
         $detail = [];
@@ -415,7 +514,7 @@ class DutyLogController extends Controller
         );
     }
 
-    private function toRow(DutyLog $log, ?string $handoverTo = null, ?array $dutyUserIds = null): array
+    private function toRow(DutyLog $log, ?string $handoverTo = null, ?array $dutyUserIds = null, array $userNames = []): array
     {
         // 分类字段详情：平铺成 label/value 列表（原型 dl-kv 形式）
         $meta = self::CATEGORIES[$log->category] ?? null;
@@ -438,6 +537,9 @@ class DutyLogController extends Controller
                     $value = is_null($value) ? null : ($value ? '是' : '否');
                 } elseif ($type === 'publish') {
                     $value = is_null($value) ? null : ($value ? '已发布' : '未发布');
+                } elseif ($type === 'user') {
+                    $uid = is_null($value) ? null : (int) $value;
+                    $value = $uid ? ($userNames[$uid] ?? User::whereKey($uid)->value('username')) : null;
                 }
                 $fields[] = ['label' => $field['label'], 'value' => $value];
             }

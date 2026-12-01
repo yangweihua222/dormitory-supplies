@@ -18,6 +18,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -140,6 +141,12 @@ class AccommodationController extends Controller
 
         $result = DB::transaction(function () use ($data) {
             $biz = $data['biz_type'];
+            $room = Room::findOrFail($data['room_id']);
+
+            // 入住 / 调宿：目标房间床位已满则拒绝（需求 §5.2 房间容量上限）
+            if (in_array($biz, ['checkin', 'transfer'], true)) {
+                $this->assertRoomNotFull($room);
+            }
 
             // 退宿：把原在住记录置为已搬出
             if ($biz === 'checkout' && ($data['source_id'] ?? null)) {
@@ -165,6 +172,8 @@ class AccommodationController extends Controller
             $payload['room_id'] = $data['room_id'];
             $payload['student_no'] = $data['student_no'];
             $payload['name'] = $data['name'];
+            $payload['passport_no'] = $data['passport_no'] ?? null;
+            $payload['nationality'] = $data['nationality'] ?? null;
             $payload['gender'] = $data['gender'];
             $payload['biz_type'] = $biz;
             $payload['status'] = $biz === 'checkout'
@@ -189,10 +198,17 @@ class AccommodationController extends Controller
         $data = $request->validate($this->rules(), $this->messages());
 
         DB::transaction(function () use ($accommodation, $data) {
+            // 编辑仍在住的记录（含换房间）时，目标房间同样受床位上限约束（排除本条记录自身）
+            if ($accommodation->status === AccommodationStatus::LIVING) {
+                $this->assertRoomNotFull(Room::findOrFail($data['room_id']), $accommodation->id);
+            }
+
             $payload = $this->bizFields($data, $data['biz_type']);
             $payload['room_id'] = $data['room_id'];
             $payload['student_no'] = $data['student_no'];
             $payload['name'] = $data['name'];
+            $payload['passport_no'] = $data['passport_no'] ?? null;
+            $payload['nationality'] = $data['nationality'] ?? null;
             $payload['gender'] = $data['gender'];
             $payload['biz_type'] = $data['biz_type'];
             $accommodation->fill($payload)->save();
@@ -219,20 +235,13 @@ class AccommodationController extends Controller
         $message = DB::transaction(function () use ($accommodation, $request) {
             $accommodation->update(['is_handed_over' => true]);
 
-            // 派发给次日全部排班人员；次日无人排班时兜底派给全体管理员
-            $nextDay = Carbon::today()->addDay()->format('Y-m-d');
-            $nextUsers = Schedule::with('user')
-                ->where('date', $nextDay)
-                ->get()
-                ->pluck('user')
-                ->filter()
-                ->unique('id')
-                ->values();
+            // 派发给次日「值班」人员（班次类型 = 值班）；次日无人值班时兜底派给全体管理员
+            $nextUsers = Schedule::nextDayDutyUsers(Carbon::today());
 
             $fallback = false;
             if ($nextUsers->isEmpty()) {
                 $fallback = true;
-                $nextUsers = User::where('identity', 'admin')->get();
+                $nextUsers = User::withoutBuiltin()->where('identity', 'admin')->get();
             }
             $notified = $nextUsers->pluck('username')->filter()->implode('、');
 
@@ -257,7 +266,7 @@ class AccommodationController extends Controller
             }
 
             return $fallback
-                ? '次日无人排班，已通知全体管理员：'.($notified ?: '无')
+                ? '次日无值班排班，已通知全体管理员：'.($notified ?: '无')
                 : '交接完成，已通知次日值班人：'.($notified ?: '无');
         });
 
@@ -289,7 +298,7 @@ class AccommodationController extends Controller
         $rows = $query->orderBy('room_id')->orderBy('id')->get();
 
         $headers = [
-            '业务类型', '学号', '姓名', '性别', '房间号', '原房间号', '入住时间', '退宿时间',
+            '业务类型', '学号', '姓名', '护照号', '国籍', '性别', '房间号', '原房间号', '入住时间', '退宿时间',
             '安全员责任书', '家具确认单', '外国人住宿登记', '床垫', '床品', '门禁系统',
             '住宿协议状态', '手续办理是否完成', '备注', '创建时间', '修改时间',
         ];
@@ -310,6 +319,8 @@ class AccommodationController extends Controller
                 $row->biz_type->label(),
                 $row->student_no,
                 $row->name,
+                $row->passport_no,
+                $row->nationality,
                 $this->genderLabel($row->gender),
                 $row->room?->room_no,
                 $row->original_room_no,
@@ -320,7 +331,9 @@ class AccommodationController extends Controller
                 $this->enumLabel($row->foreigner_registration, ['registered' => '已登记', 'unregistered' => '未登记']),
                 $this->enumLabel($row->mattress, ['issued' => '已发', 'unissued' => '未发']),
                 $this->enumLabel($row->bedding, ['purchased' => '已购', 'unpurchased' => '未购']),
-                $this->enumLabel($row->access_control, ['authorized' => '已授权', 'unauthorized' => '未授权']),
+                $this->enumLabel($row->access_control, $row->biz_type->value === 'checkout'
+                    ? ['authorized' => '已取消', 'unauthorized' => '未取消']
+                    : ['authorized' => '已授权', 'unauthorized' => '未授权']),
                 $this->enumLabel($row->agreement_status, ['signed' => '已签', 'unsigned' => '未签']),
                 $row->is_procedure_done ? '是' : '否',
                 $row->remark,
@@ -353,6 +366,8 @@ class AccommodationController extends Controller
             'room_id' => ['required', 'exists:rooms,id'],
             'student_no' => ['required', 'string', 'max:50'],
             'name' => ['required', 'string', 'max:50'],
+            'passport_no' => ['nullable', 'string', 'max:50'],
+            'nationality' => ['nullable', 'string', 'max:50'],
             'gender' => ['required', 'in:male,female'],
             'biz_type' => ['required', 'in:checkin,checkout,transfer'],
             'source_id' => ['nullable', 'exists:accommodations,id'],
@@ -389,6 +404,33 @@ class AccommodationController extends Controller
     }
 
     /** 各业务类型的时间必填校验 */
+    /**
+     * 校验目标房间是否还有空床位，满员则抛 422（字段级错误，前端表单可定位到房间号）
+     *
+     * @param int|null $excludeId 排除的住宿记录（编辑自身时传入，避免把自己算进占用数）
+     */
+    private function assertRoomNotFull(Room $room, ?int $excludeId = null): void
+    {
+        $beds = (int) $room->beds;
+
+        if ($beds <= 0) {
+            throw ValidationException::withMessages([
+                'room_id' => "房间 {$room->room_no} 未设置床位数，无法办理入住",
+            ]);
+        }
+
+        $living = $room->accommodations()
+            ->when($excludeId, fn ($q) => $q->whereKeyNot($excludeId))
+            ->where('status', AccommodationStatus::LIVING)
+            ->count();
+
+        if ($living >= $beds) {
+            throw ValidationException::withMessages([
+                'room_id' => "房间 {$room->room_no} 床位已满（{$living}/{$beds} 人），无法办理入住",
+            ]);
+        }
+    }
+
     private function validateBizRequired(Request $request, string $biz): void
     {
         $rules = match ($biz) {
@@ -412,14 +454,15 @@ class AccommodationController extends Controller
             'original_room_no' => $data['original_room_no'] ?? null,
             'remark' => $data['remark'] ?? null,
             'is_procedure_done' => (bool) ($data['is_procedure_done'] ?? false),
+            // 协议签署三项改为通用字段：复选框在三个 tab 都能勾选，故所有业务类型均写入
             'agreement_status' => $data['agreement_status'] ?? null,
+            'safety_duty_status' => $data['safety_duty_status'] ?? null,
+            'furniture_confirm' => $data['furniture_confirm'] ?? null,
             'access_control' => $data['access_control'] ?? null,
         ];
 
         if ($biz === 'checkin') {
             $fields += [
-                'safety_duty_status' => $data['safety_duty_status'] ?? null,
-                'furniture_confirm' => $data['furniture_confirm'] ?? null,
                 'foreigner_registration' => $data['foreigner_registration'] ?? null,
                 'mattress' => $data['mattress'] ?? null,
                 'bedding' => $data['bedding'] ?? null,
@@ -472,6 +515,8 @@ class AccommodationController extends Controller
             'room_no' => $a->room?->room_no,
             'student_no' => $a->student_no,
             'name' => $a->name,
+            'passport_no' => $a->passport_no,
+            'nationality' => $a->nationality,
             'gender' => $a->gender,
             'gender_label' => $this->genderLabel($a->gender),
             'biz_type' => $a->biz_type->value,
@@ -495,7 +540,9 @@ class AccommodationController extends Controller
             'bedding' => $a->bedding,
             'bedding_label' => $this->enumLabel($a->bedding, ['purchased' => '已购', 'unpurchased' => '未购']),
             'access_control' => $a->access_control,
-            'access_control_label' => $this->enumLabel($a->access_control, ['authorized' => '已授权', 'unauthorized' => '未授权']),
+            'access_control_label' => $this->enumLabel($a->access_control, $a->biz_type->value === 'checkout'
+                ? ['authorized' => '已取消', 'unauthorized' => '未取消']
+                : ['authorized' => '已授权', 'unauthorized' => '未授权']),
             'has_checkout_order' => $a->has_checkout_order,
             'has_checkout_order_label' => is_null($a->has_checkout_order) ? null : ($a->has_checkout_order ? '有' : '无'),
             'is_belongings_cleared' => $a->is_belongings_cleared,

@@ -69,7 +69,7 @@ class LeaveController extends Controller
     public function options(): JsonResponse
     {
         return $this->ok([
-            'users' => User::orderBy('employee_no')->get(['id', 'username', 'employee_no']),
+            'users' => User::withoutBuiltin()->orderBy('employee_no')->get(['id', 'username', 'employee_no']),
             'types' => LeaveType::options(),
             'statuses' => ApproveStatus::options(),
         ]);
@@ -413,7 +413,7 @@ class LeaveController extends Controller
     /** 默认审批人：系统管理员（原型写死刘天骄，这里取管理员中第一人） */
     private function defaultApproverId(): ?int
     {
-        return User::where('identity', 'admin')->orderBy('id')->value('id');
+        return User::withoutBuiltin()->where('identity', 'admin')->orderBy('id')->value('id');
     }
 
     /**

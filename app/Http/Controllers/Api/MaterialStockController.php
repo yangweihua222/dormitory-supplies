@@ -54,7 +54,7 @@ class MaterialStockController extends Controller
     {
         return $this->ok([
             'types' => array_map(fn ($c) => ['value' => $c->value, 'label' => $c->stockLabel()], MaterialKind::cases()),
-            'managers' => User::query()->orderBy('id')->pluck('username'),
+            'managers' => User::withoutBuiltin()->orderBy('id')->pluck('username'),
             'locations' => Room::query()->orderBy('room_no')->pluck('room_no'),
         ]);
     }

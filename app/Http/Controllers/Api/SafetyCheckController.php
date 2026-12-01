@@ -94,7 +94,7 @@ class SafetyCheckController extends Controller
                 'floor' => self::floorOf($r->room_no),
             ])->all(),
             'floors' => $floors->all(),
-            'users' => User::orderBy('username')
+            'users' => User::withoutBuiltin()->orderBy('username')
                 ->get(['id', 'username'])
                 ->map(fn ($u) => ['id' => $u->id, 'name' => $u->username])
                 ->all(),

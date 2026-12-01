@@ -23,7 +23,7 @@ class UserController extends Controller
      */
     public function options()
     {
-        $users = User::orderBy('id')
+        $users = User::withoutBuiltin()->orderBy('id')
             ->get(['id', 'username', 'employee_no', 'identity'])
             ->map(fn ($u) => [
                 'id' => $u->id,
@@ -83,6 +83,10 @@ class UserController extends Controller
     /** PUT /api/users/{id} 编辑用户（密码留空则不修改） */
     public function update(UserUpdateRequest $request, User $user)
     {
+        if ($user->isBuiltin()) {
+            return $this->fail(3005, '内置系统账号不可编辑');
+        }
+
         $data = $request->validated();
 
         DB::transaction(function () use ($user, $data) {
@@ -105,6 +109,10 @@ class UserController extends Controller
     /** DELETE /api/users/{id} 删除（软删除；不允许删除自己） */
     public function destroy(Request $request, User $user)
     {
+        if ($user->isBuiltin()) {
+            return $this->fail(3005, '内置系统账号不可删除');
+        }
+
         if ($request->user()->id === $user->id) {
             return $this->fail(3001, '不能删除当前登录账号', 422);
         }
@@ -124,6 +132,7 @@ class UserController extends Controller
             'phone' => $u->phone,
             'identity' => $u->identity->value,
             'identity_label' => $u->identity->label(),
+            'is_builtin' => $u->isBuiltin(),
             'menu_keys' => $u->menus->pluck('key')->all(),
             'menu_labels' => $u->menus->sortBy('sort')->pluck('label')->values()->all(),
             'created_at' => $u->created_at?->format('Y-m-d H:i'),

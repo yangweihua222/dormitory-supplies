@@ -16,13 +16,13 @@ class LeaveBalanceController extends Controller
 {
     use ApiResponse;
 
-    /** GET /api/leave-balances 列表（筛选：人员关键字 / 剩余天数） */
+    /** GET /api/leave-balances 列表（筛选：人员 / 剩余天数） */
     public function index(Request $request): JsonResponse
     {
         $query = LeaveBalance::with('user');
 
-        if ($kw = trim((string) $request->input('keyword', ''))) {
-            $query->whereHas('user', fn ($q) => $q->where('username', 'like', "%{$kw}%"));
+        if ($request->filled('user_id')) {
+            $query->where('user_id', $request->input('user_id'));
         }
 
         $left = $request->input('remain'); // gt0 | eq0
@@ -100,7 +100,7 @@ class LeaveBalanceController extends Controller
         $except = array_filter([(int) $request->input('except_id', 0)]);
         $taken = LeaveBalance::pluck('user_id')->all();
 
-        $users = User::whereNotIn('id', array_diff($taken, $except))
+        $users = User::withoutBuiltin()->whereNotIn('id', array_diff($taken, $except))
             ->orderBy('employee_no')
             ->get(['id', 'username', 'employee_no']);
 

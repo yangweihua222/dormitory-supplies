@@ -65,7 +65,7 @@ class RepairController extends Controller
             'sub_categories' => RepairCategory::subCategories(),
             'statuses' => RepairStatus::options(),
             'periods' => AppointPeriod::options(),
-            'followers' => User::orderBy('username')
+            'followers' => User::withoutBuiltin()->orderBy('username')
                 ->get(['id', 'username'])
                 ->map(fn ($u) => ['id' => $u->id, 'name' => $u->username])
                 ->all(),

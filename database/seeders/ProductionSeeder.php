@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\Hash;
  * 生产环境种子（甲方部署用）——只含系统运行的最小基础数据：
  *   1. 菜单字典（侧边栏 + 权限分配的数据源）
  *   2. 管理员账号（工号 1001 / 初始密码 123456，首次登录后应立即修改）
- *   3. 四个标准班次（早班/午班/晚班/值班，需求文档 §4）
+ *   3. 内置系统管理账号（工号 admin / 密码 12345678，不可删改、不在选人下拉/自动派发中出现）
+ *   4. 四个标准班次（早班/午班/晚班/值班，需求文档 §4）
  *
  * 不含任何演示业务数据：人员、房间、排班、待办、物资等全部由甲方在系统内自行录入。
  * 用法：php artisan db:seed --class=ProductionSeeder
@@ -69,7 +70,20 @@ class ProductionSeeder extends Seeder
         );
         $admin->menus()->sync(array_values($menuIds));
 
-        // 3. 标准班次（需求文档 §4）
+        // 3. 内置系统管理账号（工号 admin / 密码 12345678）
+        //    不可删改、不在任何选人下拉显示、不接收自动派发；权限同样全部菜单
+        $builtin = User::updateOrCreate(
+            ['employee_no' => User::BUILTIN_EMPLOYEE_NO],
+            [
+                'username' => '系统管理员',
+                'phone' => null,
+                'identity' => Identity::Admin,
+                'password' => Hash::make('12345678'),
+            ]
+        );
+        $builtin->menus()->sync(array_values($menuIds));
+
+        // 4. 标准班次（需求文档 §4）
         $shifts = [
             ['name' => '早班', 'check_in_time' => '08:00:00', 'check_out_time' => '12:00:00', 'type' => ShiftType::NORMAL],
             ['name' => '午班', 'check_in_time' => '12:00:00', 'check_out_time' => '18:00:00', 'type' => ShiftType::NORMAL],

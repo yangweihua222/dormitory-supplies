@@ -13,6 +13,9 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable, SoftDeletes;
 
+    /** 内置系统管理员工号：初始化数据，不可删改、不参与业务（选人/派发均排除） */
+    public const BUILTIN_EMPLOYEE_NO = 'admin';
+
     protected $fillable = [
         'username',
         'employee_no',
@@ -44,6 +47,18 @@ class User extends Authenticatable
     public function isAdmin(): bool
     {
         return $this->identity === Identity::Admin;
+    }
+
+    /** 是否为内置系统账号（工号 admin）——不可删改、不出现在选人下拉、不接收自动派发 */
+    public function isBuiltin(): bool
+    {
+        return $this->employee_no === self::BUILTIN_EMPLOYEE_NO;
+    }
+
+    /** 查询作用域：排除内置系统账号（所有选人下拉/自动派发共用） */
+    public function scopeWithoutBuiltin($query)
+    {
+        return $query->where('employee_no', '!=', self::BUILTIN_EMPLOYEE_NO);
     }
 
     /** 是否拥有某个菜单 key 的权限（以勾选为准——需求 §2.2 身份不直接决定可见性） */
@@ -83,8 +98,11 @@ class User extends Authenticatable
     public static function repairTodoRecipients()
     {
         return static::query()
-            ->whereIn('username', self::REPAIR_FOLLOWERS)
-            ->orWhere('identity', Identity::Admin->value)
+            ->withoutBuiltin()
+            ->where(function ($q) {
+                $q->whereIn('username', self::REPAIR_FOLLOWERS)
+                    ->orWhere('identity', Identity::Admin->value);
+            })
             ->pluck('id');
     }
 
