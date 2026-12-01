@@ -68,11 +68,19 @@
           <el-time-picker v-model="form.check_out_time" placeholder="选择签退时间" value-format="HH:mm:ss" format="HH:mm:ss" style="width:100%;" />
         </el-form-item>
         <el-form-item label="签到提前" prop="check_in_early_minutes">
-          <el-input-number v-model="form.check_in_early_minutes" :min="0" :max="480" controls-position="right" style="width:100%;" />
+          <el-select v-model="form.check_in_early_minutes" filterable allow-create default-first-option
+            placeholder="选择或输入分钟数" style="width:100%;"
+            @change="(v) => normalizeMinute('check_in_early_minutes', v)">
+            <el-option v-for="n in minuteOptionsWith(form.check_in_early_minutes)" :key="n" :label="minuteLabel(n)" :value="n" />
+          </el-select>
           <div class="qt-tip">签到时间前多少分钟内可打卡，0 表示不限制</div>
         </el-form-item>
         <el-form-item label="签退延后" prop="check_out_late_minutes">
-          <el-input-number v-model="form.check_out_late_minutes" :min="0" :max="480" controls-position="right" style="width:100%;" />
+          <el-select v-model="form.check_out_late_minutes" filterable allow-create default-first-option
+            placeholder="选择或输入分钟数" style="width:100%;"
+            @change="(v) => normalizeMinute('check_out_late_minutes', v)">
+            <el-option v-for="n in minuteOptionsWith(form.check_out_late_minutes)" :key="n" :label="minuteLabel(n)" :value="n" />
+          </el-select>
           <div class="qt-tip">签退时间后多少分钟内可打卡，0 表示不限制</div>
         </el-form-item>
         <el-form-item label="班次类型" prop="type">
@@ -124,6 +132,33 @@ const form = reactive({
     check_in_early_minutes: 15, check_out_late_minutes: 15,
 });
 
+const minuteOptions = [0, 15, 30, 45, 60, 90, 120, 180, 240, 360, 480];
+const lastValidMinutes = { check_in_early_minutes: 15, check_out_late_minutes: 15 };
+
+/** 保证当前值（含手填的冷门值）也在下拉列表里可见 */
+function minuteOptionsWith(current) {
+    const v = Number(current);
+    if (!Number.isFinite(v) || v < 0 || v > 480) return minuteOptions;
+    return [...new Set([...minuteOptions, Math.round(v)])].sort((a, b) => a - b);
+}
+
+function minuteLabel(n) {
+    return n === 0 ? '不限制（0 分钟）' : `${n} 分钟`;
+}
+
+/** allow-create 输入的是字符串，这里归一为 0–480 的整数 */
+function normalizeMinute(key, value) {
+    const raw = String(value ?? '').trim();
+    const n = Number(raw);
+    if (!/^\d+$/.test(raw) || !Number.isInteger(n) || n < 0 || n > 480) {
+        ElMessage.warning('请输入 0 到 480 之间的整数分钟数');
+        form[key] = lastValidMinutes[key];
+        return;
+    }
+    form[key] = n;
+    lastValidMinutes[key] = n;
+}
+
 const rules = {
     name: [{ required: true, message: '请输入班次名称', trigger: 'blur' }],
     check_in_time: [{ required: true, message: '请选择签到时间', trigger: 'change' }],
@@ -136,6 +171,8 @@ function resetForm() {
         name: '', check_in_time: '', check_out_time: '', type: 'normal',
         check_in_early_minutes: 15, check_out_late_minutes: 15,
     });
+    lastValidMinutes.check_in_early_minutes = 15;
+    lastValidMinutes.check_out_late_minutes = 15;
 }
 
 function openCreate() {
@@ -156,10 +193,14 @@ function openEdit(row) {
         check_in_early_minutes: row.check_in_early_minutes ?? 15,
         check_out_late_minutes: row.check_out_late_minutes ?? 15,
     });
+    lastValidMinutes.check_in_early_minutes = form.check_in_early_minutes;
+    lastValidMinutes.check_out_late_minutes = form.check_out_late_minutes;
     dialog.visible = true;
 }
 
 async function onSave() {
+    normalizeMinute('check_in_early_minutes', form.check_in_early_minutes);
+    normalizeMinute('check_out_late_minutes', form.check_out_late_minutes);
     await formRef.value.validate();
     dialog.saving = true;
     try {
