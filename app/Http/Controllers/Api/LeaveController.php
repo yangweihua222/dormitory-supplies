@@ -177,7 +177,8 @@ class LeaveController extends Controller
                 'start_date' => $data['start_date'],
                 'end_date' => $data['end_date'],
                 'substitute_user_id' => $data['substitute_user_id'] ?? null,
-                'approver_id' => $this->defaultApproverId(),
+                // 不预设具体审批人：审批权限只看管理员身份，谁审批就记谁（approve/reject 时写入）
+                'approver_id' => null,
                 'approve_status' => ApproveStatus::PENDING,
             ]);
 
@@ -408,12 +409,6 @@ class LeaveController extends Controller
                 $balance->save();
             }
         }
-    }
-
-    /** 默认审批人：系统管理员（原型写死刘天骄，这里取管理员中第一人） */
-    private function defaultApproverId(): ?int
-    {
-        return User::withoutBuiltin()->where('identity', 'admin')->orderBy('id')->value('id');
     }
 
     /**

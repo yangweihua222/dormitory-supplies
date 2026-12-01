@@ -43,6 +43,30 @@ class LeaveApprovalTest extends TestCase
             ->assertJsonPath('message', '只有管理员可以审批');
     }
 
+    public function test_submit_does_not_preset_approver_and_approval_records_actual_admin(): void
+    {
+        // 提交时不预设具体审批人（不再写死管理员第一人）
+        $staff = $this->grantMenus($this->staffUser(), 'leave');
+        $payload = [
+            'user_id' => $staff->id,
+            'applied_at' => now()->toDateTimeString(),
+            'type' => 'personal',
+            'reason' => '家中有事',
+            'start_date' => '2026-09-20',
+            'end_date' => '2026-09-21',
+        ];
+        $res = $this->actingAs($staff)->postJson('/api/leaves', $payload);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $leave = Leave::find($res->json('data.id'));
+        $this->assertNull($leave->approver_id, '提交时不应预设具体审批人');
+
+        // 任一管理员审批：只认管理员身份，审批后 approver_id 记实际操作人
+        $admin = $this->adminUser();
+        $this->actingAs($admin)->postJson("/api/leaves/{$leave->id}/approve")
+            ->assertOk()->assertJsonPath('code', 0);
+        $this->assertSame($admin->id, $leave->fresh()->approver_id);
+    }
+
     public function test_approve_marks_schedules_in_range_as_leave(): void
     {
         $staff = $this->staffUser();
