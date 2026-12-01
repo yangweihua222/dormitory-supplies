@@ -434,6 +434,9 @@ onMounted(async () => {
     updateTime();
     timer = setInterval(updateTime, 1000);
     await loadDashboard();
+    // /dashboard 的 sign_info 不含打卡窗口字段，首屏再拉一次 /attendance/today 补齐，
+    // 否则提示文案与按钮窗口判断会退回默认 15 分钟
+    await refreshSignInfo();
     await nextTick();
     // 首屏数据到位后再量一次可用高度；容量与默认 10 一致时跳过二次请求，避免列表重复渲染闪动
     const size = calcTodoCapacity();
