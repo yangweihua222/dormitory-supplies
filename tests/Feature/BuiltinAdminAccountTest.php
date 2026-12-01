@@ -56,6 +56,8 @@ class BuiltinAdminAccountTest extends TestCase
         $admin = $this->adminUser();
         $res = $this->actingAs($admin)->getJson('/api/users');
         $res->assertOk()->assertJsonPath('code', 0);
+        // 超管固定置顶（工号 admin 是字母，若不特殊处理会排在数字工号之后）
+        $this->assertSame('admin', $res->json('data.list.0.employee_no'));
         $builtinRow = collect($res->json('data.list'))->firstWhere('employee_no', 'admin');
         $this->assertNotNull($builtinRow);
         $this->assertTrue($builtinRow['is_builtin']);

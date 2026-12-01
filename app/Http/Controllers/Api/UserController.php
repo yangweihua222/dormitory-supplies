@@ -51,7 +51,9 @@ class UserController extends Controller
             $query->where('identity', $identity);
         }
 
-        $paginator = $query->orderBy('employee_no')
+        // 超级管理员（工号 admin）固定置顶，其余仍按工号排序
+        $paginator = $query->orderByRaw('CASE WHEN employee_no = ? THEN 0 ELSE 1 END', [User::BUILTIN_EMPLOYEE_NO])
+            ->orderBy('employee_no')
             ->paginate((int) $request->input('pageSize', 10));
 
         $paginator->setCollection($paginator->getCollection()->map(fn ($u) => $this->toRow($u)));
