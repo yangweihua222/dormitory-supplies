@@ -80,6 +80,8 @@ class ShiftController extends Controller
             'name' => $shift->name,
             'check_in_time' => $shift->check_in_time?->format('H:i:s'),
             'check_out_time' => $shift->check_out_time?->format('H:i:s'),
+            'check_in_early_minutes' => (int) ($shift->check_in_early_minutes ?? 15),
+            'check_out_late_minutes' => (int) ($shift->check_out_late_minutes ?? 15),
             'type' => $shift->type->value,
             'type_label' => $shift->type->label(),
             'created_at' => $shift->created_at?->format('Y-m-d H:i'),

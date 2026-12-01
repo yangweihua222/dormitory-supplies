@@ -50,12 +50,13 @@
           </div>
         </div>
 
+        <div v-if="signWindowTip" class="sign-window-tip">可打卡时段：{{ signWindowTip }}</div>
         <div class="sign-actions">
           <el-button type="success" :disabled="!canSignIn" :plain="signStatus !== '未签到'"
             @click="onSignIn">
             <QtIcon name="check" :size="13" /> {{ signInLabel }}
           </el-button>
-          <el-button :disabled="signStatus !== '已签到'" @click="openSignOut">
+          <el-button :disabled="!canSignOut" @click="openSignOut">
             <QtIcon name="back" :size="13" /> 签退
           </el-button>
         </div>
@@ -195,10 +196,12 @@ const todos = computed(() => dashboard.value.todos || { list: [], pending: 0, do
 const quickEntries = computed(() => dashboard.value.quick_entries || []);
 
 const currentTime = ref('');
+const nowTs = ref(0);
 let timer = null;
 function updateTime() {
     const now = new Date();
     currentTime.value = now.toTimeString().slice(0, 8);
+    nowTs.value = Math.floor(now.getTime() / 1000);
 }
 
 const signStatus = computed(() => {
@@ -209,14 +212,40 @@ const signStatus = computed(() => {
     return '未签到';
 });
 
-/** 无排班 / 请假状态下禁止签到 */
-const canSignIn = computed(() => signStatus.value === '未签到');
+/** 当前是否在签到窗口内（后端下发绝对时间戳，避免仅比时分的跨天误判） */
+const inSignInWindow = computed(() => {
+    const info = dashboard.value.sign_info || {};
+    if (info.sign_in_start_ts == null) return true; // 无排班/无班次：由 canSignIn 统一拦截
+    return nowTs.value >= info.sign_in_start_ts;
+});
+/** 当前是否在签退窗口内（终点为 null 表示不限制） */
+const inSignOutWindow = computed(() => {
+    const info = dashboard.value.sign_info || {};
+    if (info.sign_out_end_ts == null) return true;
+    return nowTs.value <= info.sign_out_end_ts;
+});
+
+/** 无排班 / 请假 / 窗口外状态下禁止签到 */
+const canSignIn = computed(() => signStatus.value === '未签到' && inSignInWindow.value);
+const canSignOut = computed(() => signStatus.value === '已签到' && inSignOutWindow.value);
 const signInLabel = computed(() => {
     const s = signStatus.value;
     if (s === '已签到') return '已签到';
     if (s === '请假') return '请假中';
     if (s === '今日无排班') return '今日无排班';
+    if (s === '未签到' && !inSignInWindow.value) return '未到签到时间';
     return '签到';
+});
+
+/** 可打卡时段提示文案 */
+const signWindowTip = computed(() => {
+    const info = dashboard.value.sign_info || {};
+    if (!info.shift_name || info.shift_name === '—') return '';
+    const early = info.check_in_early_minutes ?? 15;
+    const late = info.check_out_late_minutes ?? 15;
+    const inTips = early > 0 ? `签到：计划时间前 ${early} 分钟起` : '签到：不限时间';
+    const outTips = late > 0 ? `签退：计划时间后 ${late} 分钟内` : '签退：不限时间';
+    return `${inTips}；${outTips}`;
 });
 
 const statusTagClass = computed(() => {
@@ -231,6 +260,7 @@ function todoTagClass(type) {
     if (type === 'scrap') return 'tag-danger';
     if (type === 'qty_mismatch') return 'tag-warning';
     if (type === 'handover') return 'tag-info';
+    if (type === 'consult_transfer') return 'tag-transfer';
     return 'tag-default';
 }
 
@@ -276,6 +306,10 @@ async function refreshSignInfo() {
                 returned_cards: d.returned_cards ?? 0,
                 returned_keys: d.returned_keys ?? 0,
                 status,
+                check_in_early_minutes: d.check_in_early_minutes ?? 15,
+                check_out_late_minutes: d.check_out_late_minutes ?? 15,
+                sign_in_start_ts: d.sign_in_start_ts ?? null,
+                sign_out_end_ts: d.sign_out_end_ts ?? null,
             };
         }
     } catch (e) {
@@ -527,6 +561,10 @@ onUnmounted(() => {
     font-size: 14px; font-weight: 500; color: var(--text);
     white-space: nowrap;
 }
+.sign-window-tip {
+    font-size: 12px; color: var(--text-muted); text-align: center;
+    margin: 0 0 8px; line-height: 1.5;
+}
 .sign-actions {
     display: flex; gap: 10px; justify-content: center;
     flex-shrink: 0;
@@ -579,6 +617,7 @@ onUnmounted(() => {
 .todo-tag.tag-warning { background: #e6a23c; }
 .todo-tag.tag-info { background: #409eff; }
 .todo-tag.tag-default { background: #909399; }
+.todo-tag.tag-transfer { background: #9b59b6; }
 .todo-title {
     font-size: 13px; color: var(--text);
     flex: 1; min-width: 0;

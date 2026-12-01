@@ -117,7 +117,8 @@ class AttendanceSignInTest extends TestCase
 
     public function test_normal_sign_in(): void
     {
-        [$user, $shift] = $this->prepare(now: '2026-09-20 07:30:00');
+        // 提前 30 分钟签到：显式放宽窗口到 60 分钟（默认 15 分钟会拒绝），本用例只验证「未迟到」
+        [$user, $shift] = $this->prepare(now: '2026-09-20 07:30:00', shiftAttrs: ['check_in_early_minutes' => 60]);
         Schedule::factory()->create(['user_id' => $user->id, 'shift_id' => $shift->id]);
 
         $this->signIn($user)
@@ -247,6 +248,7 @@ class AttendanceSignInTest extends TestCase
             'check_in_time' => '22:00:00',
             'check_out_time' => '08:00:00',
             'type' => 'duty',
+            'check_in_early_minutes' => 60, // 21:30 提前 30 分钟，放宽窗口以便本用例专注跨天逻辑
         ]);
         $shift = Shift::where('name', '值班')->first();
         Schedule::factory()->create(['user_id' => $user->id, 'shift_id' => $shift->id]);

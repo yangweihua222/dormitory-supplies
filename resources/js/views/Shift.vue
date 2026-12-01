@@ -23,9 +23,15 @@
     <div class="qt-table-wrap">
       <el-table :data="rows" v-loading="loading" style="width:100%">
         <el-table-column prop="name" label="班次名称" min-width="160" />
-        <el-table-column prop="check_in_time" label="签到时间" min-width="120" />
-        <el-table-column prop="check_out_time" label="签退时间" min-width="120" />
-        <el-table-column label="班次类型" min-width="120">
+        <el-table-column prop="check_in_time" label="签到时间" min-width="100" />
+        <el-table-column prop="check_out_time" label="签退时间" min-width="100" />
+        <el-table-column label="签到提前" min-width="100">
+          <template #default="{ row }">{{ row.check_in_early_minutes }} 分钟</template>
+        </el-table-column>
+        <el-table-column label="签退延后" min-width="100">
+          <template #default="{ row }">{{ row.check_out_late_minutes }} 分钟</template>
+        </el-table-column>
+        <el-table-column label="班次类型" min-width="100">
           <template #default="{ row }">
             <el-tag :type="row.type === 'duty' ? 'warning' : 'info'" disable-transitions>{{ row.type_label }}</el-tag>
           </template>
@@ -50,7 +56,7 @@
 
     <!-- 新增/编辑弹窗 -->
     <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? '编辑班次' : '新增班次'"
-      width="520px" :close-on-click-modal="false" destroy-on-close>
+      width="560px" :close-on-click-modal="false" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="班次名称" prop="name">
           <el-input v-model.trim="form.name" placeholder="请输入班次名称" />
@@ -60,6 +66,14 @@
         </el-form-item>
         <el-form-item label="签退时间" prop="check_out_time">
           <el-time-picker v-model="form.check_out_time" placeholder="选择签退时间" value-format="HH:mm:ss" format="HH:mm:ss" style="width:100%;" />
+        </el-form-item>
+        <el-form-item label="签到提前" prop="check_in_early_minutes">
+          <el-input-number v-model="form.check_in_early_minutes" :min="0" :max="480" controls-position="right" style="width:100%;" />
+          <div class="qt-tip">签到时间前多少分钟内可打卡，0 表示不限制</div>
+        </el-form-item>
+        <el-form-item label="签退延后" prop="check_out_late_minutes">
+          <el-input-number v-model="form.check_out_late_minutes" :min="0" :max="480" controls-position="right" style="width:100%;" />
+          <div class="qt-tip">签退时间后多少分钟内可打卡，0 表示不限制</div>
         </el-form-item>
         <el-form-item label="班次类型" prop="type">
           <el-radio-group v-model="form.type">
@@ -105,7 +119,10 @@ function search() {
 
 const formRef = ref();
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
-const form = reactive({ name: '', check_in_time: '', check_out_time: '', type: 'normal' });
+const form = reactive({
+    name: '', check_in_time: '', check_out_time: '', type: 'normal',
+    check_in_early_minutes: 15, check_out_late_minutes: 15,
+});
 
 const rules = {
     name: [{ required: true, message: '请输入班次名称', trigger: 'blur' }],
@@ -115,7 +132,10 @@ const rules = {
 };
 
 function resetForm() {
-    Object.assign(form, { name: '', check_in_time: '', check_out_time: '', type: 'normal' });
+    Object.assign(form, {
+        name: '', check_in_time: '', check_out_time: '', type: 'normal',
+        check_in_early_minutes: 15, check_out_late_minutes: 15,
+    });
 }
 
 function openCreate() {
@@ -133,6 +153,8 @@ function openEdit(row) {
         check_in_time: row.check_in_time,
         check_out_time: row.check_out_time,
         type: row.type,
+        check_in_early_minutes: row.check_in_early_minutes ?? 15,
+        check_out_late_minutes: row.check_out_late_minutes ?? 15,
     });
     dialog.visible = true;
 }

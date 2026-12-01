@@ -3,13 +3,17 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Enums\MakeupStatus;
+use App\Models\AttendanceMakeup;
 use App\Models\AttendanceRecord;
 use App\Models\Schedule;
+use App\Models\Shift;
 use App\Models\User;
 use App\Support\ApiResponse;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
@@ -35,6 +39,11 @@ class AttendanceController extends Controller
                     ->on('attendance_records.date', '=', 'schedules.date')
                     ->on('attendance_records.shift_id', '=', 'schedules.shift_id');
             })
+            ->leftJoin('attendance_makeups', function ($join) {
+                $join->on('attendance_makeups.user_id', '=', 'schedules.user_id')
+                    ->on('attendance_makeups.date', '=', 'schedules.date')
+                    ->on('attendance_makeups.shift_id', '=', 'schedules.shift_id');
+            })
             ->whereBetween('schedules.date', [$startDate, $endDate])
             ->select([
                 'schedules.*',
@@ -49,6 +58,12 @@ class AttendanceController extends Controller
                 'attendance_records.remark',
                 'attendance_records.created_at as record_created_at',
                 'attendance_records.updated_at as record_updated_at',
+                'attendance_makeups.id as makeup_id',
+                'attendance_makeups.status as makeup_status',
+                'attendance_makeups.check_in_at as makeup_check_in_at',
+                'attendance_makeups.check_out_at as makeup_check_out_at',
+                'attendance_makeups.reason as makeup_reason',
+                'attendance_makeups.reject_reason as makeup_reject_reason',
             ]);
 
         // 数据范围
@@ -267,6 +282,229 @@ class AttendanceController extends Controller
     }
 
     /**
+     * 提交补卡申请
+     * POST /api/attendance/makeup
+     *
+     * 参数：schedule_id 排班 ID、check_in_at/check_out_at 补卡时间（至少填一个）、reason 原因
+     */
+    public function makeupStore(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'schedule_id' => 'required|integer',
+            'check_in_at' => 'nullable|date',
+            'check_out_at' => 'nullable|date',
+            'reason' => 'required|string|max:200',
+        ]);
+
+        if (empty($data['check_in_at']) && empty($data['check_out_at'])) {
+            return $this->fail(4010, '请至少填写签到或签退时间');
+        }
+
+        $user = $request->user();
+        $schedule = Schedule::with('shift')->find($data['schedule_id']);
+        if (! $schedule) {
+            return $this->fail(4011, '排班记录不存在');
+        }
+
+        // 只能补自己的卡（管理员也只能以本人身份提交，代人补卡通过列表直接审批口径另议）
+        if ((int) $schedule->user_id !== (int) $user->id && ! $user->isAdmin()) {
+            return $this->fail(4012, '只能对自己的排班提交补卡申请');
+        }
+
+        if ($schedule->status->value === 'leave' || $schedule->leave_id) {
+            return $this->fail(4013, '请假排班无需补卡');
+        }
+
+        // 补卡时间落到排班日期当天；跨天班次的签退自动顺延一天
+        $inAt = empty($data['check_in_at']) ? null : Carbon::parse($data['check_in_at']);
+        $outAt = empty($data['check_out_at']) ? null : Carbon::parse($data['check_out_at']);
+        $inAt = $inAt ? $schedule->date->copy()->setTimeFromTimeString($inAt->format('H:i:s')) : null;
+        $outAt = $outAt ? $this->resolveMakeupCheckOut($schedule, $outAt) : null;
+
+        // 已有待审批申请：不允许重复提交
+        $exists = AttendanceMakeup::query()
+            ->where('user_id', $schedule->user_id)
+            ->where('date', $schedule->date)
+            ->where('shift_id', $schedule->shift_id)
+            ->exists();
+        if ($exists) {
+            return $this->fail(4014, '该班次已提交过补卡申请，请勿重复提交');
+        }
+
+        // 已完整打卡的不允许补卡
+        $record = AttendanceRecord::query()
+            ->where('user_id', $schedule->user_id)
+            ->where('date', $schedule->date)
+            ->where('shift_id', $schedule->shift_id)
+            ->first();
+        if ($record && $record->check_in_at && $record->check_out_at) {
+            return $this->fail(4015, '该班次已完成打卡，无需补卡');
+        }
+
+        $makeup = AttendanceMakeup::create([
+            'user_id' => $schedule->user_id,
+            'shift_id' => $schedule->shift_id,
+            'date' => $schedule->date,
+            'check_in_at' => $inAt,
+            'check_out_at' => $outAt,
+            'reason' => $data['reason'],
+            'status' => MakeupStatus::PENDING,
+        ]);
+
+        return $this->ok(['id' => $makeup->id], '补卡申请已提交，等待管理员审批');
+    }
+
+    /**
+     * 补卡审批
+     * POST /api/attendance/makeup/{makeup}/decide
+     *
+     * 参数：decision=approve|reject、reject_reason（驳回必填）
+     */
+    public function makeupDecide(Request $request, int $makeup): JsonResponse
+    {
+        $data = $request->validate([
+            'decision' => 'required|in:approve,reject',
+            'reject_reason' => 'nullable|required_if:decision,reject|string|max:200',
+        ]);
+
+        $user = $request->user();
+        if (! $user->isAdmin()) {
+            return $this->fail(4020, '仅管理员可审批补卡申请');
+        }
+
+        $record = AttendanceMakeup::find($makeup);
+        if (! $record) {
+            return $this->fail(4021, '补卡申请不存在');
+        }
+        if (! $record->isPending()) {
+            return $this->fail(4022, '该申请已审批，无法重复处理');
+        }
+
+        if ($data['decision'] === 'reject') {
+            $record->update([
+                'status' => MakeupStatus::REJECTED,
+                'approver_id' => $user->id,
+                'decided_at' => now(),
+                'reject_reason' => $data['reject_reason'],
+            ]);
+
+            return $this->ok(null, '已驳回补卡申请');
+        }
+
+        // 通过：写入/更新考勤记录，按补卡时间如实重算迟到早退
+        $schedule = Schedule::with('shift')
+            ->where('user_id', $record->user_id)
+            ->where('date', $record->date)
+            ->where('shift_id', $record->shift_id)
+            ->first();
+        if (! $schedule) {
+            return $this->fail(4023, '关联排班不存在，无法补卡');
+        }
+
+        $applied = DB::transaction(function () use ($record, $schedule, $user) {
+            $att = AttendanceRecord::firstOrNew([
+                'user_id' => $record->user_id,
+                'date' => $record->date,
+                'shift_id' => $record->shift_id,
+            ], [
+                'plan_check_in_at' => $schedule->date->copy()->setTimeFrom($schedule->shift->check_in_time),
+                'plan_check_out_at' => $this->planCheckOutAt($schedule->date, $schedule->shift),
+            ]);
+
+            // 只补空缺的一端，已打卡的时间不覆盖
+            if (! $att->check_in_at && $record->check_in_at) {
+                $att->check_in_at = $record->check_in_at;
+                $att->late_minutes = $this->lateMinutes($att->check_in_at, $att->plan_check_in_at);
+            }
+            if (! $att->check_out_at && $record->check_out_at) {
+                $att->check_out_at = $record->check_out_at;
+                $att->early_leave_minutes = $this->earlyMinutes($att->check_out_at, $att->plan_check_out_at);
+            }
+
+            $remark = trim(($att->remark ? $att->remark.'；' : '').'补卡（审批人：'.$user->username.'）');
+            $att->remark = $remark;
+            $att->save();
+
+            $record->update([
+                'status' => MakeupStatus::APPROVED,
+                'approver_id' => $user->id,
+                'decided_at' => now(),
+            ]);
+
+            return [
+                'check_in_at' => $att->check_in_at?->format('H:i:s'),
+                'check_out_at' => $att->check_out_at?->format('H:i:s'),
+                'late_minutes' => (int) $att->late_minutes,
+                'early_leave_minutes' => (int) $att->early_leave_minutes,
+            ];
+        });
+
+        return $this->ok($applied, '补卡已通过，考勤记录已更新');
+    }
+
+    /**
+     * 补卡签退时间归属：跨天班次且签退早于签到则顺延一天
+     */
+    private function resolveMakeupCheckOut(Schedule $schedule, Carbon $outAt): Carbon
+    {
+        $out = $schedule->date->copy()->setTimeFromTimeString($outAt->format('H:i:s'));
+        $shift = $schedule->shift;
+
+        if ($shift && $shift->check_in_time && $shift->check_out_time
+            && $shift->check_out_time->format('H:i:s') <= $shift->check_in_time->format('H:i:s')) {
+            return $out->addDay();
+        }
+
+        return $out;
+    }
+
+    /**
+     * 迟到分钟数：实际晚于计划计正分钟，提前或准点为 0
+     */
+    private function lateMinutes(Carbon $actual, ?Carbon $plan): int
+    {
+        if (! $plan || $actual->lessThanOrEqualTo($plan)) {
+            return 0;
+        }
+
+        return (int) ceil($plan->diffInMinutes($actual));
+    }
+
+    /**
+     * 早退分钟数：实际早于计划计正分钟，准点或延后为 0
+     */
+    private function earlyMinutes(Carbon $actual, ?Carbon $plan): int
+    {
+        if (! $plan || $actual->greaterThanOrEqualTo($plan)) {
+            return 0;
+        }
+
+        return (int) ceil($actual->diffInMinutes($plan));
+    }
+
+    /**
+     * 签到窗口起点：计划签到时间 - 提前分钟数。
+     * 提前分钟数 = 0 表示不限制，起点回退到当天 00:00（实际不会早于此，等价于不限制）。
+     */
+    private function signInWindowStart(Carbon $planCheckIn, ?Shift $shift): Carbon
+    {
+        $early = (int) ($shift?->check_in_early_minutes ?? 15);
+
+        return $early > 0 ? $planCheckIn->copy()->subMinutes($early) : $planCheckIn->copy()->startOfDay();
+    }
+
+    /**
+     * 签退窗口终点：计划签退时间 + 延后分钟数（跨天班次的 planCheckOutAt 已含次日，直接加即可）。
+     * 延后分钟数 = 0 表示不限制（返回 null，由调用方跳过判断）。
+     */
+    private function signOutWindowEnd(Carbon $planCheckOut, ?Shift $shift): ?Carbon
+    {
+        $late = (int) ($shift?->check_out_late_minutes ?? 15);
+
+        return $late > 0 ? $planCheckOut->copy()->addMinutes($late) : null;
+    }
+
+    /**
      * 签到
      * POST /api/attendance/sign-in
      */
@@ -302,10 +540,17 @@ class AttendanceController extends Controller
         }
 
         $now = Carbon::now();
+
+        // 签到窗口：早于「计划签到 - 提前分钟数」不允许签到（需求：打卡时段限制）
+        $planCheckIn = $record->plan_check_in_at;
+        $windowStart = $this->signInWindowStart($planCheckIn, $schedule->shift);
+        if ($now->lessThan($windowStart)) {
+            return $this->fail(4008, '未到签到时间，最早可于 '.$windowStart->format('H:i').' 签到');
+        }
+
         $record->check_in_at = $now;
 
         // 迟到计算
-        $planCheckIn = $record->plan_check_in_at;
         $lateMinutes = 0;
         if ($now->greaterThan($planCheckIn)) {
             $lateMinutes = (int) ceil($now->diffInMinutes($planCheckIn, false) * -1);
@@ -366,13 +611,20 @@ class AttendanceController extends Controller
         }
 
         $now = Carbon::now();
+
+        // 签退窗口：晚于「计划签退 + 延后分钟数」不允许签退（跨天班次计划签退已含次日）
+        $planCheckOut = $record->plan_check_out_at;
+        $windowEnd = $this->signOutWindowEnd($planCheckOut, $record->shift);
+        if ($windowEnd && $now->greaterThan($windowEnd)) {
+            return $this->fail(4009, '已超过签退时间，最晚可于 '.$windowEnd->format('m-d H:i').' 签退');
+        }
+
         $record->check_out_at = $now;
         $record->returned_cards = $request->input('returned_cards', 0);
         $record->returned_keys = $request->input('returned_keys', 0);
         $record->is_confirmed = true;
 
         // 早退计算
-        $planCheckOut = $record->plan_check_out_at;
         $earlyMinutes = 0;
         if ($now->lessThan($planCheckOut)) {
             $earlyMinutes = (int) ceil($planCheckOut->diffInMinutes($now, false) * -1);
@@ -428,6 +680,17 @@ class AttendanceController extends Controller
             $planOut = $planOut === null ? null : '次日'.$planOut;
         }
 
+        // 打卡窗口（绝对时间戳，供前端置灰/提示）；跨天班次的计划签退已含次日
+        $signInStartTs = null;
+        $signOutEndTs = null;
+        if ($schedule && $schedule->shift) {
+            $planCheckInAt = $schedule->date->copy()->setTimeFrom($schedule->shift->check_in_time);
+            $signInStartTs = $this->signInWindowStart($planCheckInAt, $schedule->shift)->getTimestamp();
+            $planCheckOutAt = $this->planCheckOutAt($schedule->date, $schedule->shift);
+            $windowEnd = $this->signOutWindowEnd($planCheckOutAt, $schedule->shift);
+            $signOutEndTs = $windowEnd?->getTimestamp();
+        }
+
         return $this->ok([
             'shift_name' => $schedule?->shift?->name ?? null,
             'plan_check_in' => $planIn,
@@ -439,6 +702,10 @@ class AttendanceController extends Controller
             'is_confirmed' => (bool) ($record?->is_confirmed ?? false),
             'leave' => (bool) $leave,
             'status' => $status,
+            'check_in_early_minutes' => (int) ($schedule?->shift?->check_in_early_minutes ?? 15),
+            'check_out_late_minutes' => (int) ($schedule?->shift?->check_out_late_minutes ?? 15),
+            'sign_in_start_ts' => $signInStartTs,
+            'sign_out_end_ts' => $signOutEndTs,
         ]);
     }
 
@@ -472,6 +739,16 @@ class AttendanceController extends Controller
             'status_label' => $this->statusLabel($status),
             'is_confirmed' => (bool) ($schedule->is_confirmed ?? false),
             'remark' => $schedule->remark,
+            'makeup_id' => $schedule->makeup_id,
+            'makeup_status' => $schedule->makeup_status,
+            'makeup_status_label' => $schedule->makeup_status
+                ? MakeupStatus::from($schedule->makeup_status)->label()
+                : null,
+            'makeup_check_in_at' => $this->formatRecordTime($schedule->makeup_check_in_at, $schedule->date),
+            'makeup_check_out_at' => $this->formatRecordTime($schedule->makeup_check_out_at, $schedule->date),
+            'makeup_reason' => $schedule->makeup_reason,
+            'makeup_reject_reason' => $schedule->makeup_reject_reason,
+            'can_makeup' => in_array($status, ['absent', 'pending', 'not_out'], true) && ! $schedule->makeup_status,
             'created_at' => $this->formatDateTime($schedule->record_created_at),
             'updated_at' => $this->formatDateTime($schedule->record_updated_at),
         ];
