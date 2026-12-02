@@ -107,7 +107,8 @@ class DutyLogController extends Controller
             $query->where('creator_id', (int) $request->input('creator_id'));
         }
 
-        $paginator = $query->orderByDesc('log_date')
+        // 提交时间倒序（同一时刻按 id 兜底），值班日志与值班记录统一口径
+        $paginator = $query->orderByDesc('created_at')
             ->orderByDesc('id')
             ->paginate((int) $request->input('pageSize', 10));
 

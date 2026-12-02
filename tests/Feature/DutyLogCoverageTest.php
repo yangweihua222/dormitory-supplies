@@ -547,4 +547,35 @@ class DutyLogCoverageTest extends TestCase
         $this->assertSame([$adminA->id, $adminB->id], $assigneeIds);
         $this->assertNotContains($plainSupervisor->id, $assigneeIds);
     }
+
+    public function test_both_log_lists_sort_by_created_at_desc_and_expose_log_date(): void
+    {
+        $user = $this->logUser(['dutylog', 'dutyrecord']);
+
+        // 三条今天：故意让提交时间与写入顺序一致但与 id 顺序相反
+        $a = $this->seedLog($user, '2026-12-02');
+        $b = $this->seedLog($user, '2026-12-02');
+        $c = $this->seedLog($user, '2026-12-02');
+        // 一条历史日期但最新提交：若仍按 log_date 排，它会掉到最后
+        $d = $this->seedLog($user, '2026-11-25');
+
+        DutyLog::where('id', $a->id)->update(['created_at' => '2026-12-02 08:00:00']);
+        DutyLog::where('id', $b->id)->update(['created_at' => '2026-12-02 09:00:00']);
+        DutyLog::where('id', $c->id)->update(['created_at' => '2026-12-02 10:00:00']);
+        DutyLog::where('id', $d->id)->update(['created_at' => '2026-12-02 11:00:00']);
+
+        // 值班日志操作台：只看今天 + 交接给我的，按创建时间倒序 c → b → a
+        $dash = $this->actingAs($user)->getJson('/api/duty-logs?view=dashboard')
+            ->assertOk()->assertJsonPath('code', 0);
+        $this->assertSame([$c->id, $b->id, $a->id], array_column($dash->json('data.list'), 'id'));
+        $this->assertSame('2026-12-02', $dash->json('data.list.0.log_date'));
+        $this->assertSame('2026-12-02 10:00:00', $dash->json('data.list.0.created_at'));
+
+        // 值班记录查询台：含历史日期，仍按创建时间倒序 d → c → b → a
+        $record = $this->actingAs($user)->getJson('/api/duty-logs?view=record')
+            ->assertOk()->assertJsonPath('code', 0);
+        $this->assertSame([$d->id, $c->id, $b->id, $a->id], array_column($record->json('data.list'), 'id'));
+        $this->assertSame('2026-11-25', $record->json('data.list.0.log_date'));
+        $this->assertSame('2026-12-02 11:00:00', $record->json('data.list.0.created_at'));
+    }
 }

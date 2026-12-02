@@ -35,6 +35,7 @@
 
     <div class="qt-table-wrap">
       <el-table :data="rows" v-loading="loading" style="width:100%" :row-class-name="rowClass">
+        <el-table-column prop="log_date" label="日期" width="105" />
         <el-table-column label="分类" width="70">
           <template #default="{ row }">
             <el-tag type="primary" disable-transitions>{{ row.category_label }}</el-tag>
