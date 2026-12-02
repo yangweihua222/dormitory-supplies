@@ -535,12 +535,18 @@ class DutyLogController extends Controller
 
         $currentTodo = $user ? $this->currentHandoverTodo($log, $user) : null;
 
+        // 处理时限：自首次交接起 5 天，超时提醒主管与管理员（阈值全局唯一）
+        $deadline = $firstAt?->copy()->addDays(HandoverService::OVERDUE_DAYS);
+
         return array_merge($base, [
             'timeline' => $timeline,
             'handover_count' => $todos->count(),
             'first_handover_at' => $firstAt?->format('Y-m-d H:i:s'),
-            'is_overdue' => $firstAt ? $firstAt->lt(now()->subDays(HandoverService::OVERDUE_DAYS)) : false,
+            'overdue_days' => HandoverService::OVERDUE_DAYS,
+            'overdue_deadline' => $deadline?->format('Y-m-d H:i'),
+            'is_overdue' => $deadline ? $deadline->lt(now()) : false,
             'overdue_reminded' => (bool) $overdueTodo,
+            'overdue_reminded_at' => $overdueTodo?->created_at?->format('Y-m-d H:i'),
             // 当前用户动作权限
             'can_handover' => $log->status !== 'done'
                 && ! $log->handoff_done

@@ -393,6 +393,31 @@ class DutyLogHandoverTest extends TestCase
         $this->assertArrayHasKey('first_handover_at', $res->json('data'));
     }
 
+    /** 详情返回处理时限（5 天 + 截止时间），交接待办正文也写明时限 */
+    public function test_detail_exposes_overdue_deadline_and_todo_mentions_limit(): void
+    {
+        $creator = $this->grantMenus(User::factory()->create(['username' => '创建人']), 'dutylog');
+        $receiver = $this->grantMenus(User::factory()->create(['username' => '接收人']), 'dutylog');
+        $this->dutyOn($receiver, now()->toDateString());
+        $log = $this->makeLog($creator, now()->toDateString());
+
+        $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
+
+        $todo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
+        $this->assertStringContainsString('处理时限：5 天', $todo->content);
+
+        $res = $this->actingAs($receiver)->getJson("/api/duty-logs/{$log->id}/detail");
+        $res->assertOk();
+        $this->assertSame(HandoverService::OVERDUE_DAYS, $res->json('data.overdue_days'));
+        $this->assertFalse($res->json('data.is_overdue'));
+
+        $first = \Carbon\Carbon::parse($res->json('data.first_handover_at'));
+        $this->assertSame(
+            $first->copy()->addDays(HandoverService::OVERDUE_DAYS)->format('Y-m-d H:i'),
+            $res->json('data.overdue_deadline')
+        );
+    }
+
     /** 历史待办正文没有派单依据时：详情按接收人身份补「无值班人员」说明 */
     public function test_detail_infers_reason_for_legacy_todo(): void
     {

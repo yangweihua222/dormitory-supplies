@@ -283,12 +283,14 @@ class HandoverService
                 $log->creator?->username ?? '未知'
             ),
             'content' => sprintf(
-                '日志编号：#%d%s创建人：%s%s派单依据：%s%s请查阅处理后在待办中点「完成」，或视情况继续交接给下一班。',
+                '日志编号：#%d%s创建人：%s%s派单依据：%s%s处理时限：%d 天（自首次交接起算，超时将提醒值班日志主管与管理员）%s请查阅处理后在待办中点「完成」，或视情况继续交接给下一班。',
                 $log->id,
                 PHP_EOL,
                 $log->creator?->username ?? '—',
                 PHP_EOL,
                 $sourceLabel ?: '—',
+                PHP_EOL,
+                self::OVERDUE_DAYS,
                 PHP_EOL
             ),
             'status' => TodoStatus::PENDING,

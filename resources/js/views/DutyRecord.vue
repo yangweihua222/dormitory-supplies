@@ -32,17 +32,19 @@
             <el-tag type="primary" disable-transitions>{{ row.category_label }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="分类字段详情" min-width="420">
+        <el-table-column label="分类字段详情" min-width="480">
           <template #default="{ row }">
             <div class="dl-fields">
               <span v-for="f in row.fields" :key="f.label" class="dl-kv" :class="fieldBlockClass(f)">
                 <span class="dl-k">{{ f.label }}</span>
-                <template v-if="f.images && f.images.length">
-                  <el-image v-for="(u, i) in f.images" :key="u" :src="u"
-                    :preview-src-list="f.images" :initial-index="i"
-                    fit="cover" class="dl-thumb" hide-on-click-modal preview-teleported />
-                </template>
-                <span v-else class="dl-v" :class="{ 'dl-v-empty': !f.value }">{{ f.value || '—' }}</span>
+                <span class="dl-v-wrap">
+                  <template v-if="f.images && f.images.length">
+                    <el-image v-for="(u, i) in f.images" :key="u" :src="u"
+                      :preview-src-list="f.images" :initial-index="i"
+                      fit="cover" class="dl-thumb" hide-on-click-modal preview-teleported />
+                  </template>
+                  <span v-else class="dl-v" :class="{ 'dl-v-empty': !f.value }">{{ f.value || '—' }}</span>
+                </span>
               </span>
             </div>
           </template>
@@ -89,35 +91,73 @@
     <!-- 详情弹窗（只读；交接操作统一在值班日志页处理） -->
     <el-dialog v-model="detailDialog.visible" title="值班日志详情" width="720px" destroy-on-close>
       <div v-loading="detailDialog.loading">
-        <div class="dd-head">
-          <span style="font-weight:500;">{{ detail.log_date }} · {{ detail.category_label }}</span>
-          <el-tag :type="statusTagType(detail.status_label)" disable-transitions>{{ detail.status_label }}</el-tag>
+        <div class="dd-hero">
+          <div class="dd-hero-main">
+            <span class="dd-date">{{ detail.log_date }}</span>
+            <el-tag type="primary" disable-transitions>{{ detail.category_label }}</el-tag>
+            <el-tag :type="statusTagType(detail.status_label)" disable-transitions>{{ detail.status_label }}</el-tag>
+            <el-tag v-if="detail.is_overdue" type="danger" size="small" disable-transitions>交接超时</el-tag>
+          </div>
+          <div class="dd-hero-meta">
+            <span>创建人 {{ detail.creator || '—' }}</span>
+            <i></i>
+            <span>{{ detail.created_at || '—' }}</span>
+            <i></i>
+            <span>{{ detail.handover_count ? `${detail.handover_count} 次交接` : '未交接' }}</span>
+          </div>
         </div>
-        <div class="dd-meta">创建人：{{ detail.creator || '—' }} ｜ 创建时间：{{ detail.created_at || '—' }}</div>
-        <el-divider content-position="left">日志信息</el-divider>
-        <div class="dl-fields">
-          <span v-for="f in detail.fields" :key="f.label" class="dl-kv" :class="fieldBlockClass(f)">
-            <span class="dl-k">{{ f.label }}</span>
-            <template v-if="f.images && f.images.length">
-              <el-image v-for="(u, i) in f.images" :key="u" :src="u"
-                :preview-src-list="f.images" :initial-index="i"
-                fit="cover" class="dl-thumb" hide-on-click-modal preview-teleported />
-            </template>
-            <span v-else class="dl-v" :class="{ 'dl-v-empty': !f.value }">{{ f.value || '—' }}</span>
-          </span>
+
+        <div class="dd-section">
+          <div class="dd-section-title"><span class="dd-bar"></span>日志信息</div>
+          <div class="dl-fields">
+            <span v-for="f in detail.fields" :key="f.label" class="dl-kv" :class="fieldBlockClass(f)">
+              <span class="dl-k">{{ f.label }}</span>
+              <span class="dl-v-wrap">
+                <template v-if="f.images && f.images.length">
+                  <el-image v-for="(u, i) in f.images" :key="u" :src="u"
+                    :preview-src-list="f.images" :initial-index="i"
+                    fit="cover" class="dl-thumb" hide-on-click-modal preview-teleported />
+                </template>
+                <span v-else class="dl-v" :class="{ 'dl-v-empty': !f.value }">{{ f.value || '—' }}</span>
+              </span>
+            </span>
+          </div>
         </div>
-        <el-divider content-position="left">交接链路</el-divider>
-        <el-timeline v-if="detail.timeline && detail.timeline.length">
-          <el-timeline-item v-for="t in detail.timeline" :key="t.seq" :timestamp="t.at" placement="top">
-            <div class="dd-timeline-item">
-              <span style="font-weight:500;">第 {{ t.seq }} 次交接</span>
-              <span>{{ t.from || '—' }} → {{ t.to || '—' }}</span>
-              <el-tag size="small" disable-transitions>{{ t.phase }}</el-tag>
-            </div>
-            <div v-if="t.note" class="dd-note">派单依据：{{ t.note }}</div>
-          </el-timeline-item>
-        </el-timeline>
-        <el-empty v-else description="暂无交接记录" :image-size="60" />
+
+        <div class="dd-section">
+          <div class="dd-section-title">
+            <span class="dd-bar"></span>交接链路
+            <span v-if="detail.handover_count" class="dd-section-sub">共 {{ detail.handover_count }} 次</span>
+          </div>
+          <el-timeline v-if="detail.timeline && detail.timeline.length">
+            <el-timeline-item v-for="t in detail.timeline" :key="t.seq" :timestamp="t.at" placement="top"
+              :color="t.phase === '待处理' ? '#409eff' : (t.phase === '已完成' ? '#67c23a' : '#c0c4cc')">
+              <div class="dd-timeline-item">
+                <span class="dd-seq">第 {{ t.seq }} 次交接</span>
+                <span class="dd-route">{{ t.from || '—' }}<span class="dd-arrow">→</span>{{ t.to || '—' }}</span>
+                <el-tag size="small" :type="t.phase === '已完成' ? 'success' : (t.phase === '待处理' ? 'primary' : 'info')"
+                  disable-transitions>{{ t.phase }}</el-tag>
+              </div>
+              <div v-if="t.note" class="dd-note">派单依据：{{ t.note }}</div>
+            </el-timeline-item>
+          </el-timeline>
+          <el-empty v-else description="暂无交接记录" :image-size="56" />
+        </div>
+
+        <div v-if="detail.first_handover_at" class="dd-limit" :class="{ 'is-overdue': detail.is_overdue }">
+          <div class="dd-limit-head">
+            <QtIcon name="clock" :size="13" />
+            <span>{{ detail.is_overdue ? '已超过处理时限' : '处理时限' }} {{ detail.overdue_days }} 天</span>
+            <span v-if="detail.overdue_reminded" class="dd-limit-tag">已提醒</span>
+          </div>
+          <div class="dd-limit-body">
+            首次交接 {{ detail.first_handover_at }}，{{ detail.is_overdue ? '应于' : '须于' }}
+            {{ detail.overdue_deadline }} 前完成。
+            {{ detail.is_overdue
+              ? `已超期未完成，系统将提醒值班日志主管与管理员${detail.overdue_reminded_at ? `（已于 ${detail.overdue_reminded_at} 提醒）` : ''}。`
+              : '超时未完成时，系统将提醒值班日志主管与管理员。' }}
+          </div>
+        </div>
       </div>
       <template #footer>
         <el-button @click="detailDialog.visible = false">关 闭</el-button>
@@ -281,31 +321,38 @@ onMounted(() => {
     margin-right: 0;
 }
 
-/* 字段排布：按内容宽度紧凑排列，短字段一行尽量多放，不留大片空白 */
+/* 字段排布：固定两列网格，标签右对齐成列，长文本/图片整行 —— 避免标签与值混在一起 */
 .dl-fields {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 22px;
-    line-height: 1.7;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 18px;
+    row-gap: 2px;
+    align-items: start;
 }
 .dl-kv {
-    display: inline-flex;
-    align-items: baseline;
-    max-width: 100%;
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    column-gap: 3px;
+    min-width: 0;
     font-size: 12px;
+    line-height: 1.7;
 }
 .dl-kv-wide {
-    flex: 1 1 100%;
-    align-items: flex-start;
+    grid-column: 1 / -1;
 }
 .dl-k {
-    flex: none;
     color: #909399;
-    margin-right: 6px;
+    text-align: right;
+    word-break: break-word;
 }
 .dl-k::after {
     content: '：';
+}
+.dl-v-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-width: 0;
 }
 .dl-v {
     color: #303133;
@@ -327,26 +374,128 @@ onMounted(() => {
 :deep(.row-focus) > td {
     background: #e6f4ff !important;
 }
-.dd-head {
+.dd-hero {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 6px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    padding: 12px 16px;
+    background: #f7f9fc;
+    border: 1px solid #edf1f7;
+    border-radius: 8px;
 }
-.dd-meta {
+.dd-hero-main {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.dd-date {
+    font-size: 15px;
+    font-weight: 600;
+    color: #303133;
+    font-variant-numeric: tabular-nums;
+}
+.dd-hero-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-size: 12px;
+    color: #909399;
+}
+.dd-hero-meta i {
+    display: inline-block;
+    width: 1px;
+    height: 11px;
+    background: #dcdfe6;
+}
+.dd-section {
+    margin-top: 18px;
+}
+.dd-section-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #303133;
+    margin-bottom: 10px;
+}
+.dd-bar {
+    width: 3px;
+    height: 13px;
+    border-radius: 2px;
+    background: #409eff;
+}
+.dd-section-sub {
+    font-size: 12px;
+    font-weight: 400;
     color: #909399;
 }
 .dd-timeline-item {
     display: flex;
     align-items: center;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 6px 10px;
     font-size: 13px;
     color: #303133;
 }
+.dd-seq {
+    font-weight: 500;
+    color: #409eff;
+}
+.dd-route {
+    color: #606266;
+}
+.dd-arrow {
+    margin: 0 6px;
+    color: #c0c4cc;
+}
 .dd-note {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 2px 8px;
+    font-size: 12px;
+    color: #7a8290;
+    background: #f5f7fa;
+    border-radius: 4px;
+}
+.dd-limit {
+    margin-top: 18px;
+    padding: 10px 14px;
+    background: #f4f8ff;
+    border: 1px solid #d9e8ff;
+    border-radius: 6px;
+}
+.dd-limit-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #337ecc;
+}
+.dd-limit-tag {
+    margin-left: auto;
+    padding: 0 6px;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 18px;
+    color: #e6a23c;
+    background: #fdf6ec;
+    border-radius: 3px;
+}
+.dd-limit-body {
     margin-top: 4px;
     font-size: 12px;
-    color: #909399;
+    line-height: 1.7;
+    color: #606266;
+}
+.dd-limit.is-overdue {
+    background: #fef0f0;
+    border-color: #fbc4c4;
+}
+.dd-limit.is-overdue .dd-limit-head {
+    color: #c45656;
 }
 </style>
