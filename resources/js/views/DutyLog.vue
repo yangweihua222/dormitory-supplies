@@ -497,6 +497,10 @@ onMounted(() => {
     padding: 0 8px;
     line-height: 1.6;
 }
+/* 行更高更透气：只加大单元格上下内边距，不动表格整体高度 */
+.dl-right :deep(.el-table .el-table__cell) {
+    padding: 13px 0;
+}
 .dl-right :deep(.el-table th.el-table__cell .cell) {
     font-weight: 600;
 }
