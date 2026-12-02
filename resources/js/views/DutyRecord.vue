@@ -54,16 +54,13 @@
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" width="160" />
         <el-table-column prop="updated_at" label="修改时间" width="160" />
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column :label="auth.isAdmin ? '操作' : '查看'" width="140" fixed="right">
           <template #default="{ row }">
-            <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-            <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
-            <a v-if="row.can_handover" class="qt-link" @click="onHandover(row)">
-              <QtIcon name="refresh" :size="13" /> 交接
-            </a>
-            <a v-else class="qt-link muted" :title="handoverTip(row)">
-              <QtIcon name="refresh" :size="13" /> 交接
-            </a>
+            <a class="qt-link" @click="openDetail(row)"><QtIcon name="eye" :size="13" /> 详情</a>
+            <template v-if="auth.isAdmin">
+              <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+              <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+            </template>
           </template>
         </el-table-column>
         <template #empty><el-empty description="暂无日志" /></template>
@@ -85,6 +82,43 @@
         <el-button type="primary" :loading="dialog.saving" @click="onSave">保 存</el-button>
       </template>
     </el-dialog>
+
+    <!-- 详情弹窗（只读；交接操作统一在值班日志页处理） -->
+    <el-dialog v-model="detailDialog.visible" title="值班日志详情" width="720px" destroy-on-close>
+      <div v-loading="detailDialog.loading">
+        <div class="dd-head">
+          <span style="font-weight:500;">{{ detail.log_date }} · {{ detail.category_label }}</span>
+          <el-tag :type="statusTagType(detail.status_label)" disable-transitions>{{ detail.status_label }}</el-tag>
+        </div>
+        <div class="dd-meta">创建人：{{ detail.creator || '—' }} ｜ 创建时间：{{ detail.created_at || '—' }}</div>
+        <el-divider content-position="left">日志信息</el-divider>
+        <div class="dl-fields">
+          <span v-for="f in detail.fields" :key="f.label" class="dl-kv" :class="fieldBlockClass(f)">
+            <span class="dl-k">{{ f.label }}</span>
+            <template v-if="f.images && f.images.length">
+              <el-image v-for="(u, i) in f.images" :key="u" :src="u"
+                :preview-src-list="f.images" :initial-index="i"
+                fit="cover" class="dl-thumb" hide-on-click-modal preview-teleported />
+            </template>
+            <span v-else class="dl-v" :class="{ 'dl-v-empty': !f.value }">{{ f.value || '—' }}</span>
+          </span>
+        </div>
+        <el-divider content-position="left">交接链路</el-divider>
+        <el-timeline v-if="detail.timeline && detail.timeline.length">
+          <el-timeline-item v-for="t in detail.timeline" :key="t.seq" :timestamp="t.at" placement="top">
+            <div class="dd-timeline-item">
+              <span style="font-weight:500;">第 {{ t.seq }} 次交接</span>
+              <span>{{ t.from || '—' }} → {{ t.to || '—' }}</span>
+              <el-tag size="small" disable-transitions>{{ t.phase }}</el-tag>
+            </div>
+          </el-timeline-item>
+        </el-timeline>
+        <el-empty v-else description="暂无交接记录" :image-size="60" />
+      </div>
+      <template #footer>
+        <el-button @click="detailDialog.visible = false">关 闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -93,10 +127,12 @@ import { onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { dutyLogApi } from '../api/dutyLog';
+import { useAuthStore } from '../stores/auth';
 import http from '../api';
 import QtIcon from '../components/QtIcon.vue';
 import DutyLogForm from './DutyLogForm.vue';
 
+const auth = useAuthStore();
 const route = useRoute();
 const focusId = ref(route.query.focus ? Number(route.query.focus) : null);
 const rows = ref([]);
@@ -110,6 +146,8 @@ const query = reactive({ date: '', category: '', creator_id: null, page: 1, page
 const editFormRef = ref();
 const dialog = reactive({ visible: false, saving: false, editId: null });
 const editForm = reactive({ log_date: '', status: 'pending', category: 'reception', detail: {} });
+const detailDialog = reactive({ visible: false, loading: false });
+const detail = reactive({});
 
 async function load(page = 1) {
     query.page = page;
@@ -118,6 +156,7 @@ async function load(page = 1) {
         const params = {
             page: query.page,
             pageSize: query.pageSize,
+            view: 'record', // 值班记录查询台：工作人员只看自己
             date: query.date || undefined,
             category: query.category || undefined,
             creator_id: query.creator_id || undefined,
@@ -147,14 +186,15 @@ function fieldBlockClass(f) {
     return long ? 'dl-kv-wide' : '';
 }
 
-/** 交接按钮置灰时的原因提示 */
-function handoverTip(row) {
-    if (row.status === 'done') return '该日志已完成，无需交接';
-    if (row.handoff_done) {
-        const at = row.handed_over_at ? row.handed_over_at.slice(5, 16) : '—';
-        return `已于 ${at} 交接给 ${row.handover_to || '次日值班人'}，等待其确认，无需重复交接`;
+async function openDetail(row) {
+    detailDialog.visible = true;
+    detailDialog.loading = true;
+    try {
+        const res = await dutyLogApi.detail(row.id);
+        Object.assign(detail, res.data || {});
+    } finally {
+        detailDialog.loading = false;
     }
-    return '只有日志创建人或管理员可以交接';
 }
 
 function search() {
@@ -218,13 +258,6 @@ async function onDelete(row) {
     load(query.page);
 }
 
-async function onHandover(row) {
-    await ElMessageBox.confirm(`确定交接 ${row.log_date} ${row.category_label} 的日志吗？交接后将通知次日值班人。`, '交接确认', { type: 'info' });
-    const res = await dutyLogApi.handover(row.id);
-    ElMessage.success(res.message || '交接完成');
-    load(query.page);
-}
-
 onMounted(() => {
     loadOptions().then(() => load());
 });
@@ -274,5 +307,22 @@ onMounted(() => {
 }
 :deep(.row-focus) > td {
     background: #e6f4ff !important;
+}
+.dd-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+}
+.dd-meta {
+    font-size: 12px;
+    color: #909399;
+}
+.dd-timeline-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+    color: #303133;
 }
 </style>

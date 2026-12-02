@@ -85,7 +85,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/duty-logs', [DutyLogController::class, 'store'])->middleware('menu:dutylog,dutyrecord');
     Route::put('/duty-logs/{dutyLog}', [DutyLogController::class, 'update'])->middleware('menu:dutylog,dutyrecord');
     Route::delete('/duty-logs/{dutyLog}', [DutyLogController::class, 'destroy'])->middleware('menu:dutylog,dutyrecord');
+    Route::get('/duty-logs/{dutyLog}/detail', [DutyLogController::class, 'detail'])->middleware('menu:dutylog,dutyrecord');
     Route::post('/duty-logs/{dutyLog}/handover', [DutyLogController::class, 'handover'])->middleware('menu:dutylog,dutyrecord');
+    Route::post('/duty-logs/{dutyLog}/continue-handover', [DutyLogController::class, 'continueHandover'])->middleware('menu:dutylog,dutyrecord');
     Route::post('/duty-logs/upload', [DutyLogController::class, 'upload'])->middleware('menu:dutylog,dutyrecord');
     Route::get('/duty-logs/image', [DutyLogController::class, 'file'])->middleware('menu:dutylog,dutyrecord');
 

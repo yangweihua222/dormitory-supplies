@@ -11,6 +11,7 @@ use App\Models\Schedule;
 use App\Models\Todo;
 use App\Models\TodoAssignee;
 use App\Models\User;
+use App\Services\HandoverService;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -68,12 +69,23 @@ class DutyLogController extends Controller
 
     public function index(Request $request)
     {
-        $query = DutyLog::with('creator');
-
-        // 数据范围：工作人员只看自己录入的日志；管理员与主管看全部
-        // 两个页面（值班日志/值班记录）共用本接口，同一口径同时生效
         $user = $request->user();
-        if ($user && $user->identity === Identity::Staff) {
+        $view = $request->input('view', 'record'); // dashboard=值班日志操作台；record=值班记录查询台
+
+        // 数据范围（两页分离）
+        // - 值班日志 dashboard：操作台，有菜单权限即可看全部，列表 = 今日创建 + 交接给我的
+        // - 值班记录 record：查询台，工作人员只看自己；管理员/主管看全部
+        $query = DutyLog::with('creator');
+        if ($view === 'dashboard') {
+            $today = now()->toDateString();
+            $incomingIds = $this->incomingLogIds($user); // 交接/移交给我且未完成待办的日志 id
+            $query->where(function ($q) use ($today, $incomingIds) {
+                $q->where('log_date', $today);
+                if ($incomingIds) {
+                    $q->orWhereIn('id', $incomingIds);
+                }
+            });
+        } elseif ($user && $user->identity === Identity::Staff) {
             $query->where('creator_id', $user->id);
         }
 
@@ -98,6 +110,36 @@ class DutyLogController extends Controller
             ->paginate((int) $request->input('pageSize', 10));
 
         $logs = $paginator->getCollection();
+        $this->decorateLogs($logs, $user);
+
+        return $this->page($paginator);
+    }
+
+    /**
+     * 取「交接/移交给我且待办仍未完成」的日志 id（值班日志操作台的"交接过来的"）。
+     * 含两类：HANDOVER（次日值班接力）与 CONSULT_TRANSFER（前台接待移交）。
+     */
+    private function incomingLogIds(User $user): array
+    {
+        $todoIds = TodoAssignee::where('user_id', $user->id)->pluck('todo_id');
+        if ($todoIds->isEmpty()) {
+            return [];
+        }
+
+        return Todo::whereIn('id', $todoIds)
+            ->where('status', TodoStatus::PENDING)
+            ->whereIn('type', [TodoType::HANDOVER, TodoType::CONSULT_TRANSFER])
+            ->where('source_type', DutyLog::class)
+            ->pluck('source_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /** 批量给日志补上展示字段（交接接收人、当班人、来源标签等），避免 N+1 */
+    private function decorateLogs($logs, ?User $user): void
+    {
         $targets = $this->handoverTargetsMap($logs->pluck('id'));
         $dutyUsers = $this->dutyUsersMap($logs);
         $userIds = $logs->map(fn ($log) => $log->detail['transfer_to_user_id'] ?? null)->filter()->unique()->all();
@@ -108,8 +150,6 @@ class DutyLogController extends Controller
             $dutyUsers[$log->log_date->format('Y-m-d')] ?? [],
             $userNames
         ));
-
-        return $this->page($paginator);
     }
 
     public function store(Request $request)
@@ -180,75 +220,102 @@ class DutyLogController extends Controller
     }
 
     /**
-     * 交接：标记已交接 + 给次日值班人生成待办（原型：已交接或已完成则置灰不可再点）
+     * 首次交接：未完成 + 发起人（创建人/当班人/管理员）可点。
+     * 日志标记已交接 + 给次日值班人（三级兜底）生成待办。
      */
-    public function handover(Request $request, DutyLog $dutyLog)
+    public function handover(Request $request, DutyLog $dutyLog, HandoverService $service)
     {
         $user = $request->user();
 
-        // 交接是记录人/当班人的责任，交接接收人只能「完成」，不能再往下转
-        if ($dutyLog->handoff_done || $dutyLog->status === 'done') {
-            return $this->fail(3002, $this->handoverBlockedReason($dutyLog));
+        if ($dutyLog->status === 'done') {
+            return $this->fail(3002, '该日志已完成，无需交接');
         }
-
+        if ($dutyLog->handoff_done) {
+            return $this->fail(3002, '该日志已交接，接收人可在待办中完成或继续交接');
+        }
         if (! $this->canHandover($dutyLog, $user)) {
             return $this->fail(1002, '只有日志创建人、当日当班人或管理员可以交接');
         }
 
-        if ($dutyLog->handoff_done || $dutyLog->status === 'done') {
-            return $this->fail(3002, $this->handoverBlockedReason($dutyLog));
-        }
+        $notice = DB::transaction(function () use ($dutyLog, $user, $service) {
+            $now = now();
+            $dutyLog->update(['handoff_done' => true, 'handed_over_at' => $now]);
 
-        $noticeMessage = DB::transaction(function () use ($dutyLog) {
-            $dutyLog->update([
-                'handoff_done' => true,
-                'handed_over_at' => now(),
-            ]);
+            [$receivers, $sourceLabel] = $service->resolveReceivers($dutyLog->log_date);
+            $service->createHandoverTodo($dutyLog, $receivers, $now, $user);
 
-            // 待办只派给次日「值班」人员（班次类型 = 值班）；次日无人值班时兜底派给全体管理员
-            $nextUsers = Schedule::nextDayDutyUsers($dutyLog->log_date);
-
-            $fallbackAdmins = false;
-            if ($nextUsers->isEmpty()) {
-                $fallbackAdmins = true;
-                $nextUsers = User::withoutBuiltin()->where('identity', 'admin')->get();
-            }
-            $notified = $nextUsers->pluck('username')->filter()->implode('、');
-            $noticeMessage = $fallbackAdmins
-                ? '次日无值班排班，已通知全体管理员：'.($notified ?: '无')
-                : '交接完成，已通知次日值班人：'.($notified ?: '无');
-
-            $todo = Todo::create([
-                'type' => TodoType::HANDOVER,
-                'title' => sprintf(
-                    '值班日志交接：%s %s（%s）',
-                    $dutyLog->log_date->format('Y-m-d'),
-                    self::CATEGORIES[$dutyLog->category]['label'],
-                    $dutyLog->creator?->username ?? '未知'
-                ),
-                'content' => sprintf(
-                    '日志编号：#%d%s创建人：%s%s交接时间：%s%s值班日志已交接，请查阅处理后在待办中点「完成」。',
-                    $dutyLog->id,
-                    PHP_EOL,
-                    $dutyLog->creator?->username ?? '—',
-                    PHP_EOL,
-                    now()->format('Y-m-d H:i'),
-                    PHP_EOL,
-                ),
-                'status' => TodoStatus::PENDING,
-                'source_type' => DutyLog::class,
-                'source_id' => $dutyLog->id,
-                'created_by' => $dutyLog->creator_id,
-            ]);
-
-            foreach ($nextUsers as $u) {
-                TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $u->id]);
-            }
-
-            return $noticeMessage;
+            return $this->handoverNotice($receivers, $sourceLabel);
         });
 
-        return $this->ok($this->toRow($dutyLog->load('creator')), $noticeMessage ?: '交接完成');
+        return $this->ok($this->detailData($dutyLog->load('creator'), $user), $notice);
+    }
+
+    /**
+     * 继续交接（接力制核心）：当前接收人把未完成的交接转给下一班。
+     * 关键：旧待办必须「软删」而非标完成——否则触发 Todo::booted 回调误把日志置 done。
+     * first_handover_at 继承首次值，超时不重新计时。
+     */
+    public function continueHandover(Request $request, DutyLog $dutyLog, HandoverService $service)
+    {
+        $user = $request->user();
+
+        if ($dutyLog->status === 'done') {
+            return $this->fail(3002, '该日志已完成，无需继续交接');
+        }
+        if (! $dutyLog->handoff_done) {
+            return $this->fail(3002, '该日志尚未交接，请先发起交接');
+        }
+
+        // 只有当前未完成交接待办的接收人可以接力
+        $currentTodo = $this->currentHandoverTodo($dutyLog, $user);
+        if (! $currentTodo) {
+            return $this->fail(1002, '只有当前交接的接收人可以继续交接');
+        }
+
+        $notice = DB::transaction(function () use ($dutyLog, $user, $service, $currentTodo) {
+            $firstAt = $service->firstHandoverAt($dutyLog) ?: now();
+
+            // 软删旧待办（含指派人），不更新 status → 不触发完成回调
+            TodoAssignee::where('todo_id', $currentTodo->id)->delete();
+            $currentTodo->delete();
+
+            // 派给下一班（三级兜底），继承首次交接时间
+            $now = now();
+            [$receivers, $sourceLabel] = $service->resolveReceivers($now);
+            $service->createHandoverTodo($dutyLog, $receivers, $firstAt, $user);
+            $dutyLog->update(['handed_over_at' => $now]);
+
+            return $this->handoverNotice($receivers, $sourceLabel);
+        });
+
+        return $this->ok($this->detailData($dutyLog->load('creator'), $user), $notice);
+    }
+
+    /** 当前用户作为接收人、且仍未完成的交接待办 */
+    private function currentHandoverTodo(DutyLog $dutyLog, User $user): ?Todo
+    {
+        $todoIds = TodoAssignee::where('user_id', $user->id)->pluck('todo_id');
+        if ($todoIds->isEmpty()) {
+            return null;
+        }
+
+        return Todo::whereIn('id', $todoIds)
+            ->where('type', TodoType::HANDOVER)
+            ->where('source_type', DutyLog::class)
+            ->where('source_id', $dutyLog->id)
+            ->where('status', TodoStatus::PENDING)
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    /** 交接成功提示文案 */
+    private function handoverNotice($receivers, string $sourceLabel): string
+    {
+        $notified = $receivers->pluck('username')->filter()->implode('、');
+
+        return $sourceLabel === '次日值班人员'
+            ? '交接完成，已通知'.$sourceLabel.'：'.($notified ?: '无')
+            : '已通知'.$sourceLabel.'：'.($notified ?: '无');
     }
 
     /**
@@ -380,6 +447,66 @@ class DutyLogController extends Controller
         return $this->ok($users->map(fn ($u) => ['id' => $u->id, 'username' => $u->username])->values());
     }
 
+    /**
+     * 日志详情：完整信息 + 交接链路时间线 + 当前可执行动作。
+     * 供值班日志/值班记录的详情弹窗使用。
+     */
+    public function detail(Request $request, DutyLog $dutyLog, HandoverService $service)
+    {
+        return $this->ok($this->detailData($dutyLog->load('creator'), $request->user(), $service));
+    }
+
+    /** 组装详情数据（完整字段 + 交接时间线 + 动作权限） */
+    private function detailData(DutyLog $log, ?User $user, ?HandoverService $service = null): array
+    {
+        $service = $service ?? app(HandoverService::class);
+        $base = $this->toRow($log, $this->handoverTargets($log), null, []);
+        $base['status_label'] = $log->status === 'done' ? '已完成' : ($log->handoff_done ? '已交接' : '未完成');
+
+        // 交接链路时间线：HANDOVER 待办（含软删的历史接力），按 id 正序 = 交接顺序
+        $todos = Todo::withTrashed()
+            ->with('assignees.user')
+            ->where('type', TodoType::HANDOVER)
+            ->where('source_type', DutyLog::class)
+            ->where('source_id', $log->id)
+            ->orderBy('id')
+            ->get();
+
+        $timeline = $todos->map(function (Todo $t, int $i) {
+            return [
+                'seq' => $i + 1,
+                'at' => $t->created_at?->format('Y-m-d H:i:s'),
+                'from' => $t->creator?->username ?? ($t->created_by ? (User::whereKey($t->created_by)->value('username') ?? '—') : '—'),
+                'to' => $t->assignees->map(fn ($a) => $a->user?->username)->filter()->implode('、'),
+                'phase' => $t->trashed() ? '已转交' : ($t->status === TodoStatus::COMPLETED ? '已完成' : '待处理'),
+            ];
+        })->values()->all();
+
+        $firstAt = $service->firstHandoverAt($log);
+        $overdueTodo = Todo::withTrashed()
+            ->where('type', TodoType::HANDOVER_OVERDUE)
+            ->where('source_type', DutyLog::class)
+            ->where('source_id', $log->id)
+            ->first();
+
+        $currentTodo = $user ? $this->currentHandoverTodo($log, $user) : null;
+
+        return array_merge($base, [
+            'timeline' => $timeline,
+            'handover_count' => $todos->count(),
+            'first_handover_at' => $firstAt?->format('Y-m-d H:i:s'),
+            'is_overdue' => $firstAt ? $firstAt->lt(now()->subDays(HandoverService::OVERDUE_DAYS)) : false,
+            'overdue_reminded' => (bool) $overdueTodo,
+            // 当前用户动作权限
+            'can_handover' => $log->status !== 'done'
+                && ! $log->handoff_done
+                && $this->canHandover($log, $user),
+            'can_continue' => $log->status !== 'done' && $log->handoff_done && (bool) $currentTodo,
+            'can_complete' => $log->status !== 'done' && $log->handoff_done && (bool) $currentTodo,
+            'current_todo_id' => $currentTodo?->id,
+        ]);
+    }
+
     private function validateLog(Request $request): array
     {
         $data = $request->validate([
@@ -494,9 +621,10 @@ class DutyLogController extends Controller
             ->where('type', TodoType::HANDOVER)
             ->where('source_type', DutyLog::class)
             ->whereIn('source_id', $ids->all())
+            ->where('status', TodoStatus::PENDING)
             ->orderBy('id')
             ->get()
-            ->keyBy('source_id'); // 同 id 多条时保留最新一条
+            ->keyBy('source_id'); // 接力后同 id 多条，取最后一条（最新的未完成待办）
 
         $map = [];
         foreach ($ids as $id) {
@@ -513,6 +641,7 @@ class DutyLogController extends Controller
             ->where('type', TodoType::HANDOVER)
             ->where('source_type', DutyLog::class)
             ->where('source_id', $log->id)
+            ->where('status', TodoStatus::PENDING)
             ->orderByDesc('id')
             ->first();
 

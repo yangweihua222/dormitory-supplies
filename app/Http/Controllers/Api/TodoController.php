@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Enums\TodoStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Todo;
+use App\Services\HandoverService;
 use App\Services\MaterialAlertService;
 use App\Support\ApiResponse;
 use Carbon\Carbon;
@@ -26,6 +27,11 @@ class TodoController extends Controller
         // 物资报废年限懒检查（需求 §六：每年 5 月 1 日自动；仅管理员/徐长东拉待办时触发，幂等）
         if ($user->isAdmin() || $user->canSeeMaterialAlerts()) {
             MaterialAlertService::runAnnualScrapCheck();
+        }
+
+        // 交接超时提醒懒检查（需求 §3.2.2：首次交接满 5 天未完成 → 提醒管理员，幂等）
+        if ($user->isAdmin()) {
+            app(HandoverService::class)->runOverdueCheck();
         }
 
         $page = (int) $request->input('page', 1);
