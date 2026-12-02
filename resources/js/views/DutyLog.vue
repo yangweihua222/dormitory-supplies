@@ -486,9 +486,9 @@ onMounted(() => {
     display: flex;
     flex-direction: column;
 }
-/* 右栏表格卡片撑满到底部，表格本体填满卡片 */
+/* 右栏表格卡片按内容自适应高度：分页紧跟表格，下方不再留大片空白 */
 .dl-right .qt-table-wrap {
-    flex: 1 1 auto;
+    flex: 0 0 auto;
     min-height: 0;
 }
 /* 操作列三个按钮排成一行：编辑 删除 交接；整体收紧避免横向滚动条 */
@@ -555,9 +555,11 @@ onMounted(() => {
 .dl-summary {
     font-size: 12px;
     color: #606266;
-    white-space: nowrap;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2; /* 最多两行，详情可见内容更多 */
+    line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
     cursor: help;
 }
 /* 操作按钮强制一排，不换行 */
