@@ -13,7 +13,8 @@
           <el-option v-for="(meta, key) in categories" :key="key" :label="meta.label" :value="key" />
         </el-select>
       </div>
-      <div class="qt-filter">
+      <!-- 创建人筛选：工作人员列表范围固定为本人，筛选无意义，不对其显示 -->
+      <div v-if="!isStaff" class="qt-filter">
         <span class="qt-filter-label">创建人</span>
         <el-select v-model="query.creator_id" placeholder="全部创建人" clearable filterable style="width:150px">
           <el-option v-for="u in creators" :key="u.id" :label="u.username" :value="u.id" />
@@ -125,7 +126,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { dutyLogApi } from '../api/dutyLog';
@@ -136,6 +137,8 @@ import DutyLogForm from './DutyLogForm.vue';
 
 const auth = useAuthStore();
 const route = useRoute();
+// 工作人员的数据范围是"只看自己创建的"，创建人筛选对他无效
+const isStaff = computed(() => auth.user?.identity === 'staff');
 const focusId = ref(route.query.focus ? Number(route.query.focus) : null);
 const rows = ref([]);
 const total = ref(0);
@@ -161,7 +164,7 @@ async function load(page = 1) {
             view: 'record', // 值班记录查询台：工作人员只看自己
             date: query.date || undefined,
             category: query.category || undefined,
-            creator_id: query.creator_id || undefined,
+            creator_id: (!isStaff.value && query.creator_id) || undefined,
         };
         const res = await dutyLogApi.list(params);
         rows.value = res.data.list || [];
