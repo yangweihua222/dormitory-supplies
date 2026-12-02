@@ -250,11 +250,13 @@ function fieldBlockClass(f) {
     return long ? 'dl-kv-wide' : '';
 }
 
-/** 来源标签：今日创建 / 交接过来的（跨天） */
+/** 来源标签：今日创建 / 交接过来的（后端 source 字段：today / incoming） */
 function sourceLabel(row) {
+    if (row.source) return row.source === 'incoming' ? '交接过来' : '今日';
     return row.log_date === today ? '今日' : '交接过来';
 }
 function sourceTagType(row) {
+    if (row.source) return row.source === 'incoming' ? 'warning' : 'primary';
     return row.log_date === today ? 'primary' : 'warning';
 }
 
