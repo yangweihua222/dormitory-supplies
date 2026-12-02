@@ -108,7 +108,7 @@ const total = ref(0);
 const loading = ref(false);
 const users = ref([]);
 const categories = ref({});
-const query = reactive({ category: '', page: 1, pageSize: 10 });
+const query = reactive({ category: '', page: 1, pageSize: 5 });
 
 // 固定当天（本地日期，不用 toISOString 以免时区跨天）
 const today = (() => {

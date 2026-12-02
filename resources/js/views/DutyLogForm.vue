@@ -143,6 +143,11 @@ defineExpose({ validate });
     display: grid;
     grid-template-columns: 1fr 1fr;
     column-gap: 20px;
+    /* 固定高度：切换分类时字段数量不同，避免表单高度突变把下方列表顶动 */
+    height: 244px;
+    overflow-y: auto;
+    align-content: start;
+    padding-right: 4px;
 }
 .form-grid-2 :deep(.el-form-item) {
     min-width: 0;
