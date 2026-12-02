@@ -357,10 +357,17 @@ class DutyLogController extends Controller
      * 返回实际有日志的创建人（含超管），不用公共人员字典——超管被 withoutBuiltin 排除，
      * 但系统允许以当前登录人身份记日志，若用公共字典会搜不到超管录入的日志。
      */
+    /**
+     * 创建人下拉：列出全部人员（含内置超管），超管置顶、其余按工号排序。
+     * 公共人员字典 /api/users/options 按设计排除超管，但日志创建人允许记成超管，
+     * 且筛选需要「提前按人查」，因此这里单独提供完整口径。
+     */
     public function creators()
     {
-        $ids = DutyLog::query()->distinct()->pluck('creator_id')->filter()->all();
-        $users = $ids ? User::whereIn('id', $ids)->orderBy('id')->get(['id', 'username']) : collect();
+        $users = User::query()
+            ->orderByRaw('CASE WHEN employee_no = ? THEN 0 ELSE 1 END', [User::BUILTIN_EMPLOYEE_NO])
+            ->orderBy('employee_no')
+            ->get(['id', 'username']);
 
         return $this->ok($users->map(fn ($u) => ['id' => $u->id, 'username' => $u->username])->values());
     }

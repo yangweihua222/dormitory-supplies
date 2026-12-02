@@ -12,7 +12,7 @@ use Tests\TestCase;
  * 值班日志拆分：值班日志(dutylog) / 值班记录(dutyrecord) 共用接口。
  *  - 两个权限任一通过
  *  - 值班记录页按创建人筛选
- *  - 创建人下拉返回实际有日志的人（含超管）
+ *  - 创建人下拉返回全部人员（含超管）
  */
 class DutyLogSplitTest extends TestCase
 {
@@ -75,8 +75,8 @@ class DutyLogSplitTest extends TestCase
         }
     }
 
-    /** 创建人下拉含超管（超管被公共人员字典排除，但可能实际录入日志） */
-    public function test_creators_includes_super_admin(): void
+    /** 创建人下拉列出全部人员：含超管、含没录过日志的人，超管置顶 */
+    public function test_creators_lists_all_users(): void
     {
         $super = User::factory()->create([
             'employee_no' => User::BUILTIN_EMPLOYEE_NO,
@@ -84,6 +84,7 @@ class DutyLogSplitTest extends TestCase
             'identity' => Identity::Admin,
         ]);
         $normal = User::factory()->create(['username' => '王五']);
+        User::factory()->create(['username' => '赵六']);
         $this->makeLog($super, '2026-12-02');
         $this->makeLog($normal, '2026-12-02');
 
@@ -92,7 +93,9 @@ class DutyLogSplitTest extends TestCase
         $names = collect($res->json('data'))->pluck('username')->all();
         $this->assertContains('系统管理员', $names);
         $this->assertContains('王五', $names);
-        // 没有日志的人不出现
-        $this->assertNotContains('赵六', $names);
+        // 没有日志的人也要出现，便于提前按人筛选
+        $this->assertContains('赵六', $names);
+        // 超管置顶
+        $this->assertSame('系统管理员', $names[0]);
     }
 }
