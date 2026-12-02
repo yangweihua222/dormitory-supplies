@@ -4,10 +4,12 @@ namespace App\Models;
 
 use App\Enums\ApproveStatus;
 use App\Enums\ScheduleStatus;
+use App\Enums\ShiftType;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 
 class Schedule extends Model
 {
@@ -104,6 +106,35 @@ class Schedule extends Model
             ->where('user_id', $userId)
             ->where('date', $today)
             ->first();
+    }
+
+    /**
+     * 某日值班人员：该日排班中「班次类型 = 值班（ShiftType::DUTY）」且非请假的人。
+     * 值班班次 22:00–08:00 跨夜，排班日期记的是「开始日」，即该日晚上接班、次晨交班。
+     * 一人多条值班排班时按 user 去重；无人值班时返回空集合，由调用方兜底。
+     */
+    public static function dutyUsersOn(Carbon|string $date): Collection
+    {
+        // 用当天的时间范围比较，避免 SQLite 把 date 存成 datetime 导致「'Y-m-d' 精确相等」匹配不到
+        $day = Carbon::parse($date)->startOfDay();
+
+        return static::with(['user', 'shift'])
+            ->whereBetween('date', [$day, $day->copy()->endOfDay()])
+            ->whereHas('shift', fn ($q) => $q->where('type', ShiftType::DUTY->value))
+            ->where('status', '!=', ScheduleStatus::LEAVE->value)
+            ->get()
+            ->pluck('user')
+            ->filter()
+            ->unique('id')
+            ->values();
+    }
+
+    /**
+     * 次日值班人员：= dutyUsersOn(次日)。住宿交接等「次日谁来接班」的场景使用。
+     */
+    public static function nextDayDutyUsers(Carbon|string $date): Collection
+    {
+        return static::dutyUsersOn(Carbon::parse($date)->addDay());
     }
 
     public function shift()

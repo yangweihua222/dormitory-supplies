@@ -17,9 +17,10 @@ use Tests\TestCase;
 
 /**
  * 值班日志接力交接（需求 §3.2.2）：
- *  - 首次交接派给次日值班人
+ *  - 首次交接派给日志当天值班人（值班班次 22:00–08:00 跨夜，排班日期为开始日）
+ *  - 值班人自己填写的日志不能派给自己，顺延到次日值班人（下一班）
  *  - 接收人可继续交接（循环转交），旧待办软删、首次时间不重置
- *  - 三级兜底：次日无人 → 有 dutylog 权限的主管/管理员 → 全部管理员
+ *  - 三级兜底：无值班排班 → 有 dutylog 权限的主管/管理员 → 全部管理员
  *  - 详情接口时间线 / 5 天超时提醒幂等
  */
 class DutyLogHandoverTest extends TestCase
@@ -48,13 +49,13 @@ class DutyLogHandoverTest extends TestCase
         Schedule::factory()->create(['user_id' => $user->id, 'date' => $date, 'shift_id' => $shift->id]);
     }
 
-    /** 首次交接：派给次日值班人，日志置已交接但未完成 */
-    public function test_first_handover_assigns_next_day_duty_user(): void
+    /** 首次交接：派给日志当天值班人（当晚 22:00 接班） */
+    public function test_first_handover_assigns_same_day_duty_user(): void
     {
         $creator = $this->grantMenus(User::factory()->create(['username' => '创建人']), 'dutylog');
-        $nextDuty = User::factory()->create(['username' => '次日值班']);
+        $dutyUser = User::factory()->create(['username' => '当日值班']);
         $today = now()->toDateString();
-        $this->dutyOn($nextDuty, now()->addDay()->toDateString());
+        $this->dutyOn($dutyUser, $today);
         $log = $this->makeLog($creator, $today);
 
         $res = $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover");
@@ -67,7 +68,44 @@ class DutyLogHandoverTest extends TestCase
         $todo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
         $this->assertNotNull($todo);
         $this->assertNotNull($todo->first_handover_at);
+        $this->assertTrue($todo->assignees->contains('user_id', $dutyUser->id));
+        $this->assertFalse($todo->assignees->contains('user_id', $creator->id));
+    }
+
+    /** 值班人自己填写的日志：不能派给自己，顺延到次日值班人（下一班） */
+    public function test_duty_user_filling_log_hands_over_to_next_day(): void
+    {
+        $dutyUser = $this->grantMenus(User::factory()->create(['username' => '当晚值班']), 'dutylog');
+        $nextDuty = User::factory()->create(['username' => '次日值班']);
+        $today = now()->toDateString();
+        $this->dutyOn($dutyUser, $today);
+        $this->dutyOn($nextDuty, now()->addDay()->toDateString());
+        $log = $this->makeLog($dutyUser, $today);
+
+        $res = $this->actingAs($dutyUser)->postJson("/api/duty-logs/{$log->id}/handover");
+        $res->assertOk()->assertJsonPath('code', 0);
+        $this->assertStringContainsString('次日值班人员', $res->json('message'));
+
+        $todo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
         $this->assertTrue($todo->assignees->contains('user_id', $nextDuty->id));
+        $this->assertFalse($todo->assignees->contains('user_id', $dutyUser->id));
+    }
+
+    /** 当天多人值班：填写人本身也是值班人时，派给其他值班人而不是自己 */
+    public function test_handover_skips_creator_when_other_duty_users_exist(): void
+    {
+        $creator = $this->grantMenus(User::factory()->create(['username' => '值班甲']), 'dutylog');
+        $other = User::factory()->create(['username' => '值班乙']);
+        $today = now()->toDateString();
+        $this->dutyOn($creator, $today);
+        $this->dutyOn($other, $today);
+        $log = $this->makeLog($creator, $today);
+
+        $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
+
+        $todo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
+        $this->assertTrue($todo->assignees->contains('user_id', $other->id));
+        $this->assertFalse($todo->assignees->contains('user_id', $creator->id));
     }
 
     /** 接收人继续交接：旧待办软删、新建待办、首次时间不变、日志仍未完成 */
@@ -77,17 +115,17 @@ class DutyLogHandoverTest extends TestCase
         $receiver = $this->grantMenus(User::factory()->create(['username' => '接收人']), 'dutylog');
         $nextDuty = User::factory()->create(['username' => '再下一天']);
         $today = now()->toDateString();
-        $this->dutyOn($receiver, now()->addDay()->toDateString());
+        $this->dutyOn($receiver, $today); // 首次交接派给当天值班的接收人
         $log = $this->makeLog($creator, $today);
 
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
         $firstTodo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
         $firstAt = $firstTodo->first_handover_at->copy();
 
-        // 模拟到了第二天：给再下一天安排值班人，接收人继续交接
+        // 模拟到了第二天：第二天另有人值班，接收人继续交接
         \Illuminate\Support\Carbon::setTestNow(now()->addDay());
         try {
-            $this->dutyOn($nextDuty, now()->addDay()->toDateString()); // 相对"第二天"的次日 = +2
+            $this->dutyOn($nextDuty, now()->toDateString());
             $res = $this->actingAs($receiver)->postJson("/api/duty-logs/{$log->id}/continue-handover");
         } finally {
             \Illuminate\Support\Carbon::setTestNow();
@@ -114,7 +152,7 @@ class DutyLogHandoverTest extends TestCase
         $creator = $this->grantMenus(User::factory()->create(['username' => '创建人']), 'dutylog');
         $receiver = $this->grantMenus(User::factory()->create(['username' => '接收人']), 'dutylog');
         $outsider = $this->grantMenus(User::factory()->create(['username' => '无关人']), 'dutylog');
-        $this->dutyOn($receiver, now()->addDay()->toDateString());
+        $this->dutyOn($receiver, now()->toDateString());
         $log = $this->makeLog($creator, now()->toDateString());
 
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
@@ -163,7 +201,7 @@ class DutyLogHandoverTest extends TestCase
     {
         $creator = $this->grantMenus(User::factory()->create(['username' => '创建人']), 'dutylog');
         $receiver = $this->grantMenus(User::factory()->create(['username' => '接收人']), 'dutylog');
-        $this->dutyOn($receiver, now()->addDay()->toDateString());
+        $this->dutyOn($receiver, now()->toDateString());
         $log = $this->makeLog($creator, now()->toDateString());
 
         $res = $this->actingAs($receiver)->getJson("/api/duty-logs/{$log->id}/detail");

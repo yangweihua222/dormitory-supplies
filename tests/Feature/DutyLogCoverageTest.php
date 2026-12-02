@@ -242,7 +242,7 @@ class DutyLogCoverageTest extends TestCase
         $creator = $this->logUser();
         $receiver = $this->logUser();
         $transfer = User::factory()->create();
-        $this->dutyOn($receiver, '2026-12-03');
+        $this->dutyOn($receiver, '2026-12-02');
 
         // 交接待办
         $handoverLog = $this->seedLog($creator, '2026-12-02');
@@ -397,7 +397,7 @@ class DutyLogCoverageTest extends TestCase
         $creator = $this->logUser();
         $receiver = $this->logUser();
         $nextReceiver = $this->logUser();
-        $this->dutyOn($receiver, '2026-12-03');
+        $this->dutyOn($receiver, '2026-12-02');
 
         $log = $this->seedLog($creator, '2026-12-02');
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")
@@ -407,9 +407,9 @@ class DutyLogCoverageTest extends TestCase
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/continue-handover")
             ->assertOk()->assertJsonPath('code', 1002);
 
-        // 次日接收人接力
+        // 次日接收人接力（接力按操作当天值班人派单）
         Carbon::setTestNow('2026-12-03 09:00:00');
-        $this->dutyOn($nextReceiver, '2026-12-04');
+        $this->dutyOn($nextReceiver, '2026-12-03');
         $this->actingAs($receiver)->postJson("/api/duty-logs/{$log->id}/continue-handover")
             ->assertOk()->assertJsonPath('code', 0);
 
@@ -438,7 +438,7 @@ class DutyLogCoverageTest extends TestCase
         $creator = $this->logUser();
         $receiver = $this->logUser();
         $outsider = $this->logUser();
-        $this->dutyOn($receiver, '2026-12-03');
+        $this->dutyOn($receiver, '2026-12-02');
 
         $log = $this->seedLog($creator, '2026-12-02');
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")

@@ -142,6 +142,7 @@
               <el-tag size="small" :type="t.phase === '已完成' ? 'success' : (t.phase === '待处理' ? 'primary' : 'info')"
                 disable-transitions>{{ t.phase }}</el-tag>
             </div>
+            <div v-if="t.note" class="dd-note">派单依据：{{ t.note }}</div>
           </el-timeline-item>
         </el-timeline>
         <el-empty v-else description="暂无交接记录" :image-size="60" />
@@ -590,6 +591,11 @@ onMounted(() => {
 .dd-seq {
     font-weight: 500;
     color: #409eff;
+}
+.dd-note {
+    margin-top: 4px;
+    font-size: 12px;
+    color: #909399;
 }
 .dd-overdue-tip {
     margin-top: 12px;

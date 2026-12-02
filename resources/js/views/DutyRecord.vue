@@ -114,6 +114,7 @@
               <span>{{ t.from || '—' }} → {{ t.to || '—' }}</span>
               <el-tag size="small" disable-transitions>{{ t.phase }}</el-tag>
             </div>
+            <div v-if="t.note" class="dd-note">派单依据：{{ t.note }}</div>
           </el-timeline-item>
         </el-timeline>
         <el-empty v-else description="暂无交接记录" :image-size="60" />
@@ -342,5 +343,10 @@ onMounted(() => {
     gap: 12px;
     font-size: 13px;
     color: #303133;
+}
+.dd-note {
+    margin-top: 4px;
+    font-size: 12px;
+    color: #909399;
 }
 </style>

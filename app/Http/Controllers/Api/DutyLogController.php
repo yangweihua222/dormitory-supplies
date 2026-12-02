@@ -256,8 +256,12 @@ class DutyLogController extends Controller
             $now = now();
             $dutyLog->update(['handoff_done' => true, 'handed_over_at' => $now]);
 
-            [$receivers, $sourceLabel] = $service->resolveReceivers($dutyLog->log_date);
-            $service->createHandoverTodo($dutyLog, $receivers, $now, $user);
+            // 交接基准日：日志当天值班人（当晚 22:00 接班）。
+            // 若是隔天才补交接，日志当天的人已下班，改按今天在岗的值班人派单。
+            // 排除日志填写人自己：值班人写的日志要交给下一班，由 resolveReceivers 顺延到次日值班人。
+            $baseDate = $dutyLog->log_date->copy()->startOfDay()->max($now->copy()->startOfDay());
+            [$receivers, $sourceLabel] = $service->resolveReceivers($baseDate, (int) $dutyLog->creator_id);
+            $service->createHandoverTodo($dutyLog, $receivers, $now, $user, $sourceLabel);
 
             return $this->handoverNotice($receivers, $sourceLabel);
         });
@@ -294,10 +298,10 @@ class DutyLogController extends Controller
             // 指派人记录保留：详情弹窗的交接链路要回显「第一次交接给谁」。
             $currentTodo->delete();
 
-            // 派给下一班（三级兜底），继承首次交接时间
+            // 派给下一班（接力=操作当天的值班人；若当天只轮到自己则顺延次日；仍无人走三级兜底），继承首次交接时间
             $now = now();
-            [$receivers, $sourceLabel] = $service->resolveReceivers($now);
-            $service->createHandoverTodo($dutyLog, $receivers, $firstAt, $user);
+            [$receivers, $sourceLabel] = $service->resolveReceivers($now, (int) $user->id);
+            $service->createHandoverTodo($dutyLog, $receivers, $firstAt, $user, $sourceLabel);
             $dutyLog->update(['handed_over_at' => $now]);
 
             return $this->handoverNotice($receivers, $sourceLabel);
@@ -328,9 +332,7 @@ class DutyLogController extends Controller
     {
         $notified = $receivers->pluck('username')->filter()->implode('、');
 
-        return $sourceLabel === '次日值班人员'
-            ? '交接完成，已通知'.$sourceLabel.'：'.($notified ?: '无')
-            : '已通知'.$sourceLabel.'：'.($notified ?: '无');
+        return '交接完成，已通知'.$sourceLabel.'：'.($notified ?: '无');
     }
 
     /**
@@ -500,11 +502,15 @@ class DutyLogController extends Controller
             ->get();
 
         $timeline = $todos->map(function (Todo $t, int $i) {
+            // 派单依据写在待办正文里（历史待办没有这行则为空）
+            $note = preg_match('/派单依据：(.+)/u', (string) $t->content, $m) ? trim($m[1]) : '';
+
             return [
                 'seq' => $i + 1,
                 'at' => $t->created_at?->format('Y-m-d H:i:s'),
                 'from' => $t->creator?->username ?? ($t->created_by ? (User::whereKey($t->created_by)->value('username') ?? '—') : '—'),
                 'to' => $t->assignees->map(fn ($a) => $a->user?->username)->filter()->implode('、'),
+                'note' => $note === '—' ? '' : $note,
                 'phase' => $t->trashed() ? '已转交' : ($t->status === TodoStatus::COMPLETED ? '已完成' : '待处理'),
             ];
         })->values()->all();
