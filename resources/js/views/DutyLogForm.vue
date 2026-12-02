@@ -4,7 +4,7 @@
       <el-col :span="12">
         <el-form-item label="日期" prop="log_date">
           <el-date-picker v-model="modelValue.log_date" type="date" placeholder="选择日期"
-            value-format="YYYY-MM-DD" style="width:100%" />
+            value-format="YYYY-MM-DD" style="width:230px" />
         </el-form-item>
       </el-col>
       <el-col :span="12">
@@ -35,7 +35,7 @@
           <el-radio v-for="opt in meta.options || []" :key="opt" :value="opt">{{ opt }}</el-radio>
         </el-radio-group>
         <el-select v-else-if="meta.type === 'user'" v-model="modelValue.detail[key]" placeholder="请选择人员"
-          filterable clearable style="width:100%">
+          filterable clearable style="width:230px">
           <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.id" />
         </el-select>
         <el-radio-group v-else-if="meta.type === 'publish'" v-model="modelValue.detail[key]">
@@ -43,7 +43,7 @@
           <el-radio :value="false">未发布</el-radio>
         </el-radio-group>
         <el-input v-else-if="meta.type === 'textarea'" v-model.trim="modelValue.detail[key]" type="textarea"
-          :rows="3" :placeholder="`请输入${meta.label}`" />
+          :rows="2" :placeholder="`请输入${meta.label}`" />
         <div v-else-if="meta.type === 'images'" class="dl-upload">
           <el-upload list-type="picture-card" :file-list="imageList" accept="image/jpeg,image/png"
             :limit="9" :http-request="doUploadImage" :on-remove="onRemoveImage"
@@ -143,11 +143,17 @@ defineExpose({ validate });
     display: grid;
     grid-template-columns: 1fr 1fr;
     column-gap: 20px;
-    /* 固定高度：切换分类时字段数量不同，避免表单高度突变把下方列表顶动 */
-    height: 244px;
-    overflow-y: auto;
+    /* 最小高度：切换分类时字段数不同，保证高度一致不抖动；不设固定高度所以无滚动条 */
+    min-height: 220px;
     align-content: start;
-    padding-right: 4px;
+}
+/* 输入框限宽，避免撑满整列显得又长又空 */
+.form-grid-2 :deep(.el-input) {
+    max-width: 260px;
+}
+/* 文本域整行但限宽，避免长条 */
+.form-grid-2 :deep(.el-textarea) {
+    max-width: 620px;
 }
 .form-grid-2 :deep(.el-form-item) {
     min-width: 0;
