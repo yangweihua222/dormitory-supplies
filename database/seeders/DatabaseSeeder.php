@@ -60,6 +60,7 @@ class DatabaseSeeder extends Seeder
         ['key' => 'assess-appeal', 'label' => '考核申诉',     'icon' => 'edit',      'sort' => 21],
         ['key' => 'peer-review',   'label' => '同行评议',     'icon' => 'users',     'sort' => 22],
         ['key' => 'work',          'label' => '工作管理',     'icon' => 'chart',     'sort' => 23],
+        ['key' => 'dutyrecord',    'label' => '值班记录',     'icon' => 'list',      'sort' => 24],
     ];
 
     /**

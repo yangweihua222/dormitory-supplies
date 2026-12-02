@@ -13,7 +13,7 @@ abstract class TestCase extends BaseTestCase
         'dashboard', 'user', 'attendance', 'shift', 'schedule', 'dutylog', 'calendar',
         'leave', 'leavebalance', 'room', 'accommodation', 'card', 'repair', 'safety',
         'volunteer', 'training', 'material', 'inbound', 'outbound', 'work',
-        'assess', 'assess-appeal', 'peer-review',
+        'assess', 'assess-appeal', 'peer-review', 'dutyrecord',
     ];
 
     /** 建齐菜单字典（menu:xxx 中间件与工作台快速入口都依赖它） */

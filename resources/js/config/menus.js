@@ -15,6 +15,7 @@ export const MENU_TREE = [
         label: '值班管理', icon: 'duty', children: [
             { key: 'schedule', label: '排班管理', icon: 'schedule' },
             { key: 'dutylog', label: '值班日志', icon: 'duty' },
+            { key: 'dutyrecord', label: '值班记录', icon: 'list' },
         ],
     },
     {
@@ -66,6 +67,7 @@ export const PERMISSION_OPTIONS = [
     { label: '班次管理', keys: ['shift'] },
     { label: '排班管理', keys: ['schedule'] },
     { label: '值班日志', keys: ['dutylog'] },
+    { label: '值班记录', keys: ['dutyrecord'] },
     { label: '请假列表', keys: ['leave'] },
     { label: '假勤管理', keys: ['leavebalance'] },
     { label: '房源管理', keys: ['room'] },

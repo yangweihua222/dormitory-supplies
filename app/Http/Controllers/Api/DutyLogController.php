@@ -80,6 +80,11 @@ class DutyLogController extends Controller
             $query->where('category', $request->input('category'));
         }
 
+        // 创建人筛选（值班记录页）
+        if ($request->filled('creator_id')) {
+            $query->where('creator_id', (int) $request->input('creator_id'));
+        }
+
         $paginator = $query->orderByDesc('log_date')
             ->orderByDesc('id')
             ->paginate((int) $request->input('pageSize', 10));
@@ -345,6 +350,19 @@ class DutyLogController extends Controller
     public function schema()
     {
         return $this->ok(self::CATEGORIES);
+    }
+
+    /**
+     * 创建人下拉（值班记录页筛选用）。
+     * 返回实际有日志的创建人（含超管），不用公共人员字典——超管被 withoutBuiltin 排除，
+     * 但系统允许以当前登录人身份记日志，若用公共字典会搜不到超管录入的日志。
+     */
+    public function creators()
+    {
+        $ids = DutyLog::query()->distinct()->pluck('creator_id')->filter()->all();
+        $users = $ids ? User::whereIn('id', $ids)->orderBy('id')->get(['id', 'username']) : collect();
+
+        return $this->ok($users->map(fn ($u) => ['id' => $u->id, 'username' => $u->username])->values());
     }
 
     private function validateLog(Request $request): array

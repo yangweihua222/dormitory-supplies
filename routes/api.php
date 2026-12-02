@@ -78,15 +78,16 @@ Route::middleware('auth')->group(function () {
     // 日历数据并入排班管理页，统一用「排班管理」权限
     Route::get('/schedules/calendar', [ScheduleController::class, 'calendar'])->middleware('menu:schedule');
 
-    // 值班日志（需勾选「值班日志」菜单权限；扁平单表结构，需求 2-2）
-    Route::get('/duty-logs', [DutyLogController::class, 'index'])->middleware('menu:dutylog');
-    Route::get('/duty-logs/schema', [DutyLogController::class, 'schema'])->middleware('menu:dutylog');
-    Route::post('/duty-logs', [DutyLogController::class, 'store'])->middleware('menu:dutylog');
-    Route::put('/duty-logs/{dutyLog}', [DutyLogController::class, 'update'])->middleware('menu:dutylog');
-    Route::delete('/duty-logs/{dutyLog}', [DutyLogController::class, 'destroy'])->middleware('menu:dutylog');
-    Route::post('/duty-logs/{dutyLog}/handover', [DutyLogController::class, 'handover'])->middleware('menu:dutylog');
-    Route::post('/duty-logs/upload', [DutyLogController::class, 'upload'])->middleware('menu:dutylog');
-    Route::get('/duty-logs/image', [DutyLogController::class, 'file'])->middleware('menu:dutylog');
+    // 值班日志 / 值班记录共用同一批接口：勾选「值班日志」或「值班记录」任一权限即可访问
+    Route::get('/duty-logs', [DutyLogController::class, 'index'])->middleware('menu:dutylog,dutyrecord');
+    Route::get('/duty-logs/schema', [DutyLogController::class, 'schema'])->middleware('menu:dutylog,dutyrecord');
+    Route::get('/duty-logs/creators', [DutyLogController::class, 'creators'])->middleware('menu:dutylog,dutyrecord');
+    Route::post('/duty-logs', [DutyLogController::class, 'store'])->middleware('menu:dutylog,dutyrecord');
+    Route::put('/duty-logs/{dutyLog}', [DutyLogController::class, 'update'])->middleware('menu:dutylog,dutyrecord');
+    Route::delete('/duty-logs/{dutyLog}', [DutyLogController::class, 'destroy'])->middleware('menu:dutylog,dutyrecord');
+    Route::post('/duty-logs/{dutyLog}/handover', [DutyLogController::class, 'handover'])->middleware('menu:dutylog,dutyrecord');
+    Route::post('/duty-logs/upload', [DutyLogController::class, 'upload'])->middleware('menu:dutylog,dutyrecord');
+    Route::get('/duty-logs/image', [DutyLogController::class, 'file'])->middleware('menu:dutylog,dutyrecord');
 
     // 请假列表（需勾选「请假列表」菜单权限；需求 §4.1）
     Route::get('/leaves', [LeaveController::class, 'index'])->middleware('menu:leave');

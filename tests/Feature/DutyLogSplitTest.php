@@ -1,0 +1,98 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\Identity;
+use App\Models\DutyLog;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * 值班日志拆分：值班日志(dutylog) / 值班记录(dutyrecord) 共用接口。
+ *  - 两个权限任一通过
+ *  - 值班记录页按创建人筛选
+ *  - 创建人下拉返回实际有日志的人（含超管）
+ */
+class DutyLogSplitTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function makeLog(User $creator, string $date, string $category = 'reception'): DutyLog
+    {
+        return DutyLog::create([
+            'log_date' => $date,
+            'category' => $category,
+            'creator_id' => $creator->id,
+            'status' => 'pending',
+            'detail' => ['visitor' => '测试来访', 'consult_type' => '电话接听',
+                'matter_type' => '咨询类', 'matter' => '测试内容', 'need_transfer' => false, 'done' => false],
+        ]);
+    }
+
+    /** 只勾 dutyrecord 的用户能访问值班日志接口（双 key 任一通过） */
+    public function test_dutyrecord_only_user_can_access_shared_endpoints(): void
+    {
+        $user = $this->grantMenus(User::factory()->create(), 'dutyrecord');
+
+        $this->actingAs($user)->getJson('/api/duty-logs')->assertOk()->assertJsonPath('code', 0);
+        $this->actingAs($user)->getJson('/api/duty-logs/schema')->assertOk()->assertJsonPath('code', 0);
+        $this->actingAs($user)->getJson('/api/duty-logs/creators')->assertOk()->assertJsonPath('code', 0);
+    }
+
+    /** 只勾 dutylog 的用户仍正常（向后兼容） */
+    public function test_dutylog_only_user_still_works(): void
+    {
+        $user = $this->grantMenus(User::factory()->create(), 'dutylog');
+        $this->makeLog($user, now()->toDateString());
+
+        $this->actingAs($user)->getJson('/api/duty-logs')
+            ->assertOk()->assertJsonPath('data.total', 1);
+    }
+
+    /** 两个权限都没有 → 403 */
+    public function test_user_without_either_permission_is_rejected(): void
+    {
+        $user = $this->staffUser();
+        $this->actingAs($user)->getJson('/api/duty-logs')
+            ->assertStatus(403)->assertJsonPath('code', 1002);
+    }
+
+    /** 按创建人筛选：只返回该人创建的日志 */
+    public function test_filter_by_creator(): void
+    {
+        $admin = $this->adminUser();
+        $a = User::factory()->create(['username' => '张三']);
+        $b = User::factory()->create(['username' => '李四']);
+        $this->makeLog($a, '2026-12-01');
+        $this->makeLog($a, '2026-12-02');
+        $this->makeLog($b, '2026-12-02');
+
+        $res = $this->actingAs($admin)->getJson('/api/duty-logs?creator_id='.$a->id);
+        $res->assertOk()->assertJsonPath('data.total', 2);
+        foreach ($res->json('data.list') as $row) {
+            $this->assertSame($a->id, $row['creator_id']);
+        }
+    }
+
+    /** 创建人下拉含超管（超管被公共人员字典排除，但可能实际录入日志） */
+    public function test_creators_includes_super_admin(): void
+    {
+        $super = User::factory()->create([
+            'employee_no' => User::BUILTIN_EMPLOYEE_NO,
+            'username' => '系统管理员',
+            'identity' => Identity::Admin,
+        ]);
+        $normal = User::factory()->create(['username' => '王五']);
+        $this->makeLog($super, '2026-12-02');
+        $this->makeLog($normal, '2026-12-02');
+
+        $res = $this->actingAs($this->adminUser())->getJson('/api/duty-logs/creators');
+        $res->assertOk();
+        $names = collect($res->json('data'))->pluck('username')->all();
+        $this->assertContains('系统管理员', $names);
+        $this->assertContains('王五', $names);
+        // 没有日志的人不出现
+        $this->assertNotContains('赵六', $names);
+    }
+}
