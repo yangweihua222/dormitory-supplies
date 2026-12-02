@@ -35,18 +35,18 @@
 
     <div class="qt-table-wrap">
       <el-table :data="rows" v-loading="loading" style="width:100%" :row-class-name="rowClass">
-        <el-table-column prop="log_date" label="日期" width="105" />
-        <el-table-column label="分类" width="70">
+        <el-table-column prop="log_date" label="日期" width="92" />
+        <el-table-column label="分类" width="64">
           <template #default="{ row }">
             <el-tag type="primary" disable-transitions>{{ row.category_label }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="来源" width="86">
+        <el-table-column label="来源" width="72">
           <template #default="{ row }">
             <el-tag :type="sourceTagType(row)" disable-transitions size="small">{{ sourceLabel(row) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="详情" min-width="150">
+        <el-table-column label="详情" min-width="110">
           <template #default="{ row }">
             <el-popover placement="top-start" :width="560" trigger="hover" popper-class="dl-detail-pop">
               <template #reference>
@@ -68,14 +68,14 @@
             </el-popover>
           </template>
         </el-table-column>
-        <el-table-column prop="creator" label="创建人" width="100" />
-        <el-table-column label="状态" width="80">
+        <el-table-column prop="creator" label="创建人" width="82" />
+        <el-table-column label="状态" width="66">
           <template #default="{ row }">
             <el-tag :type="statusTagType(row.status_label)" disable-transitions>{{ row.status_label }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="created_at" label="创建时间" width="140" />
-        <el-table-column label="操作" width="256" class-name="dl-op-col">
+        <el-table-column prop="created_at" label="创建时间" width="138" />
+        <el-table-column label="操作" width="232" class-name="dl-op-col">
           <template #default="{ row }">
             <div class="op-row">
               <a class="qt-link" @click="openDetail(row)"><QtIcon name="eye" :size="13" /> 详情</a>
@@ -491,9 +491,14 @@ onMounted(() => {
     flex: 1 1 auto;
     min-height: 0;
 }
-/* 操作列三个按钮排成一行：编辑 删除 交接 */
+/* 操作列三个按钮排成一行：编辑 删除 交接；整体收紧避免横向滚动条 */
 .dl-right :deep(.el-table .cell) {
+    font-size: 12px;
+    padding: 0 8px;
     line-height: 1.6;
+}
+.dl-right :deep(.el-table th.el-table__cell .cell) {
+    font-weight: 600;
 }
 .dl-right :deep(.dl-op-col .cell) {
     white-space: nowrap;
