@@ -185,7 +185,7 @@ const loading = ref(false);
 const users = ref([]);
 const creators = ref([]);
 const categories = ref({});
-const query = reactive({ date: '', category: '', creator_id: null, page: 1, pageSize: 10 });
+const query = reactive({ date: '', category: '', creator_id: null, page: 1, pageSize: 8 });
 
 const editFormRef = ref();
 const dialog = reactive({ visible: false, saving: false, editId: null });
