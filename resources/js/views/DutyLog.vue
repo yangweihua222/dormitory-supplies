@@ -115,7 +115,7 @@ const total = ref(0);
 const loading = ref(false);
 const users = ref([]);
 const categories = ref({});
-const query = reactive({ category: '', page: 1, pageSize: 5 });
+const query = reactive({ category: '', page: 1, pageSize: 10 });
 
 // 固定当天（本地日期，不用 toISOString 以免时区跨天）
 const today = (() => {
@@ -210,12 +210,22 @@ async function loadOptions() {
     resetCreateForm();
 }
 
-async function onCreate() {
+/** 校验失败弹顶部汇总提示（表单已隐藏字段红字），返回是否通过 */
+async function validateWithTip(formRef) {
     try {
-        await createFormRef.value.validate();
-    } catch {
-        return;
+        await formRef.value.validate();
+        return true;
+    } catch (fields) {
+        const msgs = fields && typeof fields === 'object'
+            ? Object.values(fields).flat().map((e) => e?.message).filter(Boolean)
+            : [];
+        ElMessage.warning(msgs.length ? `请完善：${msgs.join('、')}` : '请填写完整必填项');
+        return false;
     }
+}
+
+async function onCreate() {
+    if (! await validateWithTip(createFormRef)) return;
     createSaving.value = true;
     try {
         await dutyLogApi.store({
@@ -250,11 +260,7 @@ function openEdit(row) {
 }
 
 async function onSave() {
-    try {
-        await editFormRef.value.validate();
-    } catch {
-        return;
-    }
+    if (! await validateWithTip(editFormRef)) return;
     dialog.saving = true;
     try {
         await dutyLogApi.update(dialog.editId, {
@@ -311,19 +317,10 @@ onMounted(() => {
     display: flex;
     flex-direction: column;
 }
-/* 右栏表格：按内容自然高，不撑满卡片 → 无内部滚动条 */
+/* 右栏表格卡片撑满到底部，表格本体填满卡片 */
 .dl-right .qt-table-wrap {
-    flex: 0 0 auto;
+    flex: 1 1 auto;
     min-height: 0;
-}
-.dl-right :deep(.qt-table-wrap > .el-table),
-.dl-right :deep(.qt-table-wrap > .el-table .el-table__inner-wrapper) {
-    flex: none;
-    display: block;
-}
-.dl-right :deep(.qt-table-wrap > .el-table .el-table__body-wrapper .el-scrollbar),
-.dl-right :deep(.qt-table-wrap > .el-table .el-table__body-wrapper .el-scrollbar__wrap) {
-    height: auto;
 }
 /* 操作列三个按钮允许换行，避免挤在窄列里 */
 .dl-right :deep(.el-table .cell) {
@@ -352,9 +349,9 @@ onMounted(() => {
 }
 .dl-create-actions {
     display: flex;
-    justify-content: flex-end;
+    justify-content: flex-start;
     gap: 10px;
-    padding: 8px 0 4px;
+    padding: 4px 0 4px 168px;
 }
 .dl-list-head {
     display: flex;

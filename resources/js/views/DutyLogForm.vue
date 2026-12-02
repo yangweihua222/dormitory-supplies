@@ -1,5 +1,5 @@
 <template>
-  <el-form ref="formRef" :model="modelValue" :rules="rules" label-width="168px">
+  <el-form ref="formRef" :model="modelValue" :rules="rules" label-width="168px" :show-message="false">
     <el-row :gutter="20">
       <el-col :span="12">
         <el-form-item label="日期" prop="log_date">
