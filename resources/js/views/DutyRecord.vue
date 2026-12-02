@@ -109,19 +109,17 @@
 
         <div class="dd-section">
           <div class="dd-section-title"><span class="dd-bar"></span>日志信息</div>
-          <div class="dl-fields">
-            <span v-for="f in detail.fields" :key="f.label" class="dl-kv" :class="fieldBlockClass(f)">
-              <span class="dl-k">{{ f.label }}</span>
-              <span class="dl-v-wrap">
-                <template v-if="f.images && f.images.length">
-                  <el-image v-for="(u, i) in f.images" :key="u" :src="u"
-                    :preview-src-list="f.images" :initial-index="i"
-                    fit="cover" class="dl-thumb" hide-on-click-modal preview-teleported />
-                </template>
-                <span v-else class="dl-v" :class="{ 'dl-v-empty': !f.value }">{{ f.value || '—' }}</span>
-              </span>
-            </span>
-          </div>
+          <el-descriptions class="dd-desc" :column="2" border size="small">
+            <el-descriptions-item v-for="f in detail.fields" :key="f.label"
+              :label="f.label" :span="fieldSpan(f)">
+              <template v-if="f.images && f.images.length">
+                <el-image v-for="(u, i) in f.images" :key="u" :src="u"
+                  :preview-src-list="f.images" :initial-index="i"
+                  fit="cover" class="dl-thumb" hide-on-click-modal preview-teleported />
+              </template>
+              <span v-else class="dd-val" :class="{ 'dl-v-empty': !f.value }">{{ f.value || '—' }}</span>
+            </el-descriptions-item>
+          </el-descriptions>
         </div>
 
         <div class="dd-section">
@@ -229,7 +227,15 @@ function statusTagType(label) {
 function fieldBlockClass(f) {
     if (f.images && f.images.length) return 'dl-kv-wide';
     const long = ['事项内容', '事件描述', '处置情况', '进度情况'].includes(f.label);
-    return long ? 'dl-kv-wide' : '';
+    // 标签过长（如「是否需要移交其他部门」）在窄列里会被压成多行，直接独占一行
+    return long || f.label.length >= 8 ? 'dl-kv-wide' : '';
+}
+
+/** 详情描述表格：长文本/图片跨两列 */
+function fieldSpan(f) {
+    if (f.images && f.images.length) return 2;
+    const long = ['事项内容', '事件描述', '处置情况', '进度情况'].includes(f.label);
+    return long ? 2 : 1;
 }
 
 async function openDetail(row) {
@@ -337,8 +343,10 @@ onMounted(() => {
     font-size: 12px;
     line-height: 1.7;
 }
+/* 长文本/图片字段独占整行，标签列按内容自适应避免折行 */
 .dl-kv-wide {
     grid-column: 1 / -1;
+    grid-template-columns: max-content minmax(0, 1fr);
 }
 .dl-k {
     color: #909399;
@@ -431,6 +439,31 @@ onMounted(() => {
     font-size: 12px;
     font-weight: 400;
     color: #909399;
+}
+/* 日志信息：带边框描述表格，标签列按内容自适应宽度，长标签不折行 */
+.dd-desc {
+    font-size: 12px;
+}
+.dd-desc :deep(.el-descriptions__table) {
+    table-layout: auto;
+}
+.dd-desc :deep(.el-descriptions__cell) {
+    padding: 8px 12px;
+    font-size: 12px;
+    line-height: 1.6;
+}
+.dd-desc :deep(.el-descriptions__label) {
+    white-space: nowrap;
+    color: #909399;
+    font-weight: 400;
+    background: #fafbfc;
+}
+.dd-desc :deep(.el-descriptions__content) {
+    color: #303133;
+}
+.dd-val {
+    white-space: pre-wrap;
+    word-break: break-word;
 }
 .dd-timeline-item {
     display: flex;
