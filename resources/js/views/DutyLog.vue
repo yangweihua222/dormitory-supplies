@@ -75,7 +75,7 @@
       </div>
     </div>
 
-    <!-- 新增/编辑弹窗（原型：日期/创建人/状态 + 分类 Tab + 各分类字段面板） -->
+    <!-- 新增/编辑弹窗（日期/状态由系统录入创建人 + 分类 Tab + 各分类字段面板） -->
     <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? '编辑日志' : '新增日志'"
       width="860px" :close-on-click-modal="false" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="168px">
@@ -87,19 +87,14 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="创建人" prop="creator_id">
-              <el-select v-model="form.creator_id" placeholder="默认当前登录人" style="width:100%" filterable clearable>
-                <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.id" />
-              </el-select>
+            <el-form-item label="状态" prop="status">
+              <el-radio-group v-model="form.status">
+                <el-radio value="pending">未完成</el-radio>
+                <el-radio value="done">已完成</el-radio>
+              </el-radio-group>
             </el-form-item>
           </el-col>
         </el-row>
-        <el-form-item label="状态" prop="status">
-          <el-radio-group v-model="form.status">
-            <el-radio value="pending">未完成</el-radio>
-            <el-radio value="done">已完成</el-radio>
-          </el-radio-group>
-        </el-form-item>
 
         <el-tabs v-model="form.category" class="dl-tabs">
           <el-tab-pane v-for="(meta, key) in categories" :key="key" :name="key" :label="meta.label" />
@@ -155,10 +150,8 @@ import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { dutyLogApi } from '../api/dutyLog';
 import http from '../api';
-import { useAuthStore } from '../stores/auth';
 import QtIcon from '../components/QtIcon.vue';
 
-const auth = useAuthStore();
 const route = useRoute();
 // 从待办点进来时高亮定位到那条日志（/dutylog?focus=ID）
 const focusId = ref(route.query.focus ? Number(route.query.focus) : null);
@@ -238,19 +231,12 @@ async function loadOptions() {
 
 const formRef = ref();
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
-const form = reactive({ log_date: '', creator_id: '', status: 'pending', category: 'reception', detail: {} });
+const form = reactive({ log_date: '', status: 'pending', category: 'reception', detail: {} });
 
 const rules = {
     log_date: [{ required: true, message: '请选择日期', trigger: 'change' }],
-    // 创建人允许留空：超管不在人员下拉中，留空时后端兜底为当前登录人
-    creator_id: [],
     status: [{ required: true, message: '请选择状态', trigger: 'change' }],
 };
-
-/** 当前登录人是否在可选人员中；超管被 withoutBuiltin 排除，预填会显示裸 id */
-function resolvedCreatorId(id) {
-    return users.value.some((u) => u.id === id) ? id : '';
-}
 
 function emptyDetail() {
     const detail = {};
@@ -266,7 +252,6 @@ function openCreate() {
     dialog.editId = null;
     Object.assign(form, {
         log_date: new Date().toISOString().slice(0, 10),
-        creator_id: resolvedCreatorId(auth.user?.id),
         status: 'pending',
         category: 'reception',
     });
@@ -279,7 +264,6 @@ function openEdit(row) {
     dialog.editId = row.id;
     Object.assign(form, {
         log_date: row.log_date,
-        creator_id: resolvedCreatorId(row.creator_id),
         status: row.status,
         category: row.category,
     });
@@ -303,7 +287,6 @@ async function onSave() {
     try {
         const payload = {
             log_date: form.log_date,
-            creator_id: form.creator_id || undefined, // 留空交由后端兜底为当前登录人
             status: form.status,
             category: form.category,
             detail: form.detail,
