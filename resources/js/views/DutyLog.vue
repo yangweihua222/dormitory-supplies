@@ -486,9 +486,9 @@ onMounted(() => {
     display: flex;
     flex-direction: column;
 }
-/* 卡片高度随内容自适应：表格内部不再出现滚动条；分页紧跟表格 */
+/* 卡片固定高度撑满到底部：行已紧凑，10 条一屏放得下无滚动条；分页钉在底部，翻页不抖动 */
 .dl-right .qt-table-wrap {
-    flex: 0 0 auto;
+    flex: 1 1 auto;
     min-height: 0;
 }
 /* 操作列三个按钮排成一行：编辑 删除 交接；整体收紧避免横向滚动条 */
