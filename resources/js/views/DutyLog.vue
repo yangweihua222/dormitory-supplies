@@ -499,7 +499,7 @@ onMounted(() => {
 }
 /* 行更高更透气：只加大单元格上下内边距，不动表格整体高度 */
 .dl-right :deep(.el-table .el-table__cell) {
-    padding: 13px 0;
+    padding: 18px 0;
 }
 .dl-right :deep(.el-table th.el-table__cell .cell) {
     font-weight: 600;
@@ -559,9 +559,12 @@ onMounted(() => {
 .dl-summary {
     font-size: 12px;
     color: #606266;
-    white-space: nowrap;
+    line-height: 1.7;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3; /* 最多三行，尽量展示完整字段内容 */
+    line-clamp: 3;
     overflow: hidden;
-    text-overflow: ellipsis; /* 单行紧凑，完整内容悬停浮层/详情弹窗看 */
     cursor: help;
 }
 /* 操作按钮强制一排，不换行 */
