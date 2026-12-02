@@ -31,16 +31,14 @@
         <el-table-column label="分类字段详情" min-width="420">
           <template #default="{ row }">
             <div class="dl-fields">
-              <span v-for="f in row.fields" :key="f.label" class="dl-kv">
+              <span v-for="f in row.fields" :key="f.label" class="dl-kv" :class="fieldBlockClass(f)">
+                <span class="dl-k">{{ f.label }}</span>
                 <template v-if="f.images && f.images.length">
-                  <span class="dl-k">{{ f.label }}</span>
                   <el-image v-for="(u, i) in f.images" :key="u" :src="u"
                     :preview-src-list="f.images" :initial-index="i"
                     fit="cover" class="dl-thumb" hide-on-click-modal preview-teleported />
                 </template>
-                <template v-else>
-                  <span class="dl-k">{{ f.label }}</span><span>{{ f.value || '-' }}</span>
-                </template>
+                <span v-else class="dl-v" :class="{ 'dl-v-empty': !f.value }">{{ f.value || '—' }}</span>
               </span>
             </div>
           </template>
@@ -206,6 +204,13 @@ function statusTagType(label) {
     return 'warning';
 }
 
+/** 长文本（事项内容/事件描述/处置情况/进度情况）与图片整行展示，短字段两列对齐 */
+function fieldBlockClass(f) {
+    if (f.images && f.images.length) return 'dl-kv-wide';
+    const long = ['事项内容', '事件描述', '处置情况', '进度情况'].includes(f.label);
+    return long ? 'dl-kv-wide' : '';
+}
+
 /** 交接按钮置灰时的原因提示 */
 function handoverTip(row) {
     if (row.status === 'done') return '该日志已完成，无需交接';
@@ -361,21 +366,43 @@ onMounted(() => {
 
 <style scoped>
 .dl-fields {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 16px;
-    line-height: 1.9;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 18px;
+    line-height: 1.8;
 }
 
 .dl-kv {
-    font-size: 13px;
-    color: #606266;
-    white-space: nowrap;
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+    font-size: 12px;
+}
+
+/* 长文本/图片字段独占整行，避免与短字段挤在一起看不清 */
+.dl-kv-wide {
+    grid-column: 1 / -1;
+    align-items: flex-start;
 }
 
 .dl-k {
+    flex: none;
     color: #909399;
     margin-right: 6px;
+}
+
+.dl-k::after {
+    content: '：';
+}
+
+.dl-v {
+    color: #303133;
+    word-break: break-word;
+    white-space: pre-wrap;
+}
+
+.dl-v-empty {
+    color: #c0c4cc;
 }
 
 .dl-tabs {
