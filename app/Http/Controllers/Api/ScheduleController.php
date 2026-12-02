@@ -98,6 +98,11 @@ class ScheduleController extends Controller
         $data = $request->validated();
         $user = $request->user();
 
+        // 工作人员为只读：排班由管理员统一安排
+        if ($user->identity === Identity::Staff) {
+            return $this->fail(1002, '排班由管理员统一安排，如需调整请联系管理员');
+        }
+
         if (! $user->isAdmin() && $data['user_id'] != $user->id) {
             return $this->fail(1002, '无权为他人排班');
         }
@@ -121,6 +126,11 @@ class ScheduleController extends Controller
         $data = $request->validated();
         $user = $request->user();
 
+        // 工作人员为只读：排班由管理员统一安排
+        if ($user->identity === Identity::Staff) {
+            return $this->fail(1002, '排班由管理员统一安排，如需调整请联系管理员');
+        }
+
         if (! $user->isAdmin() && $schedule->user_id != $user->id) {
             return $this->fail(1002, '无权修改他人排班');
         }
@@ -141,6 +151,11 @@ class ScheduleController extends Controller
 
     public function destroy(Request $request, Schedule $schedule)
     {
+        // 工作人员为只读：排班由管理员统一安排
+        if ($request->user()->identity === Identity::Staff) {
+            return $this->fail(1002, '排班由管理员统一安排，如需调整请联系管理员');
+        }
+
         if (! $request->user()->isAdmin() && $schedule->user_id != $request->user()->id) {
             return $this->fail(1002, '无权删除他人排班');
         }
@@ -154,6 +169,12 @@ class ScheduleController extends Controller
     {
         $data = $request->validated();
         $user = $request->user();
+
+        // 工作人员为只读：排班由管理员统一安排
+        if ($user->identity === Identity::Staff) {
+            return $this->fail(1002, '排班由管理员统一安排，如需调整请联系管理员');
+        }
+
         $userIds = $data['user_ids'];
 
         if (! $user->isAdmin()) {
@@ -322,6 +343,11 @@ class ScheduleController extends Controller
         ]);
 
         $user = $request->user();
+
+        // 工作人员为只读：排班由管理员统一安排
+        if ($user->identity === Identity::Staff) {
+            return $this->fail(1002, '排班由管理员统一安排，如需调整请联系管理员');
+        }
 
         try {
             $spreadsheet = IOFactory::load($request->file('file')->getRealPath());

@@ -7,7 +7,7 @@
         <el-date-picker v-model="query.month" type="month" placeholder="选择月份" value-format="YYYY-MM"
           style="width:140px" @change="load" />
       </div>
-      <div class="qt-filter">
+      <div class="qt-filter" v-if="!isStaff">
         <span class="qt-filter-label">人员</span>
         <el-select v-model="query.user_id" placeholder="全部" clearable filterable style="width:140px">
           <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.id" />
@@ -20,19 +20,20 @@
         </el-select>
       </div>
       <el-button type="primary" @click="load"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
-      <el-button @click="onExport"><QtIcon name="download" :size="13" />&nbsp;导出 Excel</el-button>
-      <el-button type="primary" style="margin-left:auto;" @click="openBatch">
+      <el-button v-if="!isStaff" @click="onExport"><QtIcon name="download" :size="13" />&nbsp;导出 Excel</el-button>
+      <el-button v-if="!isStaff" type="primary" style="margin-left:auto;" @click="openBatch">
         <QtIcon name="plus" :size="13" />&nbsp;批量排班
       </el-button>
-      <el-button type="primary" @click="openCreate()">
+      <el-button v-if="!isStaff" type="primary" @click="openCreate()">
         <QtIcon name="plus" :size="13" />&nbsp;新增排班
       </el-button>
-      <el-button @click="downloadTemplate">
+      <el-button v-if="!isStaff" @click="downloadTemplate">
         <QtIcon name="download" :size="13" />&nbsp;下载模板
       </el-button>
-      <el-button @click="openImport">
+      <el-button v-if="!isStaff" @click="openImport">
         <QtIcon name="upload" :size="13" />&nbsp;导入 Excel
       </el-button>
+      <span v-if="isStaff" class="staff-hint">排班由管理员统一安排，如需调整请联系管理员</span>
     </div>
 
     <!-- 日历主视图：点条目编辑、点"+"新增(带入当天日期)、点日期/+N 展开当天全部 -->
@@ -42,10 +43,11 @@
           <div class="cal-head">
             <span class="cal-date" @click="openDayDetail(day)">{{ day.dayOfMonth }} 日</span>
             <span v-if="day.cells.length > 4" class="cal-more" @click="openDayDetail(day)">+{{ day.cells.length - 4 }}</span>
-            <span class="cal-add" @click="openCreate(day.date)" title="当天新增排班">+</span>
+            <span v-if="!isStaff" class="cal-add" @click="openCreate(day.date)" title="当天新增排班">+</span>
           </div>
           <template v-if="day.cells.length">
-            <div v-for="cell in day.cells.slice(0, 4)" :key="cell.id" class="cal-cell" @click="openEdit(cell, day.date)">
+            <div v-for="cell in day.cells.slice(0, 4)" :key="cell.id" class="cal-cell"
+              @click="isStaff ? openDayDetail(day) : openEdit(cell, day.date)">
               <span class="cal-name">{{ cell.username }}</span>
               <span class="cal-shift">{{ cell.shift_name }}</span>
               <el-tag :type="cell.status === 'leave' ? 'warning' : 'success'" size="small" disable-transitions>
@@ -67,7 +69,7 @@
           <el-tag :type="cell.status === 'leave' ? 'warning' : 'success'" size="small" disable-transitions>
             {{ cell.status === 'leave' ? '请假' : '正常' }}
           </el-tag>
-          <span class="day-ops">
+          <span v-if="!isStaff" class="day-ops">
             <a class="qt-link" @click="openEdit(cell, dayDialog.date)"><QtIcon name="edit" :size="13" /> 编辑</a>
             <a class="qt-link danger" @click="onDelete(cell, dayDialog.date)"><QtIcon name="trash" :size="13" /> 删除</a>
           </span>
@@ -76,7 +78,7 @@
       <el-empty v-else description="当天暂无排班" />
       <template #footer>
         <el-button @click="dayDialog.visible = false">关 闭</el-button>
-        <el-button type="primary" @click="openCreate(dayDialog.date)">新增排班</el-button>
+        <el-button v-if="!isStaff" type="primary" @click="openCreate(dayDialog.date)">新增排班</el-button>
       </template>
     </el-dialog>
 
@@ -163,8 +165,13 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { scheduleApi } from '../api/schedule';
 import { shiftApi } from '../api/shift';
 import http from '../api';
+import { useAuthStore } from '../stores/auth';
 import QtIcon from '../components/QtIcon.vue';
 import dayjs from 'dayjs';
+
+const auth = useAuthStore();
+// 工作人员为只读视角：只看自己的排班，不出现任何排班操作按钮
+const isStaff = computed(() => auth.user?.identity === 'staff');
 
 const loading = ref(false);
 const users = ref([]);
@@ -577,5 +584,11 @@ onMounted(() => {
     display: flex;
     gap: 12px;
     white-space: nowrap;
+}
+
+.staff-hint {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--text-muted);
 }
 </style>
