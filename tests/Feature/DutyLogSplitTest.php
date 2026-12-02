@@ -13,6 +13,7 @@ use Tests\TestCase;
  *  - 两个权限任一通过
  *  - 值班记录页按创建人筛选
  *  - 创建人下拉返回全部人员（含超管）
+ *  - 数据范围：工作人员只看自己录入的日志，管理员与主管看全部
  */
 class DutyLogSplitTest extends TestCase
 {
@@ -97,5 +98,53 @@ class DutyLogSplitTest extends TestCase
         $this->assertContains('赵六', $names);
         // 超管置顶
         $this->assertSame('系统管理员', $names[0]);
+    }
+
+    /** 数据范围：工作人员只看自己录入的日志 */
+    public function test_staff_only_sees_own_logs(): void
+    {
+        $staff = $this->grantMenus(
+            User::factory()->create(['identity' => Identity::Staff, 'username' => '工作人员']),
+            'dutyrecord'
+        );
+        $other = User::factory()->create(['username' => '同事']);
+        $this->makeLog($staff, '2026-12-01');
+        $this->makeLog($other, '2026-12-01');
+        $this->makeLog($other, '2026-12-02');
+
+        $res = $this->actingAs($staff)->getJson('/api/duty-logs');
+        $res->assertOk()->assertJsonPath('data.total', 1);
+        $this->assertSame($staff->id, $res->json('data.list.0.creator_id'));
+
+        // 即便显式按他人筛选，也拿不到他人日志
+        $res2 = $this->actingAs($staff)->getJson('/api/duty-logs?creator_id='.$other->id);
+        $res2->assertOk()->assertJsonPath('data.total', 0);
+    }
+
+    /** 数据范围：主管看全部日志 */
+    public function test_supervisor_sees_all_logs(): void
+    {
+        $supervisor = $this->grantMenus(
+            User::factory()->create(['identity' => Identity::Supervisor, 'username' => '主管']),
+            'dutyrecord'
+        );
+        $other = User::factory()->create();
+        $this->makeLog($supervisor, '2026-12-01');
+        $this->makeLog($other, '2026-12-02');
+
+        $this->actingAs($supervisor)->getJson('/api/duty-logs')
+            ->assertOk()->assertJsonPath('data.total', 2);
+    }
+
+    /** 数据范围：管理员看全部日志 */
+    public function test_admin_sees_all_logs(): void
+    {
+        $admin = $this->adminUser();
+        $other = User::factory()->create();
+        $this->makeLog($admin, '2026-12-01');
+        $this->makeLog($other, '2026-12-02');
+
+        $this->actingAs($admin)->getJson('/api/duty-logs')
+            ->assertOk()->assertJsonPath('data.total', 2);
     }
 }

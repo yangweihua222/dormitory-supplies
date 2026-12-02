@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\Identity;
 use App\Enums\TodoStatus;
 use App\Enums\TodoType;
 use App\Http\Controllers\Controller;
@@ -68,6 +69,13 @@ class DutyLogController extends Controller
     public function index(Request $request)
     {
         $query = DutyLog::with('creator');
+
+        // 数据范围：工作人员只看自己录入的日志；管理员与主管看全部
+        // 两个页面（值班日志/值班记录）共用本接口，同一口径同时生效
+        $user = $request->user();
+        if ($user && $user->identity === Identity::Staff) {
+            $query->where('creator_id', $user->id);
+        }
 
         // 日期筛选（原型为单日期；同时兼容日期范围）
         if ($request->filled('date')) {
