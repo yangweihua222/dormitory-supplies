@@ -37,17 +37,22 @@
         </el-table-column>
         <el-table-column label="分类字段详情" min-width="420">
           <template #default="{ row }">
-            <div class="dl-fields">
-              <span v-for="f in row.fields" :key="f.label" class="dl-kv" :class="fieldBlockClass(f)">
-                <span class="dl-k">{{ f.label }}</span>
-                <template v-if="f.images && f.images.length">
-                  <el-image v-for="(u, i) in f.images" :key="u" :src="u"
-                    :preview-src-list="f.images" :initial-index="i"
-                    fit="cover" class="dl-thumb" hide-on-click-modal preview-teleported />
-                </template>
-                <span v-else class="dl-v" :class="{ 'dl-v-empty': !f.value }">{{ f.value || '—' }}</span>
-              </span>
-            </div>
+            <el-popover placement="top-start" :width="480" trigger="hover" popper-class="dl-detail-pop">
+              <template #reference>
+                <div class="dl-summary">{{ detailSummary(row) }}</div>
+              </template>
+              <div class="dl-fields">
+                <span v-for="f in row.fields" :key="f.label" class="dl-kv" :class="fieldBlockClass(f)">
+                  <span class="dl-k">{{ f.label }}</span>
+                  <template v-if="f.images && f.images.length">
+                    <el-image v-for="(u, i) in f.images" :key="u" :src="u"
+                      :preview-src-list="f.images" :initial-index="i"
+                      fit="cover" class="dl-thumb" hide-on-click-modal preview-teleported />
+                  </template>
+                  <span v-else class="dl-v" :class="{ 'dl-v-empty': !f.value }">{{ f.value || '—' }}</span>
+                </span>
+              </div>
+            </el-popover>
           </template>
         </el-table-column>
         <el-table-column prop="creator" label="创建人" width="100" />
@@ -165,6 +170,14 @@ function statusTagType(label) {
     if (label === '已完成') return 'success';
     if (label === '已交接') return 'info';
     return 'warning';
+}
+
+/** 列表详情压成一行摘要：只取有值的字段，用 · 连接，悬停看完整 */
+function detailSummary(row) {
+    const parts = (row.fields || [])
+        .filter((f) => f.value)
+        .map((f) => `${f.label}：${f.value}`);
+    return parts.length ? parts.join(' · ') : '—';
 }
 
 /** 长文本与图片整行展示，短字段两列对齐 */
@@ -307,6 +320,14 @@ onMounted(() => {
     align-items: center;
     gap: 12px;
     margin-bottom: 10px;
+}
+.dl-summary {
+    font-size: 12px;
+    color: #606266;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: help;
 }
 .dl-fields {
     display: grid;
