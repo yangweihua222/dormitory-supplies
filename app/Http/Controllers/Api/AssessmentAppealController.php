@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\Identity;
 use App\Http\Controllers\Controller;
 use App\Models\AssessmentAppeal;
 use App\Support\ApiResponse;
@@ -22,7 +23,8 @@ class AssessmentAppealController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = AssessmentAppeal::query()->with('user');
-        if (! $request->user()->isAdmin()) {
+        // 数据范围：工作人员仅本人；管理员与主管看全部
+        if ($request->user()->identity === Identity::Staff) {
             $query->where('user_id', $request->user()->id);
         }
         if ($name = trim((string) $request->input('name', ''))) {
@@ -94,7 +96,8 @@ class AssessmentAppealController extends Controller
     public function export(Request $request)
     {
         $query = AssessmentAppeal::query()->with('user');
-        if (! $request->user()->isAdmin()) {
+        // 数据范围：工作人员仅本人；管理员与主管看全部
+        if ($request->user()->identity === Identity::Staff) {
             $query->where('user_id', $request->user()->id);
         }
         if ($name = trim((string) $request->input('name', ''))) {

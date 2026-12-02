@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\ApproveStatus;
+use App\Enums\Identity;
 use App\Enums\LeaveType;
 use App\Enums\ScheduleStatus;
 use App\Http\Controllers\Controller;
@@ -34,8 +35,8 @@ class LeaveController extends Controller
         $user = $request->user();
         $query = Leave::with(['user', 'substitute', 'approver']);
 
-        // 普通用户只看自己的请假
-        if (! $user->isAdmin()) {
+        // 数据范围：工作人员只看自己的请假；管理员与主管看全部
+        if ($user->identity === Identity::Staff) {
             $query->where('user_id', $user->id);
         } elseif ($request->filled('user_id')) {
             $query->where('user_id', $request->input('user_id'));
@@ -94,7 +95,8 @@ class LeaveController extends Controller
         $user = $request->user();
         $query = Leave::with(['user', 'substitute', 'approver']);
 
-        if (! $user->isAdmin()) {
+        // 导出与列表同口径：工作人员只看自己，管理员与主管看全部
+        if ($user->identity === Identity::Staff) {
             $query->where('user_id', $user->id);
         } elseif ($request->filled('user_id')) {
             $query->where('user_id', $request->input('user_id'));

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\Identity;
 use App\Enums\ScheduleStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ScheduleBatchRequest;
@@ -29,7 +30,8 @@ class ScheduleController extends Controller
         $user = $request->user();
         $query = Schedule::with(['user', 'shift']);
 
-        if (! $user->isAdmin()) {
+        // 数据范围：工作人员只看自己的排班；管理员与主管看全部
+        if ($user->identity === Identity::Staff) {
             $query->where('user_id', $user->id);
         } elseif ($request->filled('user_id')) {
             $query->where('user_id', $request->input('user_id'));
@@ -62,7 +64,8 @@ class ScheduleController extends Controller
         $user = $request->user();
         $query = Schedule::with(['user', 'shift']);
 
-        if (! $user->isAdmin()) {
+        // 导出与列表同口径：工作人员只看自己，管理员与主管看全部
+        if ($user->identity === Identity::Staff) {
             $query->where('user_id', $user->id);
         } elseif ($request->filled('user_id')) {
             $query->where('user_id', $request->input('user_id'));
@@ -198,7 +201,8 @@ class ScheduleController extends Controller
         $query = Schedule::with(['user', 'shift'])
             ->whereBetween('date', [$start->format('Y-m-d'), $end->format('Y-m-d')]);
 
-        if (! $user->isAdmin()) {
+        // 月历同样按数据范围：工作人员只看自己，管理员与主管看全部
+        if ($user->identity === Identity::Staff) {
             $query->where('user_id', $user->id);
         }
 

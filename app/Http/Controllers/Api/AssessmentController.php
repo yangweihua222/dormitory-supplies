@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\Identity;
 use App\Http\Controllers\Controller;
 use App\Models\Assessment;
 use App\Models\User;
@@ -25,8 +26,8 @@ class AssessmentController extends Controller
     {
         $query = Assessment::query()->with(['user', 'supervisor']);
 
-        // 数据范围：非管理员仅本人
-        if (! $request->user()->isAdmin()) {
+        // 数据范围：工作人员仅本人；管理员与主管看全部
+        if ($request->user()->identity === Identity::Staff) {
             $query->where('user_id', $request->user()->id);
         }
         if ($name = trim((string) $request->input('name', ''))) {
@@ -124,11 +125,11 @@ class AssessmentController extends Controller
         return $this->ok(null, '已删除');
     }
 
-    /** GET /api/assessments/export 考核导出（复用列表筛选，管理员导出全部、其他人仅本人） */
+    /** GET /api/assessments/export 考核导出（复用列表筛选，工作人员仅本人、管理员与主管全部） */
     public function export(Request $request)
     {
         $query = Assessment::query()->with(['user', 'supervisor']);
-        if (! $request->user()->isAdmin()) {
+        if ($request->user()->identity === Identity::Staff) {
             $query->where('user_id', $request->user()->id);
         }
         if ($name = trim((string) $request->input('name', ''))) {

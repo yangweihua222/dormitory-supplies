@@ -74,11 +74,12 @@ class LeaveCoverageTest extends TestCase
         $this->actingAs($this->admin)->getJson('/api/leaves')
             ->assertOk()->assertJsonPath('data.total', 2);
 
-        // 主管：只看本人（当前无 → 0），显式按他人筛选也拿不到
+        // 主管：看全部（与管理员同口径，2026-12-02 用户确认"主管看全部数据"）
         $this->actingAs($this->supervisor)->getJson('/api/leaves')
-            ->assertOk()->assertJsonPath('data.total', 0);
+            ->assertOk()->assertJsonPath('data.total', 2);
+        // 主管按人员筛选生效（筛选的是别人，也拿得到）
         $this->actingAs($this->supervisor)->getJson('/api/leaves?user_id='.$this->staffA->id)
-            ->assertOk()->assertJsonPath('data.total', 0);
+            ->assertOk()->assertJsonPath('data.total', 1);
 
         // 工作人员：只看本人
         $res = $this->actingAs($this->staffA)->getJson('/api/leaves');

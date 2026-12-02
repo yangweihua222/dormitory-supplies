@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Enums\Identity;
 use App\Enums\MakeupStatus;
 use App\Models\AttendanceMakeup;
 use App\Models\AttendanceRecord;
@@ -66,8 +67,8 @@ class AttendanceController extends Controller
                 'attendance_makeups.reject_reason as makeup_reject_reason',
             ]);
 
-        // 数据范围
-        if (! $user->isAdmin()) {
+        // 数据范围：工作人员只看自己；管理员与主管看全部
+        if ($user->identity === Identity::Staff) {
             $query->where('schedules.user_id', $user->id);
         } elseif ($request->filled('user_id')) {
             $query->where('schedules.user_id', $request->input('user_id'));
@@ -99,7 +100,7 @@ class AttendanceController extends Controller
         $endDate = Carbon::parse($request->input('end_date', Carbon::today()->toDateString()));
 
         $scheduleQuery = Schedule::whereBetween('schedules.date', [$startDate, $endDate]);
-        if (! $user->isAdmin()) {
+        if ($user->identity === Identity::Staff) {
             $scheduleQuery->where('schedules.user_id', $user->id);
         } elseif ($request->filled('user_id')) {
             $scheduleQuery->where('schedules.user_id', $request->input('user_id'));
@@ -188,7 +189,8 @@ class AttendanceController extends Controller
             ->whereBetween('schedules.date', [$startDate, $endDate])
             ->select(['schedules.*', 'attendance_records.id as record_id', 'attendance_records.check_in_at']);
 
-        if (! $user->isAdmin()) {
+        // 导出与列表同口径：工作人员只看自己，管理员与主管看全部
+        if ($user->identity === Identity::Staff) {
             $query->where('schedules.user_id', $user->id);
         } elseif ($request->filled('user_id')) {
             $query->where('schedules.user_id', $request->input('user_id'));

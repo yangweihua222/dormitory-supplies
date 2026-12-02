@@ -20,7 +20,7 @@
           <el-option label="未签退" value="not_out" />
         </el-select>
       </div>
-      <div v-if="isAdmin" class="qt-filter">
+      <div v-if="!isStaff" class="qt-filter">
         <span class="qt-filter-label">人员</span>
         <el-select v-model="query.user_id" placeholder="全部" clearable filterable style="width:160px">
           <el-option v-for="u in userOptions" :key="u.id" :label="u.username" :value="u.id" />
@@ -176,6 +176,8 @@ import QtIcon from '../components/QtIcon.vue';
 
 const auth = useAuthStore();
 const isAdmin = computed(() => !!auth.user?.is_admin);
+// 数据范围：工作人员只看本人，管理员与主管看全部
+const isStaff = computed(() => auth.user?.identity === 'staff');
 
 const rows = ref([]);
 const total = ref(0);
@@ -210,7 +212,7 @@ async function load(page = 1) {
             page,
             pageSize: query.pageSize,
         };
-        if (isAdmin.value && query.user_id) params.user_id = query.user_id;
+        if (!isStaff.value && query.user_id) params.user_id = query.user_id;
 
         const res = await attendanceApi.list(params);
         rows.value = res.data.list || [];
@@ -248,7 +250,7 @@ async function handleExport() {
     try {
         const [start_date, end_date] = query.dateRange || [weekAgo, today];
         const params = { start_date, end_date };
-        if (isAdmin.value && query.user_id) params.user_id = query.user_id;
+        if (!isStaff.value && query.user_id) params.user_id = query.user_id;
 
         const res = await attendanceApi.export(params);
         const blob = new Blob([res], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });

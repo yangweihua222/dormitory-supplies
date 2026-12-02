@@ -74,10 +74,10 @@ class AttendanceCoverageTest extends TestCase
         $adminRes = $this->actingAs($this->admin)->getJson('/api/attendance?'.$this->range());
         $adminRes->assertOk()->assertJsonPath('data.total', 3);
 
-        // 主管：只看本人（需求 §3.1：管理员看全部，普通员工/主管看本人）
+        // 主管：看全部（与管理员同口径，2026-12-02 用户确认"主管看全部数据"）
         $supRes = $this->actingAs($this->supervisor)->getJson('/api/attendance?'.$this->range());
-        $supRes->assertOk()->assertJsonPath('data.total', 1);
-        $this->assertSame($this->supervisor->username, $supRes->json('data.list.0.username'));
+        $supRes->assertOk()->assertJsonPath('data.total', 3);
+        $this->assertCount(3, $supRes->json('data.list'));
 
         // 工作人员：只看本人
         $staffRes = $this->actingAs($this->staff)->getJson('/api/attendance?'.$this->range());
@@ -118,8 +118,9 @@ class AttendanceCoverageTest extends TestCase
             ->assertJsonPath('data.absent', 3)
             ->assertJsonPath('data.actual', 0);
 
+        // 主管统计口径与管理员一致：看全部
         $supStats = $this->actingAs($this->supervisor)->getJson('/api/attendance/stats?'.$this->range());
-        $supStats->assertOk()->assertJsonPath('data.expected', 1)->assertJsonPath('data.absent', 1);
+        $supStats->assertOk()->assertJsonPath('data.expected', 3)->assertJsonPath('data.absent', 3);
 
         $staffStats = $this->actingAs($this->staff)->getJson('/api/attendance/stats?'.$this->range());
         $staffStats->assertOk()->assertJsonPath('data.expected', 1)->assertJsonPath('data.absent', 1);

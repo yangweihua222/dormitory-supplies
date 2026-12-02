@@ -2,8 +2,8 @@
   <div class="qt-page">
     <!-- 筛选条（原型：请假人 + 状态 + 申请时间 + 查询 + 申请请假） -->
     <div class="qt-filter-bar">
-      <!-- 请假人筛选仅管理员可见：非管理员后端强制只返回本人数据，筛选不生效，避免误以为系统故障 -->
-      <div v-if="isAdmin" class="qt-filter">
+      <!-- 请假人筛选：工作人员的数据范围固定为本人，筛选无意义，不对其显示 -->
+      <div v-if="!isStaff" class="qt-filter">
         <span class="qt-filter-label">请假人</span>
         <el-select v-model="query.user_id" placeholder="全部" clearable filterable style="width:150px">
           <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.id" />
@@ -158,6 +158,8 @@ import dayjs from 'dayjs';
 
 const auth = useAuthStore();
 const isAdmin = computed(() => !!auth.user?.is_admin);
+// 数据范围：工作人员只看本人，管理员与主管看全部
+const isStaff = computed(() => auth.user?.identity === 'staff');
 
 const rows = ref([]);
 const total = ref(0);
@@ -174,7 +176,7 @@ async function load(page = 1) {
         const res = await leaveApi.list({
             page: query.page,
             pageSize: query.pageSize,
-            user_id: (isAdmin.value && query.user_id) || undefined,
+            user_id: (!isStaff.value && query.user_id) || undefined,
             status: query.status || undefined,
             applied_date: query.applied_date || undefined,
         });
@@ -192,7 +194,7 @@ function search() {
 async function onExport() {
     try {
         const res = await leaveApi.export({
-            user_id: (isAdmin.value && query.user_id) || undefined,
+            user_id: (!isStaff.value && query.user_id) || undefined,
             status: query.status || undefined,
             applied_date: query.applied_date || undefined,
         });
