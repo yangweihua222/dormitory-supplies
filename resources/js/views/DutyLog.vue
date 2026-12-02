@@ -36,7 +36,7 @@
     <div class="qt-table-wrap">
       <el-table :data="rows" v-loading="loading" style="width:100%" :row-class-name="rowClass">
         <el-table-column prop="log_date" label="日期" width="92" />
-        <el-table-column label="分类" width="64">
+        <el-table-column label="分类" width="80">
           <template #default="{ row }">
             <el-tag type="primary" disable-transitions>{{ row.category_label }}</el-tag>
           </template>
@@ -555,8 +555,9 @@ onMounted(() => {
 .dl-summary {
     font-size: 12px;
     color: #606266;
-    line-height: 1.7;
-    word-break: break-all; /* 完整展示，不截断 */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis; /* 单行紧凑，完整内容悬停浮层/详情弹窗看 */
     cursor: help;
 }
 /* 操作按钮强制一排，不换行 */
