@@ -30,37 +30,41 @@ class HandoverService
 
     /**
      * 三级兜底解析交接接收人。
-     * $baseDate 为「应当由哪一天的值班人接手」：首次交接传日志日期与今天的较晚者，接力传操作当天。
+     * $baseDate 为「应当由哪一天的值班人接手」：首次交接传目标班次日，接力传操作人班次的次日。
      * $excludeUserId 为不应接收的人（首次=日志填写人，接力=当前操作人），避免自己交接给自己。
+     * $today 用于生成「当日 / 次日 / 某月某日」的称谓，便于详情与待办里看出派单依据。
      * 返回 [接收人集合, 来源说明]。
      */
-    public function resolveReceivers(Carbon $baseDate, ?int $excludeUserId = null): array
+    public function resolveReceivers(Carbon $baseDate, ?int $excludeUserId = null, ?Carbon $today = null): array
     {
+        $today = $today ? $today->copy()->startOfDay() : Carbon::today();
+        $dayWord = $this->dayWord($baseDate, $today);
+
         $reject = function (Collection $users) use ($excludeUserId): Collection {
             return $excludeUserId
                 ? $users->reject(fn ($u) => (int) $u->id === (int) $excludeUserId)->values()
                 : $users;
         };
 
-        // ① 当日值班人（班次=值班、非请假）
+        // ① 该日值班人（班次=值班、非请假）
         $sameDay = Schedule::dutyUsersOn($baseDate);
         if ($sameDay->isNotEmpty()) {
             $others = $reject($sameDay);
             if ($others->isNotEmpty()) {
-                return [$others, '当日值班人员'];
+                return [$others, $this->dutyDayLabel($baseDate, $today)];
             }
 
             // 当天只有填写人自己值班（日志就是值班人写的）→ 交给下一班，即次日值班人
             $nextDay = $reject(Schedule::dutyUsersOn($baseDate->copy()->addDay()));
             if ($nextDay->isNotEmpty()) {
-                return [$nextDay, '次日值班人员（本班由值班人填写，转下一班）'];
+                return [$nextDay, $this->dutyDayLabel($baseDate->copy()->addDay(), $today)];
             }
         }
 
         // ② 有「值班日志」菜单权限的主管 + 管理员（他们能进值班日志页继续交接）
         $users = $reject($this->permittedManagers());
         if ($users->isNotEmpty()) {
-            return [$users, '有值班日志权限的主管/管理员（无值班排班可接）'];
+            return [$users, sprintf('%s无值班人员，转交值班日志主管', $dayWord)];
         }
 
         // ③ 全部管理员（不限菜单权限，至少能在工作台点完成）
@@ -68,7 +72,7 @@ class HandoverService
             ->where('identity', Identity::Admin->value)
             ->get());
 
-        return [$users, '全体管理员（无值班排班可接）'];
+        return [$users, sprintf('%s无值班人员且无值班日志主管，转交系统管理员', $dayWord)];
     }
 
     /**
@@ -97,16 +101,16 @@ class HandoverService
 
         $targetDate = ($creatorIsDuty ? $dutyDate->copy()->addDay() : $dutyDate->copy())->max($today);
 
-        [$receivers, $label] = $this->resolveReceivers($targetDate, (int) $log->creator_id);
+        [$receivers, $label] = $this->resolveReceivers($targetDate, (int) $log->creator_id, $today);
 
-        // 命中值班排班分支时，按目标日重新给出称谓（resolveReceivers 的「当日」是相对其入参的）
-        if ($creatorIsDuty && $receivers->isNotEmpty() && str_starts_with($label, '当日值班人员')) {
+        // 命中值班排班分支时补一句原因（兜底分支的文案本身已说明「无值班人员」）
+        if ($creatorIsDuty && $receivers->isNotEmpty() && str_ends_with($label, '值班人员')) {
             $reason = match (true) {
                 $overnight => '跨夜班凌晨提交，顺延至今日班',
                 $dutyDate->lt($today) => '补填历史日志，派今日在岗',
                 default => '值班人本人填写，顺延下一班',
             };
-            $label = sprintf('%s（%s：%s）', $this->dutyDayLabel($targetDate, $today), $reason, $targetDate->format('n月j日'));
+            $label = sprintf('%s（%s：%s）', $label, $reason, $targetDate->format('n月j日'));
         }
 
         return [$receivers, $label];
@@ -125,14 +129,10 @@ class HandoverService
 
         $targetDate = ($dutyDate ? $dutyDate->copy()->addDay() : $today->copy())->max($today);
 
-        [$receivers, $label] = $this->resolveReceivers($targetDate, (int) $actor->id);
+        [$receivers, $label] = $this->resolveReceivers($targetDate, (int) $actor->id, $today);
 
-        if ($dutyDate && $receivers->isNotEmpty() && str_starts_with($label, '当日值班人员')) {
-            $label = sprintf(
-                '%s（交接人顺延下一班：%s）',
-                $this->dutyDayLabel($targetDate, $today),
-                $targetDate->format('n月j日')
-            );
+        if ($dutyDate && $receivers->isNotEmpty() && str_ends_with($label, '值班人员')) {
+            $label = sprintf('%s（交接人顺延下一班：%s）', $label, $targetDate->format('n月j日'));
         }
 
         return [$receivers, $label];
@@ -151,17 +151,23 @@ class HandoverService
         return Schedule::dutyUsersOn($today)->contains('id', (int) $actor->id) ? $today : null;
     }
 
-    /** 目标值班日的称谓：当日 / 次日 / 具体日期 */
-    private function dutyDayLabel(Carbon $date, Carbon $today): string
+    /** 日期称谓：当日 / 次日 / 某月某日 */
+    private function dayWord(Carbon $date, Carbon $today): string
     {
         if ($date->isSameDay($today)) {
-            return '当日值班人员';
+            return '当日';
         }
         if ($date->isSameDay($today->copy()->addDay())) {
-            return '次日值班人员';
+            return '次日';
         }
 
-        return $date->format('n月j日').'值班人员';
+        return $date->format('n月j日');
+    }
+
+    /** 目标值班日的称谓：当日值班人员 / 次日值班人员 / 某月某日值班人员 */
+    private function dutyDayLabel(Carbon $date, Carbon $today): string
+    {
+        return $this->dayWord($date, $today).'值班人员';
     }
 
     /**
@@ -264,10 +270,14 @@ class HandoverService
     /** 创建一条交接待办并写入接收人；$sourceLabel 记录派单依据，供详情回显 */
     public function createHandoverTodo(DutyLog $log, Collection $receivers, Carbon $firstAt, ?User $creator, string $sourceLabel = ''): Todo
     {
+        // 兜底派单在标题上直接标出来，待办列表里与正常值班交接一眼可分
+        $fallbackTag = str_contains($sourceLabel, '无值班人员') ? '（无值班人员）' : '';
+
         $todo = Todo::create([
             'type' => TodoType::HANDOVER,
             'title' => sprintf(
-                '值班日志交接：%s %s（%s）',
+                '值班日志交接%s：%s %s（%s）',
+                $fallbackTag,
                 $log->log_date->format('Y-m-d'),
                 $log->categoryLabel(),
                 $log->creator?->username ?? '未知'

@@ -354,9 +354,10 @@ class DutyLogHandoverTest extends TestCase
 
         $res = $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover");
         $res->assertOk();
-        $this->assertStringContainsString('有值班日志权限', $res->json('message'));
+        $this->assertStringContainsString('无值班人员，转交值班日志主管', $res->json('message'));
 
         $todo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
+        $this->assertStringContainsString('（无值班人员）', $todo->title, '待办标题应标注兜底');
         $this->assertTrue($todo->assignees->contains('user_id', $manager->id));
         $this->assertFalse($todo->assignees->contains('username', '无权限管理员'));
     }
@@ -370,9 +371,10 @@ class DutyLogHandoverTest extends TestCase
 
         $res = $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover");
         $res->assertOk();
-        $this->assertStringContainsString('全体管理员', $res->json('message'));
+        $this->assertStringContainsString('无值班人员且无值班日志主管，转交系统管理员', $res->json('message'));
 
         $todo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
+        $this->assertStringContainsString('（无值班人员）', $todo->title);
         $this->assertTrue($todo->assignees->contains('user_id', $admin->id));
     }
 
@@ -389,6 +391,33 @@ class DutyLogHandoverTest extends TestCase
         $this->assertArrayHasKey('timeline', $res->json('data'));
         $this->assertArrayHasKey('can_continue', $res->json('data'));
         $this->assertArrayHasKey('first_handover_at', $res->json('data'));
+    }
+
+    /** 历史待办正文没有派单依据时：详情按接收人身份补「无值班人员」说明 */
+    public function test_detail_infers_reason_for_legacy_todo(): void
+    {
+        $creator = $this->grantMenus(User::factory()->create(['username' => '创建人']), 'dutylog');
+        $manager = $this->grantMenus(
+            User::factory()->create(['username' => '值班主管', 'identity' => Identity::Supervisor]),
+            'dutylog'
+        );
+        $log = $this->makeLog($creator, now()->toDateString());
+
+        $todo = Todo::create([
+            'type' => TodoType::HANDOVER,
+            'title' => '值班日志交接',
+            'content' => "日志编号：#{$log->id}\n创建人：创建人",
+            'status' => TodoStatus::PENDING,
+            'source_type' => DutyLog::class,
+            'source_id' => $log->id,
+            'created_by' => $creator->id,
+        ]);
+        TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $manager->id]);
+        $log->update(['handoff_done' => true]);
+
+        $res = $this->actingAs($creator)->getJson("/api/duty-logs/{$log->id}/detail");
+        $res->assertOk()->assertJsonPath('code', 0);
+        $this->assertStringContainsString('无值班人员', $res->json('data.timeline.0.note'));
     }
 
     /** 超时提醒：首次交接满 5 天未完成 → 生成一次，重复检查幂等 */

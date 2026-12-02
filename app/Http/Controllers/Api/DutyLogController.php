@@ -334,7 +334,7 @@ class DutyLogController extends Controller
     {
         $notified = $receivers->pluck('username')->filter()->implode('、');
 
-        return '交接完成，已通知'.$sourceLabel.'：'.($notified ?: '无');
+        return sprintf('交接完成，已通知%s。派单依据：%s', $notified ?: '无', $sourceLabel ?: '—');
     }
 
     /**
@@ -503,9 +503,18 @@ class DutyLogController extends Controller
             ->orderBy('id')
             ->get();
 
-        $timeline = $todos->map(function (Todo $t, int $i) {
-            // 派单依据写在待办正文里（历史待办没有这行则为空）
+        // 该日志所属班次的值班人，用于给早期未记录派单依据的待办补说明
+        $dutyIds = Schedule::dutyUsersOn($service->dutyDateOf($log))
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $timeline = $todos->map(function (Todo $t, int $i) use ($dutyIds) {
+            // 派单依据写在待办正文里（历史待办没有这行则按接收人身份补一句）
             $note = preg_match('/派单依据：(.+)/u', (string) $t->content, $m) ? trim($m[1]) : '';
+            if ($note === '' || $note === '—') {
+                $note = $this->inferHandoverNote($t, $dutyIds);
+            }
 
             return [
                 'seq' => $i + 1,
@@ -540,6 +549,30 @@ class DutyLogController extends Controller
             'can_complete' => $log->status !== 'done' && $log->handoff_done && (bool) $currentTodo,
             'current_todo_id' => $currentTodo?->id,
         ]);
+    }
+
+    /**
+     * 早期交接待办正文里没有「派单依据」行时的补说明：
+     * 接收人里有该班次值班人 → 当日值班人员；否则按「无值班人员」兜底描述。
+     */
+    private function inferHandoverNote(Todo $todo, array $dutyIds): string
+    {
+        $ids = $todo->assignees->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        if (! $ids) {
+            return '';
+        }
+
+        if (array_intersect($ids, $dutyIds)) {
+            return '当日值班人员';
+        }
+
+        $hasAdmin = $todo->assignees->contains(
+            fn ($a) => $a->user?->identity === Identity::Admin
+        );
+
+        return $hasAdmin
+            ? '当日无值班人员，转交系统管理员'
+            : '当日无值班人员，转交值班日志主管';
     }
 
     private function validateLog(Request $request): array
