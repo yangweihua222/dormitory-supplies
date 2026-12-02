@@ -246,6 +246,86 @@ class DutyLogHandoverTest extends TestCase
         $this->assertTrue($firstAt->equalTo($newTodo->first_handover_at));
     }
 
+    /** 凌晨提交的跨夜日志：交接权限按「所属班次日」判定，同班同事可操作，次日值班人不可 */
+    public function test_after_midnight_log_permission_uses_shift_date(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow('2026-12-03 01:30:00');
+        try {
+            $dutyA = $this->grantMenus(User::factory()->create(['username' => '昨晚值班甲']), 'dutylog');
+            $dutyB = $this->grantMenus(User::factory()->create(['username' => '昨晚值班乙']), 'dutylog');
+            $todayDuty = $this->grantMenus(User::factory()->create(['username' => '今日值班丙']), 'dutylog');
+            $this->dutyOn($dutyA, '2026-12-02');
+            $this->dutyOn($dutyB, '2026-12-02');
+            $this->dutyOn($todayDuty, '2026-12-03');
+            $log = $this->makeLog($dutyA, '2026-12-03'); // 凌晨提交，日期记当天
+
+            $sameShift = $this->actingAs($dutyB)->getJson("/api/duty-logs/{$log->id}/detail");
+            $sameShift->assertOk()->assertJsonPath('code', 0);
+            $this->assertTrue($sameShift->json('data.can_handover'), '同班同事应可交接');
+
+            $nextShift = $this->actingAs($todayDuty)->getJson("/api/duty-logs/{$log->id}/detail");
+            $this->assertFalse($nextShift->json('data.can_handover'), '次日值班人不属于该班次');
+        } finally {
+            \Illuminate\Support\Carbon::setTestNow();
+        }
+    }
+
+    /** 接力：接收人当天还有同班同事时，仍顺延下一班，不转给同班 */
+    public function test_continue_handover_skips_same_shift_teammates(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow('2026-12-02 22:30:00');
+        try {
+            $creator = $this->grantMenus(User::factory()->create(['username' => '白班创建人']), 'dutylog');
+            $receiver = $this->grantMenus(User::factory()->create(['username' => '值班甲']), 'dutylog');
+            $teammate = User::factory()->create(['username' => '值班乙']);
+            $nextDuty = User::factory()->create(['username' => '次日值班']);
+            $this->dutyOn($receiver, '2026-12-02');
+            $this->dutyOn($teammate, '2026-12-02');
+            $this->dutyOn($nextDuty, '2026-12-03');
+            $log = $this->makeLog($creator, '2026-12-02');
+
+            $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
+
+            \Illuminate\Support\Carbon::setTestNow('2026-12-02 23:30:00');
+            $res = $this->actingAs($receiver)->postJson("/api/duty-logs/{$log->id}/continue-handover");
+            $res->assertOk()->assertJsonPath('code', 0);
+
+            $newTodo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->latest('id')->first();
+            $this->assertTrue($newTodo->assignees->contains('user_id', $nextDuty->id));
+            $this->assertFalse($newTodo->assignees->contains('user_id', $teammate->id), '接力不应转给同班同事');
+        } finally {
+            \Illuminate\Support\Carbon::setTestNow();
+        }
+    }
+
+    /** 接力跨天：凌晨仍在昨晚班内，顺延到今日值班人而不是明日 */
+    public function test_continue_handover_after_midnight_goes_to_current_day(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow('2026-12-02 22:30:00');
+        try {
+            $creator = $this->grantMenus(User::factory()->create(['username' => '白班创建人']), 'dutylog');
+            $receiver = $this->grantMenus(User::factory()->create(['username' => '昨晚值班']), 'dutylog');
+            $todayDuty = User::factory()->create(['username' => '今日值班']);
+            $tomorrowDuty = User::factory()->create(['username' => '明日值班']);
+            $this->dutyOn($receiver, '2026-12-02');
+            $this->dutyOn($todayDuty, '2026-12-03');
+            $this->dutyOn($tomorrowDuty, '2026-12-04');
+            $log = $this->makeLog($creator, '2026-12-02');
+
+            $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
+
+            \Illuminate\Support\Carbon::setTestNow('2026-12-03 01:10:00');
+            $this->actingAs($receiver)->postJson("/api/duty-logs/{$log->id}/continue-handover")
+                ->assertOk()->assertJsonPath('code', 0);
+
+            $newTodo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->latest('id')->first();
+            $this->assertTrue($newTodo->assignees->contains('user_id', $todayDuty->id), '跨天接力应转今日值班');
+            $this->assertFalse($newTodo->assignees->contains('user_id', $tomorrowDuty->id));
+        } finally {
+            \Illuminate\Support\Carbon::setTestNow();
+        }
+    }
+
     /** 非接收人不能继续交接 */
     public function test_non_receiver_cannot_continue_handover(): void
     {

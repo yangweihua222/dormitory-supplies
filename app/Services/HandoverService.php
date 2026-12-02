@@ -112,6 +112,45 @@ class HandoverService
         return [$receivers, $label];
     }
 
+    /**
+     * 继续交接接收人（接力）：按操作人所在班次顺延下一班，与首次交接同一套逻辑。
+     *  - 值班人接力 → 其班次的下一班（不转给同班其他同事）
+     *  - 非值班人（兜底接手的主管/管理员）→ 转交给今日在岗值班人
+     *  - 仍无人值班 → 三级兜底
+     */
+    public function resolveContinueReceivers(User $actor, Carbon $now): array
+    {
+        $today = $now->copy()->startOfDay();
+        $dutyDate = $this->actorDutyDate($actor, $now);
+
+        $targetDate = ($dutyDate ? $dutyDate->copy()->addDay() : $today->copy())->max($today);
+
+        [$receivers, $label] = $this->resolveReceivers($targetDate, (int) $actor->id);
+
+        if ($dutyDate && $receivers->isNotEmpty() && str_starts_with($label, '当日值班人员')) {
+            $label = sprintf(
+                '%s（交接人顺延下一班：%s）',
+                $this->dutyDayLabel($targetDate, $today),
+                $targetDate->format('n月j日')
+            );
+        }
+
+        return [$receivers, $label];
+    }
+
+    /** 操作人此刻所属的值班日：优先昨晚开始的跨夜班（凌晨仍在班内），其次今天的值班排班 */
+    private function actorDutyDate(User $actor, Carbon $now): ?Carbon
+    {
+        $overnight = $this->ongoingOvernightDutyDate((int) $actor->id, $now);
+        if ($overnight) {
+            return $overnight;
+        }
+
+        $today = $now->copy()->startOfDay();
+
+        return Schedule::dutyUsersOn($today)->contains('id', (int) $actor->id) ? $today : null;
+    }
+
     /** 目标值班日的称谓：当日 / 次日 / 具体日期 */
     private function dutyDayLabel(Carbon $date, Carbon $today): string
     {
@@ -146,6 +185,15 @@ class HandoverService
         }
 
         return [$logDate, false];
+    }
+
+    /**
+     * 对外：日志所属值班日（列表「当班人」、交接/操作权限判定用）。
+     * 以创建时刻为基准——凌晨提交的跨夜日志归属前一晚那个班。
+     */
+    public function dutyDateOf(DutyLog $log, ?Carbon $at = null): Carbon
+    {
+        return $this->dutyContextOf($log, $at ?? $log->created_at ?? now())[0];
     }
 
     /** 此刻是否仍处于「昨日开始、今日结束」的跨夜值班中；是则返回昨日（班次开始日） */

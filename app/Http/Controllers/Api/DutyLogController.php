@@ -152,7 +152,7 @@ class DutyLogController extends Controller
             $row = $this->toRow(
                 $log,
                 $targets[$log->id] ?? '',
-                $dutyUsers[$log->log_date->format('Y-m-d')] ?? [],
+                $dutyUsers[$log->id] ?? [],
                 $userNames
             );
 
@@ -299,9 +299,10 @@ class DutyLogController extends Controller
             // 指派人记录保留：详情弹窗的交接链路要回显「第一次交接给谁」。
             $currentTodo->delete();
 
-            // 派给下一班（接力=操作当天的值班人；若当天只轮到自己则顺延次日；仍无人走三级兜底），继承首次交接时间
+            // 接力与首次交接同一套逻辑：值班人顺延自己的下一班（不转同班同事），
+            // 兜底接手的主管/管理员转今日在岗值班人；仍无人走三级兜底。继承首次交接时间
             $now = now();
-            [$receivers, $sourceLabel] = $service->resolveReceivers($now, (int) $user->id);
+            [$receivers, $sourceLabel] = $service->resolveContinueReceivers($user, $now);
             $service->createHandoverTodo($dutyLog, $receivers, $firstAt, $user, $sourceLabel);
             $dutyLog->update(['handed_over_at' => $now]);
 
@@ -606,21 +607,37 @@ class DutyLogController extends Controller
         return [$data, $detail];
     }
 
-    /** 批量取各日志日期的当班人员 id，避免列表 N+1 */
+    /**
+     * 批量取各日志「所属值班日」的当班人员，避免 N+1。
+     * 注意不能用 log_date 直接查：凌晨提交的跨夜日志，日期记的是提交当天，
+     * 但实际当班的是前一晚那批人，需经 HandoverService 归一到班次日。
+     * 返回 [日志 id => 当班人员 id 数组]。
+     */
     private function dutyUsersMap($logs): array
     {
-        $dates = $logs->map(fn ($log) => $log->log_date->format('Y-m-d'))->unique()->values();
-        if ($dates->isEmpty()) {
+        if ($logs->isEmpty()) {
             return [];
         }
 
-        // 用日期区间而不是 IN ('Y-m-d')：SQLite 的 date 列存为 datetime，精确相等会漏行
-        return Schedule::whereDate('date', '>=', $dates->min())
+        $service = app(HandoverService::class);
+        $dutyDates = $logs->mapWithKeys(
+            fn ($log) => [$log->id => $service->dutyDateOf($log)->format('Y-m-d')]
+        );
+        $dates = $dutyDates->unique()->values();
+
+        $byDate = Schedule::whereDate('date', '>=', $dates->min())
             ->whereDate('date', '<=', $dates->max())
             ->get()
             ->groupBy(fn ($s) => $s->date->format('Y-m-d'))
             ->map(fn ($g) => $g->pluck('user_id')->filter()->unique()->values()->all())
             ->all();
+
+        $map = [];
+        foreach ($logs as $log) {
+            $map[$log->id] = $byDate[$dutyDates[$log->id]] ?? [];
+        }
+
+        return $map;
     }
 
     /**
@@ -638,8 +655,10 @@ class DutyLogController extends Controller
         }
 
         if ($dutyUserIds === null) {
-            // whereDate：MySQL / SQLite 下均能匹配日期列
-            return Schedule::whereDate('date', $log->log_date->format('Y-m-d'))
+            // 按「所属值班日」查：凌晨提交的跨夜日志，当班人是前一晚那批人
+            $dutyDate = app(HandoverService::class)->dutyDateOf($log)->format('Y-m-d');
+
+            return Schedule::whereDate('date', $dutyDate)
                 ->where('user_id', $user->id)
                 ->exists();
         }
