@@ -214,7 +214,7 @@ const total = ref(0);
 const loading = ref(false);
 const users = ref([]);
 const categories = ref({});
-const query = reactive({ category: '', page: 1, pageSize: 6 });
+const query = reactive({ category: '', page: 1, pageSize: 10 });
 
 // 固定当天（本地日期，不用 toISOString 以免时区跨天）
 const today = (() => {
@@ -486,9 +486,9 @@ onMounted(() => {
     display: flex;
     flex-direction: column;
 }
-/* 卡片高度恒定（撑满到底部）：翻页时布局不抖动，行多时表格内部滚动 */
+/* 卡片高度随内容自适应：表格内部不再出现滚动条；分页紧跟表格 */
 .dl-right .qt-table-wrap {
-    flex: 1 1 auto;
+    flex: 0 0 auto;
     min-height: 0;
 }
 /* 操作列三个按钮排成一行：编辑 删除 交接；整体收紧避免横向滚动条 */
