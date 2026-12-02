@@ -68,20 +68,22 @@
           </template>
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" width="140" />
-        <el-table-column label="操作" width="230" class-name="dl-op-col">
+        <el-table-column label="操作" width="256" class-name="dl-op-col">
           <template #default="{ row }">
-            <a class="qt-link" @click="openDetail(row)"><QtIcon name="eye" :size="13" /> 详情</a>
-            <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-            <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
-            <a v-if="row.can_handover" class="qt-link" @click="onHandover(row)">
-              <QtIcon name="refresh" :size="13" /> 交接
-            </a>
-            <a v-else-if="row.can_continue" class="qt-link" @click="onContinue(row)">
-              <QtIcon name="refresh" :size="13" /> 继续交接
-            </a>
-            <a v-else class="qt-link muted" :title="handoverTip(row)">
-              <QtIcon name="refresh" :size="13" /> 交接
-            </a>
+            <div class="op-row">
+              <a class="qt-link" @click="openDetail(row)"><QtIcon name="eye" :size="13" /> 详情</a>
+              <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+              <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+              <a v-if="row.can_handover" class="qt-link" @click="onHandover(row)">
+                <QtIcon name="refresh" :size="13" /> 交接
+              </a>
+              <a v-else-if="row.can_continue" class="qt-link" @click="onContinue(row)">
+                <QtIcon name="refresh" :size="13" /> 继续交接
+              </a>
+              <a v-else class="qt-link muted" :title="handoverTip(row)">
+                <QtIcon name="refresh" :size="13" /> 交接
+              </a>
+            </div>
           </template>
         </el-table-column>
         <template #empty><el-empty description="今天还没有日志" /></template>
@@ -505,21 +507,34 @@ onMounted(() => {
     text-overflow: ellipsis;
     cursor: help;
 }
+/* 操作按钮强制一排，不换行 */
+.op-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+}
+.op-row .qt-link {
+    margin-right: 0;
+}
+
+/* 字段排布：按内容宽度紧凑排列，短字段一行尽量多放，不留大片空白 */
 .dl-fields {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px 18px;
-    line-height: 1.8;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 22px;
+    line-height: 1.7;
 }
 .dl-kv {
-    display: flex;
+    display: inline-flex;
     align-items: baseline;
-    min-width: 0;
+    max-width: 100%;
     font-size: 12px;
 }
 /* 长文本/图片字段独占整行，避免与短字段挤在一起看不清 */
 .dl-kv-wide {
-    grid-column: 1 / -1;
+    flex: 1 1 100%;
     align-items: flex-start;
 }
 .dl-k {
