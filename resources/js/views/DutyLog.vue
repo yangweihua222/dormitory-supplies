@@ -56,14 +56,14 @@
             </el-popover>
           </template>
         </el-table-column>
-        <el-table-column prop="creator" label="创建人" width="80" />
-        <el-table-column label="状态" width="76">
+        <el-table-column prop="creator" label="创建人" width="100" />
+        <el-table-column label="状态" width="80">
           <template #default="{ row }">
             <el-tag :type="statusTagType(row.status_label)" disable-transitions>{{ row.status_label }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="created_at" label="创建时间" width="130" />
-        <el-table-column label="操作" width="140">
+        <el-table-column prop="created_at" label="创建时间" width="140" />
+        <el-table-column label="操作" width="170">
           <template #default="{ row }">
             <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
             <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
@@ -305,9 +305,9 @@ onMounted(() => {
 }
 /* 覆盖全局 .qt-page > * { flex-shrink:0 }，让两栏各自占宽 */
 .dl-split-page > .dl-create-card {
-    flex: 0 0 46%;
-    width: 46%;
-    min-width: 430px;
+    flex: 0 0 40%;
+    width: 40%;
+    min-width: 400px;
     margin-bottom: 0;
     align-self: flex-start;
 }

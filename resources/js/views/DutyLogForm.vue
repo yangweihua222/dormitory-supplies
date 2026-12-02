@@ -159,9 +159,9 @@ defineExpose({ validate, clearValidate });
 .form-grid-2 :deep(.el-input) {
     max-width: 260px;
 }
-/* 文本域整行但限宽，避免长条 */
+/* 文本域限宽，避免长条 */
 .form-grid-2 :deep(.el-textarea) {
-    max-width: 620px;
+    max-width: 300px;
 }
 .form-grid-2 :deep(.el-form-item) {
     min-width: 0;
