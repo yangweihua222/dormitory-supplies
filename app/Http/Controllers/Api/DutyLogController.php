@@ -256,11 +256,12 @@ class DutyLogController extends Controller
             $now = now();
             $dutyLog->update(['handoff_done' => true, 'handed_over_at' => $now]);
 
-            // 交接基准日：日志当天值班人（当晚 22:00 接班）。
-            // 若是隔天才补交接，日志当天的人已下班，改按今天在岗的值班人派单。
-            // 排除日志填写人自己：值班人写的日志要交给下一班，由 resolveReceivers 顺延到次日值班人。
-            $baseDate = $dutyLog->log_date->copy()->startOfDay()->max($now->copy()->startOfDay());
-            [$receivers, $sourceLabel] = $service->resolveReceivers($baseDate, (int) $dutyLog->creator_id);
+            // 交接基准日由 HandoverService 统一判定：
+            // - 值班人本人填写 → 顺延下一班（不派给同班其他人）
+            // - 22:00–24:00 提交：下一班 = 次日值班人
+            // - 00:00–08:00 提交（已跨天，仍在昨晚班内）：下一班 = 今日值班人
+            // - 非值班人代填 → 派该班当班人员；补填历史日志 → 按今天在岗的人派
+            [$receivers, $sourceLabel] = $service->resolveFirstReceivers($dutyLog, $user, $now);
             $service->createHandoverTodo($dutyLog, $receivers, $now, $user, $sourceLabel);
 
             return $this->handoverNotice($receivers, $sourceLabel);

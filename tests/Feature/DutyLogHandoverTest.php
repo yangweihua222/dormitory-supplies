@@ -91,21 +91,121 @@ class DutyLogHandoverTest extends TestCase
         $this->assertFalse($todo->assignees->contains('user_id', $dutyUser->id));
     }
 
-    /** 当天多人值班：填写人本身也是值班人时，派给其他值班人而不是自己 */
-    public function test_handover_skips_creator_when_other_duty_users_exist(): void
+    /** 当天多人值班：填写人本身也是值班人时，不派给同班其他人，直接顺延下一班 */
+    public function test_duty_user_filling_log_skips_same_shift_teammates(): void
     {
         $creator = $this->grantMenus(User::factory()->create(['username' => '值班甲']), 'dutylog');
-        $other = User::factory()->create(['username' => '值班乙']);
+        $teammate = User::factory()->create(['username' => '值班乙']);
+        $nextDuty = User::factory()->create(['username' => '次日值班']);
         $today = now()->toDateString();
         $this->dutyOn($creator, $today);
-        $this->dutyOn($other, $today);
+        $this->dutyOn($teammate, $today);
+        $this->dutyOn($nextDuty, now()->addDay()->toDateString());
         $log = $this->makeLog($creator, $today);
 
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
 
         $todo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
-        $this->assertTrue($todo->assignees->contains('user_id', $other->id));
+        $this->assertTrue($todo->assignees->contains('user_id', $nextDuty->id));
+        $this->assertFalse($todo->assignees->contains('user_id', $teammate->id), '同班其他人不应接收');
         $this->assertFalse($todo->assignees->contains('user_id', $creator->id));
+    }
+
+    /**
+     * 22:00–24:00 提交：日志日 = 当天，顺延到次日值班人。
+     */
+    public function test_handover_before_midnight_goes_to_next_day(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow('2026-12-02 23:30:00');
+        try {
+            $duty = $this->grantMenus(User::factory()->create(['username' => '当日值班甲']), 'dutylog');
+            $teammate = User::factory()->create(['username' => '当日值班乙']);
+            $nextDuty = User::factory()->create(['username' => '次日值班']);
+            $dayAfter = User::factory()->create(['username' => '后天值班']);
+            $this->dutyOn($duty, '2026-12-02');
+            $this->dutyOn($teammate, '2026-12-02');
+            $this->dutyOn($nextDuty, '2026-12-03');
+            $this->dutyOn($dayAfter, '2026-12-04');
+            $log = $this->makeLog($duty, '2026-12-02');
+
+            $this->actingAs($duty)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
+
+            $todo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
+            $this->assertTrue($todo->assignees->contains('user_id', $nextDuty->id), '应派次日值班人');
+            $this->assertFalse($todo->assignees->contains('user_id', $teammate->id));
+            $this->assertFalse($todo->assignees->contains('user_id', $dayAfter->id));
+        } finally {
+            \Illuminate\Support\Carbon::setTestNow();
+        }
+    }
+
+    /**
+     * 00:00–08:00 提交：已经跨天，但填写人仍在昨晚班内，
+     * 「下一班」是系统当日值班人，不能算成明天。
+     * 前端凌晨新建日志默认日期是当天，这里刻意传当天日期验证后端会自动回退到昨日班次。
+     */
+    public function test_handover_after_midnight_goes_to_current_day_not_tomorrow(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow('2026-12-03 01:20:00');
+        try {
+            $duty = $this->grantMenus(User::factory()->create(['username' => '昨晚值班']), 'dutylog');
+            $todayDuty = User::factory()->create(['username' => '今日值班']);
+            $tomorrowDuty = User::factory()->create(['username' => '明日值班']);
+            $this->dutyOn($duty, '2026-12-02');
+            $this->dutyOn($todayDuty, '2026-12-03');
+            $this->dutyOn($tomorrowDuty, '2026-12-04');
+            $log = $this->makeLog($duty, '2026-12-03'); // 前端凌晨默认记成当天
+
+            $this->actingAs($duty)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
+
+            $todo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
+            $this->assertTrue($todo->assignees->contains('user_id', $todayDuty->id), '跨天后应派当日值班人');
+            $this->assertFalse($todo->assignees->contains('user_id', $tomorrowDuty->id), '不应跳到明日');
+        } finally {
+            \Illuminate\Support\Carbon::setTestNow();
+        }
+    }
+
+    /** 非值班人代填：派该班当班人员，不触发「顺延下一班」 */
+    public function test_non_duty_creator_hands_over_to_same_day_duty_user(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow('2026-12-02 15:00:00');
+        try {
+            $admin = $this->grantMenus(
+                User::factory()->create(['username' => '代填管理员', 'identity' => Identity::Admin]),
+                'dutylog'
+            );
+            $duty = User::factory()->create(['username' => '当日值班']);
+            $this->dutyOn($duty, '2026-12-02');
+            $log = $this->makeLog($admin, '2026-12-02');
+
+            $this->actingAs($admin)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
+
+            $todo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
+            $this->assertTrue($todo->assignees->contains('user_id', $duty->id));
+        } finally {
+            \Illuminate\Support\Carbon::setTestNow();
+        }
+    }
+
+    /** 补填历史日志：下一班已过，按今天在岗的值班人派单 */
+    public function test_backfill_old_log_goes_to_today_duty_user(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow('2026-12-05 10:00:00');
+        try {
+            $duty = $this->grantMenus(User::factory()->create(['username' => '旧日志值班']), 'dutylog');
+            $todayDuty = User::factory()->create(['username' => '今日在岗']);
+            $this->dutyOn($duty, '2026-12-02');
+            $this->dutyOn($todayDuty, '2026-12-05');
+            $log = $this->makeLog($duty, '2026-12-02');
+
+            $this->actingAs($duty)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
+
+            $todo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
+            $this->assertTrue($todo->assignees->contains('user_id', $todayDuty->id), '补填应派今天在岗的人');
+        } finally {
+            \Illuminate\Support\Carbon::setTestNow();
+        }
     }
 
     /** 接收人继续交接：旧待办软删、新建待办、首次时间不变、日志仍未完成 */

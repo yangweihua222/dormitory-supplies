@@ -358,7 +358,7 @@ async function onDelete(row) {
 }
 
 async function onHandover(row) {
-    await ElMessageBox.confirm(`确定交接 ${row.log_date} ${row.category_label} 的日志吗？交接后将通知次日值班人。`, '交接确认', { type: 'info' });
+    await ElMessageBox.confirm(`确定交接 ${row.log_date} ${row.category_label} 的日志吗？交接后将按班次顺延给下一班值班人。`, '交接确认', { type: 'info' });
     const res = await dutyLogApi.handover(row.id);
     ElMessage.success(res.message || '交接完成');
     await afterHandoverChange(row.id);
