@@ -59,7 +59,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { dutyLogApi } from '../api/dutyLog';
 import QtIcon from '../components/QtIcon.vue';
@@ -72,6 +72,11 @@ const props = defineProps({
 
 const formRef = ref();
 const fields = computed(() => props.categories[modelValue.value.category]?.fields || {});
+
+// 切换分类后字段变了，清掉上一个分类残留的必填红字，避免误判
+watch(() => modelValue.value.category, () => {
+    nextTick(() => formRef.value?.clearValidate());
+});
 
 const rules = {
     log_date: [{ required: true, message: '请选择日期', trigger: 'change' }],
@@ -129,7 +134,10 @@ function onRemoveImage(file) {
 function validate() {
     return formRef.value.validate();
 }
-defineExpose({ validate });
+function clearValidate() {
+    formRef.value?.clearValidate();
+}
+defineExpose({ validate, clearValidate });
 </script>
 
 <style scoped>

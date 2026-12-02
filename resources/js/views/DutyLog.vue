@@ -1,6 +1,6 @@
 <template>
-  <div class="qt-page">
-    <!-- 上方：常驻新增表单卡片 -->
+  <div class="qt-page dl-split-page">
+    <!-- 左栏：常驻新增表单卡片 -->
     <div class="qt-card dl-create-card">
       <div class="dl-card-head">
         <span class="dl-card-title">新增日志</span>
@@ -15,7 +15,8 @@
       </div>
     </div>
 
-    <!-- 下方：今日列表（固定当天，无日期筛选） -->
+    <!-- 右栏：今日日志（固定当天，无日期筛选） -->
+    <div class="dl-right">
     <div class="dl-list-head">
       <span class="dl-card-title">今日日志</span>
       <span class="dl-card-tip">{{ today }} · 共 {{ total }} 条</span>
@@ -30,12 +31,12 @@
 
     <div class="qt-table-wrap">
       <el-table :data="rows" v-loading="loading" style="width:100%" :row-class-name="rowClass">
-        <el-table-column label="分类" width="100">
+        <el-table-column label="分类" width="70">
           <template #default="{ row }">
             <el-tag type="primary" disable-transitions>{{ row.category_label }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="分类字段详情" min-width="420">
+        <el-table-column label="详情" min-width="150">
           <template #default="{ row }">
             <el-popover placement="top-start" :width="480" trigger="hover" popper-class="dl-detail-pop">
               <template #reference>
@@ -55,14 +56,14 @@
             </el-popover>
           </template>
         </el-table-column>
-        <el-table-column prop="creator" label="创建人" width="100" />
-        <el-table-column label="状态" width="100">
+        <el-table-column prop="creator" label="创建人" width="80" />
+        <el-table-column label="状态" width="76">
           <template #default="{ row }">
             <el-tag :type="statusTagType(row.status_label)" disable-transitions>{{ row.status_label }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="created_at" label="创建时间" width="160" />
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column prop="created_at" label="创建时间" width="130" />
+        <el-table-column label="操作" width="140">
           <template #default="{ row }">
             <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
             <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
@@ -77,11 +78,12 @@
         <template #empty><el-empty description="今天还没有日志" /></template>
       </el-table>
 
-      <div style="display:flex;justify-content:flex-end;margin-top:14px;">
+      <div style="display:flex;justify-content:flex-end;margin-top:10px;">
         <el-pagination background layout="total, prev, pager, next" :total="total"
           :page-size="query.pageSize" :current-page="query.page"
           @current-change="(p) => load(p)" />
       </div>
+    </div>
     </div>
 
     <!-- 编辑弹窗（保留弹窗编辑，共用同一套表单组件） -->
@@ -143,6 +145,7 @@ function emptyDetail(category) {
 function resetCreateForm() {
     Object.assign(createForm, createEmptyForm());
     createForm.detail = emptyDetail(createForm.category);
+    createFormRef.value?.clearValidate();
 }
 
 async function load(page = 1) {
@@ -288,9 +291,47 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/* ===== 左右分栏：左表单 / 右今日列表，一屏并排 ===== */
+.dl-split-page {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 14px;
+}
+/* 覆盖全局 .qt-page > * { flex-shrink:0 }，让两栏各自占宽 */
+.dl-split-page > .dl-create-card {
+    flex: 0 0 46%;
+    width: 46%;
+    min-width: 430px;
+    margin-bottom: 0;
+    align-self: flex-start;
+}
+.dl-split-page > .dl-right {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+/* 右栏表格：按内容自然高，不撑满卡片 → 无内部滚动条 */
+.dl-right .qt-table-wrap {
+    flex: 0 0 auto;
+    min-height: 0;
+}
+.dl-right :deep(.qt-table-wrap > .el-table),
+.dl-right :deep(.qt-table-wrap > .el-table .el-table__inner-wrapper) {
+    flex: none;
+    display: block;
+}
+.dl-right :deep(.qt-table-wrap > .el-table .el-table__body-wrapper .el-scrollbar),
+.dl-right :deep(.qt-table-wrap > .el-table .el-table__body-wrapper .el-scrollbar__wrap) {
+    height: auto;
+}
+/* 操作列三个按钮允许换行，避免挤在窄列里 */
+.dl-right :deep(.el-table .cell) {
+    line-height: 1.6;
+}
+
 .dl-create-card {
     padding: 16px 20px 8px;
-    margin-bottom: 16px;
 }
 .dl-card-head {
     display: flex;
@@ -313,13 +354,26 @@ onMounted(() => {
     display: flex;
     justify-content: flex-end;
     gap: 10px;
-    padding: 8px 0 12px;
+    padding: 8px 0 4px;
 }
 .dl-list-head {
     display: flex;
     align-items: center;
     gap: 12px;
     margin-bottom: 10px;
+}
+/* 左栏表单改单列，适配半宽；长标签允许折行 */
+.dl-create-card :deep(.el-row > .el-col) {
+    flex: 0 0 100%;
+    max-width: 100%;
+}
+.dl-create-card :deep(.form-grid-2) {
+    grid-template-columns: 1fr;
+    min-height: 0;
+    row-gap: 0;
+}
+.dl-create-card :deep(.form-grid-2 .el-form-item__label) {
+    white-space: normal;
 }
 .dl-summary {
     font-size: 12px;
