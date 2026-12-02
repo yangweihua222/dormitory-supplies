@@ -688,10 +688,12 @@ onMounted(() => {
 .dd-desc :deep(.el-descriptions__table) {
     table-layout: auto;
 }
-.dd-desc :deep(.el-descriptions__cell) {
+.dd-desc :deep(.el-descriptions__table.is-bordered .el-descriptions__cell) {
     padding: 8px 12px;
-    font-size: 12px;
     line-height: 1.6;
+}
+.dd-desc :deep(.el-descriptions__cell) {
+    font-size: 12px;
 }
 .dd-desc :deep(.el-descriptions__label) {
     white-space: nowrap;
