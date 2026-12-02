@@ -77,8 +77,8 @@
 
     <!-- 新增/编辑弹窗（原型：日期/创建人/状态 + 分类 Tab + 各分类字段面板） -->
     <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? '编辑日志' : '新增日志'"
-      width="720px" :close-on-click-modal="false" destroy-on-close>
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="140px">
+      width="860px" :close-on-click-modal="false" destroy-on-close>
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="168px">
         <el-row :gutter="20">
           <el-col :span="12">
             <el-form-item label="日期" prop="log_date">
@@ -88,7 +88,7 @@
           </el-col>
           <el-col :span="12">
             <el-form-item label="创建人" prop="creator_id">
-              <el-select v-model="form.creator_id" placeholder="请选择" style="width:100%" filterable>
+              <el-select v-model="form.creator_id" placeholder="默认当前登录人" style="width:100%" filterable clearable>
                 <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.id" />
               </el-select>
             </el-form-item>
@@ -109,11 +109,20 @@
           <el-form-item v-for="(meta, key) in currentFields" :key="key"
             :class="{ 'full-col': meta.type === 'textarea' || meta.type === 'images' }"
             :label="meta.label" :prop="`detail.${key}`"
-            :rules="meta.required ? [{ required: true, message: `请填写${meta.label}`, trigger: 'blur' }] : []">
-            <el-radio-group v-if="meta.type === 'bool'" v-model="form.detail[key]">
+            :rules="fieldRules(key, meta)">
+            <el-radio-group v-if="meta.type === 'bool'" v-model="form.detail[key]"
+              @change="() => onValueChange(key)">
               <el-radio :value="true">是</el-radio>
               <el-radio :value="false">否</el-radio>
             </el-radio-group>
+            <el-radio-group v-else-if="meta.type === 'radio'" v-model="form.detail[key]"
+              @change="() => onValueChange(key)">
+              <el-radio v-for="opt in meta.options || []" :key="opt" :value="opt">{{ opt }}</el-radio>
+            </el-radio-group>
+            <el-select v-else-if="meta.type === 'user'" v-model="form.detail[key]" placeholder="请选择人员"
+              filterable clearable style="width:100%">
+              <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.id" />
+            </el-select>
             <el-radio-group v-else-if="meta.type === 'publish'" v-model="form.detail[key]">
               <el-radio :value="true">已发布</el-radio>
               <el-radio :value="false">未发布</el-radio>
@@ -161,6 +170,20 @@ const categories = ref({});
 const query = reactive({ date: '', category: '', page: 1, pageSize: 10 });
 
 const currentFields = computed(() => categories.value[form.category]?.fields || {});
+
+/** 字段校验：必填字段 + 「需要移交」时接收人必填 */
+function fieldRules(key, meta) {
+    const required = meta.required || (key === 'transfer_to_user_id' && form.detail.need_transfer === true);
+    return required ? [{ required: true, message: `请选择或填写${meta.label}`, trigger: 'change' }] : [];
+}
+
+/** bool / radio 变化：是否完成联动顶部状态；取消移交时清空接收人 */
+function onValueChange(key) {
+    if (key === 'done') form.status = form.detail.done === true ? 'done' : 'pending';
+    if (key === 'need_transfer' && form.detail.need_transfer !== true) {
+        form.detail.transfer_to_user_id = null;
+    }
+}
 
 async function load(page = 1) {
     query.page = page;
@@ -215,13 +238,19 @@ async function loadOptions() {
 
 const formRef = ref();
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
-const form = reactive({ log_date: '', creator_id: '', status: 'pending', category: 'phone', detail: {} });
+const form = reactive({ log_date: '', creator_id: '', status: 'pending', category: 'reception', detail: {} });
 
 const rules = {
     log_date: [{ required: true, message: '请选择日期', trigger: 'change' }],
-    creator_id: [{ required: true, message: '请选择创建人', trigger: 'change' }],
+    // 创建人允许留空：超管不在人员下拉中，留空时后端兜底为当前登录人
+    creator_id: [],
     status: [{ required: true, message: '请选择状态', trigger: 'change' }],
 };
+
+/** 当前登录人是否在可选人员中；超管被 withoutBuiltin 排除，预填会显示裸 id */
+function resolvedCreatorId(id) {
+    return users.value.some((u) => u.id === id) ? id : '';
+}
 
 function emptyDetail() {
     const detail = {};
@@ -237,9 +266,9 @@ function openCreate() {
     dialog.editId = null;
     Object.assign(form, {
         log_date: new Date().toISOString().slice(0, 10),
-        creator_id: auth.user?.id,
+        creator_id: resolvedCreatorId(auth.user?.id),
         status: 'pending',
-        category: 'phone',
+        category: 'reception',
     });
     form.detail = emptyDetail();
     dialog.visible = true;
@@ -250,7 +279,7 @@ function openEdit(row) {
     dialog.editId = row.id;
     Object.assign(form, {
         log_date: row.log_date,
-        creator_id: row.creator_id,
+        creator_id: resolvedCreatorId(row.creator_id),
         status: row.status,
         category: row.category,
     });
@@ -265,12 +294,16 @@ function openEdit(row) {
 }
 
 async function onSave() {
-    await formRef.value.validate();
+    try {
+        await formRef.value.validate();
+    } catch {
+        return; // 校验未通过时 Element 已显示字段错误，避免未捕获的 Promise 异常
+    }
     dialog.saving = true;
     try {
         const payload = {
             log_date: form.log_date,
-            creator_id: form.creator_id,
+            creator_id: form.creator_id || undefined, // 留空交由后端兜底为当前登录人
             status: form.status,
             category: form.category,
             detail: form.detail,
@@ -382,6 +415,17 @@ onMounted(() => {
 
 .form-grid-2 .full-col {
     grid-column: 1 / -1;
+}
+
+/* 单选组横排不换行，避免「咨询类型」三选项竖排把行高撑乱 */
+.form-grid-2 :deep(.el-radio-group) {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+}
+
+/* 长标签单行显示，不再折成两行导致同行控件错位 */
+.form-grid-2 :deep(.el-form-item__label) {
+    white-space: nowrap;
 }
 
 .dl-thumb {
