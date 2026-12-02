@@ -337,16 +337,16 @@ onMounted(() => {
 }
 .dl-kv {
     display: grid;
-    grid-template-columns: 92px minmax(0, 1fr);
+    grid-template-columns: 100px minmax(0, 1fr);
     column-gap: 3px;
     min-width: 0;
     font-size: 12px;
     line-height: 1.7;
 }
-/* 长文本/图片字段独占整行，标签列按内容自适应避免折行 */
+/* 长文本/图片字段独占整行，但标签列与普通字段同宽，保证所有值从同一竖线开始 */
 .dl-kv-wide {
     grid-column: 1 / -1;
-    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-columns: 100px minmax(0, 1fr);
 }
 .dl-k {
     color: #909399;

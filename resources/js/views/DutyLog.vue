@@ -497,9 +497,9 @@ onMounted(() => {
     padding: 0 8px;
     line-height: 1.6;
 }
-/* 行更高更透气：只加大单元格上下内边距，不动表格整体高度 */
+/* 行距适中：10 行 + 表头 + 分页必须在一屏内，不出现任何滚动条 */
 .dl-right :deep(.el-table .el-table__cell) {
-    padding: 18px 0;
+    padding: 12px 0;
 }
 .dl-right :deep(.el-table th.el-table__cell .cell) {
     font-weight: 600;
@@ -559,12 +559,9 @@ onMounted(() => {
 .dl-summary {
     font-size: 12px;
     color: #606266;
-    line-height: 1.7;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3; /* 最多三行，尽量展示完整字段内容 */
-    line-clamp: 3;
+    white-space: nowrap;
     overflow: hidden;
+    text-overflow: ellipsis; /* 单行紧凑，保证 10 条一屏放完；完整内容悬停浮层/详情弹窗看 */
     cursor: help;
 }
 /* 操作按钮强制一排，不换行 */
@@ -588,17 +585,17 @@ onMounted(() => {
 }
 .dl-kv {
     display: grid;
-    grid-template-columns: 92px minmax(0, 1fr);
+    grid-template-columns: 100px minmax(0, 1fr);
     column-gap: 3px;
     min-width: 0;
     font-size: 12px;
     line-height: 1.7;
 }
 /* 长文本/图片字段独占整行，避免与短字段挤在一起看不清 */
-/* 长文本/图片字段独占整行，标签列按内容自适应避免折行 */
+/* 长文本/图片字段独占整行，标签列与普通字段同宽，值全部对齐 */
 .dl-kv-wide {
     grid-column: 1 / -1;
-    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-columns: 100px minmax(0, 1fr);
 }
 .dl-k {
     color: #909399;
