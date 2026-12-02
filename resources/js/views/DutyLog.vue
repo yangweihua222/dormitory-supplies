@@ -33,8 +33,8 @@
       </div>
     </div>
 
-    <div class="qt-table-wrap">
-      <el-table :data="rows" v-loading="loading" style="width:100%" :row-class-name="rowClass">
+    <div class="qt-table-wrap" ref="tableWrapRef">
+      <el-table :data="rows" v-loading="loading" style="width:100%" :row-class-name="rowClass" :row-style="rowStyle">
         <el-table-column prop="log_date" label="日期" width="92" />
         <el-table-column label="分类" width="80">
           <template #default="{ row }">
@@ -198,7 +198,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { dutyLogApi } from '../api/dutyLog';
@@ -215,6 +215,32 @@ const loading = ref(false);
 const users = ref([]);
 const categories = ref({});
 const query = reactive({ category: '', page: 1, pageSize: 10 });
+
+// 行高自适应：让每页 10 行正好填满固定高度的表格区，不滚动也不留白。
+// 表格区高度由 CSS 固定撑满，这里把「表体可见高度 ÷ pageSize」作为行高，
+// 行多时自动变高、行少（末页不足 10 条）时高度不变，分页钉底不抖动。
+const tableWrapRef = ref();
+const rowHeight = ref(0);
+function fitRowHeight() {
+    const wrap = tableWrapRef.value;
+    if (!wrap) return;
+    const table = wrap.querySelector('.el-table');
+    const header = wrap.querySelector('.el-table__header-wrapper');
+    const pager = wrap.querySelector('.el-pagination');
+    if (!table || !header) return;
+    // 表格区可用高度 = 卡片内高 - 表头 - 分页 - 分页上边距
+    const avail = wrap.clientHeight
+        - parseFloat(getComputedStyle(wrap).paddingTop || 0)
+        - parseFloat(getComputedStyle(wrap).paddingBottom || 0)
+        - header.offsetHeight
+        - (pager ? pager.parentElement.offsetHeight : 0);
+    const h = Math.floor(avail / query.pageSize);
+    // 下限 40px（内容可读），上限 96px（过高不美观）
+    rowHeight.value = Math.max(40, Math.min(96, h));
+}
+function rowStyle() {
+    return rowHeight.value ? { height: rowHeight.value + 'px' } : {};
+}
 
 // 固定当天（本地日期，不用 toISOString 以免时区跨天）
 const today = (() => {
@@ -262,6 +288,7 @@ async function load(page = 1) {
         });
         rows.value = res.data.list || [];
         total.value = res.data.total || 0;
+        nextTick(fitRowHeight);
     } finally {
         loading.value = false;
     }
@@ -462,6 +489,10 @@ async function openDetail(row) {
 
 onMounted(() => {
     loadOptions().then(() => load());
+    window.addEventListener('resize', fitRowHeight);
+});
+onBeforeUnmount(() => {
+    window.removeEventListener('resize', fitRowHeight);
 });
 </script>
 
@@ -497,9 +528,11 @@ onMounted(() => {
     padding: 0 8px;
     line-height: 1.6;
 }
-/* 行距适中：10 行 + 表头 + 分页必须在一屏内，不出现任何滚动条 */
+/* 行高由 JS 按表格区可用高度动态计算（rowStyle），这里不再固定上下 padding，
+   避免与行高叠加撑出滚动条；仅保留水平内边距 */
 .dl-right :deep(.el-table .el-table__cell) {
-    padding: 12px 0;
+    padding-top: 0;
+    padding-bottom: 0;
 }
 .dl-right :deep(.el-table th.el-table__cell .cell) {
     font-weight: 600;
