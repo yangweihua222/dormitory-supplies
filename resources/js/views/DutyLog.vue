@@ -63,7 +63,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" width="140" />
-        <el-table-column label="操作" width="170">
+        <el-table-column label="操作" width="180" class-name="dl-op-col">
           <template #default="{ row }">
             <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
             <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
@@ -322,9 +322,15 @@ onMounted(() => {
     flex: 1 1 auto;
     min-height: 0;
 }
-/* 操作列三个按钮允许换行，避免挤在窄列里 */
+/* 操作列三个按钮排成一行：编辑 删除 交接 */
 .dl-right :deep(.el-table .cell) {
     line-height: 1.6;
+}
+.dl-right :deep(.dl-op-col .cell) {
+    white-space: nowrap;
+}
+.dl-right :deep(.dl-op-col .qt-link) {
+    margin-right: 8px;
 }
 
 .dl-create-card {
