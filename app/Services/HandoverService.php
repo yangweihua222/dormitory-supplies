@@ -342,20 +342,51 @@ class HandoverService
                 continue;
             }
 
-            DB::transaction(function () use ($log, $admins, $firstAt, $sourceLabel) {
+            $deadline = $firstAt->copy()->addDays(self::OVERDUE_DAYS);
+            $overdueDays = max(1, (int) $firstAt->diffInDays(now()));
+
+            DB::transaction(function () use ($log, $admins, $firstAt, $deadline, $overdueDays, $sourceLabel) {
+                // 当前卡在谁手里：最新一条未完成的交接待办（提醒正文里点名，管理员才知道催谁）
+                $current = Todo::with('assignees.user')
+                    ->where('type', TodoType::HANDOVER)
+                    ->where('source_type', DutyLog::class)
+                    ->where('source_id', $log->id)
+                    ->where('status', TodoStatus::PENDING)
+                    ->orderByDesc('id')
+                    ->first();
+
+                $currentTo = $current
+                    ? $current->assignees->map(fn ($a) => $a->user?->username)->filter()->implode('、')
+                    : '';
+
                 $todo = Todo::create([
                     'type' => TodoType::HANDOVER_OVERDUE,
-                    'title' => sprintf('交接超时提醒：%s %s', $log->log_date->format('Y-m-d'), $log->categoryLabel()),
-                    'content' => sprintf(
-                        '日志编号：#%d%s首次交接：%s%s已超过 %d 天仍未完成，请督促处理。%s（提醒不影响原交接，可继续转交或完成）',
-                        $log->id,
-                        PHP_EOL,
-                        $firstAt->format('Y-m-d H:i'),
-                        PHP_EOL,
+                    'title' => sprintf(
+                        '超时 %d 天未完成（时限 %d 天）：%s %s',
+                        $overdueDays,
                         self::OVERDUE_DAYS,
-                        PHP_EOL,
-                        $sourceLabel
+                        $log->log_date->format('Y-m-d'),
+                        $log->categoryLabel()
                     ),
+                    'content' => implode(PHP_EOL, [
+                        sprintf(
+                            '超时说明：该值班日志自首次交接起已超过 %d 天处理时限，至今仍未完成，请督促当前接收人尽快处理。',
+                            self::OVERDUE_DAYS
+                        ),
+                        sprintf('日志编号：#%d', $log->id),
+                        sprintf('分类：%s（日志日期 %s）', $log->categoryLabel(), $log->log_date->format('Y-m-d')),
+                        sprintf('首次交接：%s', $firstAt->format('Y-m-d H:i')),
+                        sprintf(
+                            '处理时限：%d 天，应于 %s 前完成（当前已超 %d 天）',
+                            self::OVERDUE_DAYS,
+                            $deadline->format('Y-m-d H:i'),
+                            $overdueDays
+                        ),
+                        sprintf('当前接收人：%s', $currentTo ?: '—'),
+                        '',
+                        sprintf('派单依据：%s', $sourceLabel),
+                        '本提醒由系统自动生成，仅通知一次：处理完毕后点「完成」即可归档。提醒不影响原交接流程，接收人仍可继续转交或标记完成，本条不计入交接链路。',
+                    ]),
                     'status' => TodoStatus::PENDING,
                     'source_type' => DutyLog::class,
                     'source_id' => $log->id,

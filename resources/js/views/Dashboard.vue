@@ -100,7 +100,14 @@
           <div v-for="t in todos.list" :key="t.id" class="todo-row" :class="{ 'is-done': t.status !== 'pending' }">
             <div class="todo-main">
               <span class="todo-tag" :class="todoTagClass(t.type)">{{ t.type_label }}</span>
-              <span class="todo-title" :class="{ 'is-link': t.link }" :title="t.link ? '点击查看来源记录' : t.title"
+              <el-tooltip v-if="t.type === 'handover_overdue'" placement="top-start" :show-after="150"
+                :popper-style="{ maxWidth: '380px' }">
+                <template #content>
+                  <div style="white-space:pre-line;line-height:1.7;">{{ t.content }}</div>
+                </template>
+                <span class="todo-title is-link" @click="onTodoClick(t)">{{ t.title }}</span>
+              </el-tooltip>
+              <span v-else class="todo-title" :class="{ 'is-link': t.link }" :title="t.link ? '点击查看来源记录' : t.title"
                 @click="onTodoClick(t)">{{ t.title }}</span>
             </div>
             <div class="todo-side">

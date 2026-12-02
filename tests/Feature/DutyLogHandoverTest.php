@@ -476,6 +476,12 @@ class DutyLogHandoverTest extends TestCase
             ->where('source_id', $log->id)->first();
         $this->assertNotNull($reminder);
         $this->assertTrue($reminder->assignees->contains('user_id', $admin->id));
+        // 文案要说清：超时多少天、时限与截止、当前卡在谁手里
+        $this->assertStringContainsString('超时 6 天未完成（时限 5 天）', $reminder->title);
+        $this->assertStringContainsString('处理时限：5 天', $reminder->content);
+        $this->assertStringContainsString('应于', $reminder->content);
+        $this->assertStringContainsString('当前接收人：'.$admin->username, $reminder->content);
+        $this->assertStringContainsString('仅通知一次', $reminder->content);
     }
 
     /** 值班日志 dashboard：今日 + 交接过来的（跨天），工作人员也看得到别人交接给自己的 */
