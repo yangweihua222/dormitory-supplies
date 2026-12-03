@@ -85,7 +85,7 @@
                 <QtIcon name="refresh" :size="13" /> 交接
               </a>
               <a v-else-if="row.can_continue" class="qt-link" @click="onContinue(row)">
-                <QtIcon name="refresh" :size="13" /> 继续交接
+                <QtIcon name="refresh" :size="13" /> 交接
               </a>
               <a v-else class="qt-link muted" :title="handoverTip(row)">
                 <QtIcon name="refresh" :size="13" /> 交接
@@ -190,7 +190,7 @@
       <template #footer>
         <el-button @click="detailDialog.visible = false">关 闭</el-button>
         <el-button v-if="detail.can_handover" type="primary" :loading="detailDialog.busy" @click="onHandover(detail)">发起交接</el-button>
-        <el-button v-if="detail.can_continue" type="warning" :loading="detailDialog.busy" @click="onContinue(detail)">继续交接</el-button>
+        <el-button v-if="detail.can_continue" type="warning" :loading="detailDialog.busy" @click="onContinue(detail)">交接</el-button>
         <el-button v-if="detail.can_complete" type="success" :loading="detailDialog.busy" @click="onComplete(detail)">完成</el-button>
       </template>
     </el-dialog>
@@ -300,8 +300,7 @@ function rowClass({ row }) {
 
 function statusTagType(label) {
     if (label === '已完成') return 'success';
-    if (label === '已交接') return 'info';
-    return 'warning';
+    return 'warning'; // 未完成
 }
 
 /** 列表详情压成一行摘要：只取有值的字段，用 · 连接，悬停看完整 */
@@ -327,20 +326,18 @@ function fieldSpan(f) {
     return long ? 2 : 1;
 }
 
-/** 来源标签：今日创建 / 交接过来的（后端 source 字段：today / incoming） */
+/** 来源标签：交接过来 / 今日 / 记录（后端 source 字段：incoming / today / record） */
 function sourceLabel(row) {
     if (row.source === 'incoming') return '交接过来';
-    if (row.source === 'pending') return '交接中';
     if (row.source === 'today') return '今日';
     if (row.source === 'record') return '记录';
-    return row.log_date === today ? '今日' : '交接过来';
+    return row.log_date === today ? '今日' : '记录';
 }
 function sourceTagType(row) {
     if (row.source === 'incoming') return 'warning';
-    if (row.source === 'pending') return 'info';
     if (row.source === 'today') return 'primary';
     if (row.source === 'record') return 'info';
-    return row.log_date === today ? 'primary' : 'warning';
+    return row.log_date === today ? 'primary' : 'info';
 }
 
 /** 交接按钮置灰时的原因提示 */
@@ -348,7 +345,7 @@ function handoverTip(row) {
     if (row.status === 'done') return '该日志已完成';
     if (row.handoff_done && !row.can_continue) {
         const at = row.handed_over_at ? row.handed_over_at.slice(5, 16) : '—';
-        return `已于 ${at} 交接给 ${row.handover_to || '次日值班人'}，仅当前接收人可继续交接或完成`;
+        return `已于 ${at} 交接给 ${row.handover_to || '次日值班人'}，仅当前接收人可交接或完成`;
     }
     return '只有日志创建人、当班人或管理员可以交接';
 }
@@ -445,11 +442,11 @@ async function onHandover(row) {
 }
 
 async function onContinue(row) {
-    await ElMessageBox.confirm(`确定把 ${row.log_date} 的日志继续交接给下一班吗？`, '继续交接确认', { type: 'info' });
+    await ElMessageBox.confirm(`确定把 ${row.log_date} 的日志交接给下一班吗？`, '交接确认', { type: 'info' });
     detailDialog.busy = true;
     try {
         const res = await dutyLogApi.continueHandover(row.id);
-        ElMessage.success(res.message || '已继续交接');
+        ElMessage.success(res.message || '交接完成');
         await afterHandoverChange(row.id);
     } finally {
         detailDialog.busy = false;

@@ -509,7 +509,7 @@ class DutyLogHandoverTest extends TestCase
         $this->assertSame($oldLog->id, $res->json('data.list.0.id'));
     }
 
-    /** 列表返回 can_continue：接收人能在列表直接「继续交接」，不再只是灰按钮 */
+    /** 列表返回 can_continue：接收人能在列表直接点「交接」，不再只是灰按钮 */
     public function test_dashboard_list_exposes_can_continue_for_receiver(): void
     {
         $creator = $this->grantMenus(User::factory()->create(['username' => '创建人']), 'dutylog');
@@ -536,7 +536,7 @@ class DutyLogHandoverTest extends TestCase
             ->assertJsonPath('data.list.0.source_label', '交接过来');
     }
 
-    /** 主管/管理员可监管全部流转中的交接；无关工作人员看不到 */
+    /** 主管/管理员看全部数据（含昨天的交接日志）；无关工作人员仍只看今日+交接给自己 */
     public function test_dashboard_pending_handovers_visible_to_managers_only(): void
     {
         $creator = $this->grantMenus(User::factory()->create(['username' => '创建人']), 'dutylog');
@@ -564,14 +564,14 @@ class DutyLogHandoverTest extends TestCase
         $this->actingAs($other)->getJson('/api/duty-logs?view=dashboard')
             ->assertOk()->assertJsonPath('data.total', 0);
 
-        // 主管、管理员：都能看到，并标记为「交接中」，但不是接收人不能继续交接
+        // 主管、管理员：看全部数据（昨天的日志也能看到，来源标「记录」），但非接收人不能交接
         foreach ([Identity::Supervisor, Identity::Admin] as $identity) {
             $manager = $this->grantMenus(User::factory()->create(['identity' => $identity]), 'dutylog');
             $this->actingAs($manager)->getJson('/api/duty-logs?view=dashboard')
                 ->assertOk()
                 ->assertJsonPath('data.total', 1)
-                ->assertJsonPath('data.list.0.source', 'pending')
-                ->assertJsonPath('data.list.0.source_label', '交接中')
+                ->assertJsonPath('data.list.0.source', 'record')
+                ->assertJsonPath('data.list.0.source_label', '记录')
                 ->assertJsonPath('data.list.0.can_continue', false);
         }
     }
