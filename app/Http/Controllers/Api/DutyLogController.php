@@ -304,7 +304,7 @@ class DutyLogController extends Controller
 
     /**
      * 首次交接：未完成 + 发起人（创建人/当班人/管理员）可点。
-     * 日志标记已交接 + 给次日值班人（三级兜底）生成待办。
+     * 日志标记已交接 + 给次日全部排班人员（三级兜底）生成待办。
      */
     public function handover(Request $request, DutyLog $dutyLog, HandoverService $service)
     {
@@ -324,11 +324,8 @@ class DutyLogController extends Controller
             $now = now();
             $dutyLog->update(['handoff_done' => true, 'handed_over_at' => $now]);
 
-            // 交接基准日由 HandoverService 统一判定：
-            // - 值班人本人填写 → 顺延下一班（不派给同班其他人）
-            // - 22:00–24:00 提交：下一班 = 次日值班人
-            // - 00:00–08:00 提交（已跨天，仍在昨晚班内）：下一班 = 今日值班人
-            // - 非值班人代填 → 派该班当班人员；补填历史日志 → 按今天在岗的人派
+            // 交接口径（2026-12-03 拍板）：首次交接与继续交接同一逻辑，
+            // 都派给「次日全部有班次（排班）的人员」，不挑班次类型、不剔除本人，跨夜暂不特殊处理
             [$receivers, $sourceLabel] = $service->resolveFirstReceivers($dutyLog, $user, $now);
             $service->createHandoverTodo($dutyLog, $receivers, $now, $user, $sourceLabel);
 
@@ -367,8 +364,7 @@ class DutyLogController extends Controller
             // 指派人记录保留：详情弹窗的交接链路要回显「第一次交接给谁」。
             $currentTodo->delete();
 
-            // 接力与首次交接同一套逻辑：值班人顺延自己的下一班（不转同班同事），
-            // 兜底接手的主管/管理员转今日在岗值班人；仍无人走三级兜底。继承首次交接时间
+            // 接力与首次交接同一逻辑：都派给次日全部排班人员（不挑班次类型、不剔除本人），继承首次交接时间
             $now = now();
             [$receivers, $sourceLabel] = $service->resolveContinueReceivers($user, $now);
             $service->createHandoverTodo($dutyLog, $receivers, $firstAt, $user, $sourceLabel);
@@ -629,7 +625,7 @@ class DutyLogController extends Controller
 
     /**
      * 早期交接待办正文里没有「派单依据」行时的补说明：
-     * 接收人里有该班次值班人 → 当日值班人员；否则按「无值班人员」兜底描述。
+     * 接收人里有当日排班人 → 当日值班人员；否则按「无排班人员」兜底描述。
      */
     private function inferHandoverNote(Todo $todo, array $dutyIds): string
     {
@@ -647,8 +643,8 @@ class DutyLogController extends Controller
         );
 
         return $hasAdmin
-            ? '当日无值班人员，转交系统管理员'
-            : '当日无值班人员，转交值班日志主管';
+            ? '当日无排班人员，转交系统管理员'
+            : '当日无排班人员，转交值班日志主管';
     }
 
     private function validateLog(Request $request): array
@@ -750,7 +746,7 @@ class DutyLogController extends Controller
     }
 
     /**
-     * 谁能交接这条日志：创建人 / 管理员 / 该日志日期的当班人员（代班场景）
+     * 谁能交接这条日志：创建人 / 管理员 / 该日志日期有排班的人员（代班场景）
      * 交接接收人不在其中——他只能「完成」，不能再往下转
      */
     private function canHandover(DutyLog $log, ?User $user, ?array $dutyUserIds = null): bool
@@ -764,7 +760,7 @@ class DutyLogController extends Controller
         }
 
         if ($dutyUserIds === null) {
-            // 按「所属值班日」查：凌晨提交的跨夜日志，当班人是前一晚那批人
+            // 按日志日期查：当天有排班（不挑班次类型）的人可代为交接
             $dutyDate = app(HandoverService::class)->dutyDateOf($log)->format('Y-m-d');
 
             return Schedule::whereDate('date', $dutyDate)

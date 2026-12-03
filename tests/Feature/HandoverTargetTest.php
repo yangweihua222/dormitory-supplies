@@ -12,8 +12,10 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * 交接待办的派发对象（需求口径）：只派给日志当天「班次类型 = 值班」的人，
- * 而不是当天所有排班人员；当天无人值班时按三级兜底（有权限主管/管理员 → 全体管理员）。
+ * 交接待办的派发对象（2026-12-03 口径）：首次交接与继续交接同一逻辑，
+ * 派给「次日全部有班次（排班）的人员」——不按班次类型筛选、不剔除本人
+ * （哪怕次日仍是交接人自己也照派）；次日无人排班时按兜底
+ * （有 dutylog 权限的主管/管理员 → 全体管理员）。
  */
 class HandoverTargetTest extends TestCase
 {
@@ -36,60 +38,63 @@ class HandoverTargetTest extends TestCase
         ]);
     }
 
-    /** shifts.name 有唯一约束，按类型复用同一个班次 */
-    private function shiftOf(string $type): Shift
+    /** shifts.name 有唯一约束，按名称复用同一个班次 */
+    private function shiftOf(string $name): Shift
     {
-        return $type === 'duty'
-            ? Shift::firstOrCreate(['name' => '值班'], ['check_in_time' => '22:00:00', 'check_out_time' => '08:00:00', 'type' => 'duty'])
-            : Shift::firstOrCreate(['name' => '早班'], ['check_in_time' => '08:00:00', 'check_out_time' => '17:00:00', 'type' => 'normal']);
+        return Shift::firstOrCreate(['name' => $name], [
+            'check_in_time' => $name === '值班' ? '22:00:00' : '08:00:00',
+            'check_out_time' => $name === '值班' ? '08:00:00' : '17:00:00',
+        ]);
     }
 
-    /** 给某人在当天排一个班：duty = 值班班次，normal = 正常班 */
-    private function scheduleToday(User $user, string $type, string $status = 'normal'): Schedule
+    /** 给某人排班：$date 为 Y-m-d 日期 */
+    private function scheduleOn(User $user, string $date, string $shiftName = '值班', string $status = 'normal'): Schedule
     {
-        $shift = $this->shiftOf($type);
+        $shift = $this->shiftOf($shiftName);
 
         return Schedule::create([
             'user_id' => $user->id,
-            'date' => now()->toDateString(),
+            'date' => $date,
             'shift_id' => $shift->id,
             'status' => $status,
         ]);
     }
 
-    public function test_handover_only_assigns_to_same_day_duty_shift_user(): void
+    public function test_handover_assigns_to_next_day_all_scheduled_users(): void
     {
         $operator = $this->staffUser();
         $this->grantMenus($operator, ['dutylog']);
 
-        $dutyPerson = User::factory()->create(['username' => '值班人']);
-        $normalPerson = User::factory()->create(['username' => '正常班人']);
+        $tomorrow = now()->addDay()->toDateString();
+        $nightPerson = User::factory()->create(['username' => '夜班人']);
+        $dayPerson = User::factory()->create(['username' => '白班人']);
 
-        $this->scheduleToday($dutyPerson, 'duty');
-        $this->scheduleToday($normalPerson, 'normal');
+        // 次日两种班次都排班：只要有班次就算，不再挑班次类型
+        $this->scheduleOn($nightPerson, $tomorrow, '值班');
+        $this->scheduleOn($dayPerson, $tomorrow, '早班');
 
         $log = $this->dutyLogBy($operator);
 
         $res = $this->actingAs($operator)->postJson("/api/duty-logs/{$log->id}/handover");
         $res->assertOk()->assertJsonPath('code', 0);
 
-        // 待办只派给值班人，正常班的人不应收到
         $todo = Todo::where('source_type', DutyLog::class)->where('source_id', $log->id)->firstOrFail();
-        $assignees = TodoAssignee::where('todo_id', $todo->id)->pluck('user_id')->all();
+        $assignees = TodoAssignee::where('todo_id', $todo->id)->pluck('user_id')->sort()->values()->all();
 
-        $this->assertSame([$dutyPerson->id], $assignees);
-        $this->assertStringContainsString('值班人', $res->json('message'));
-        $this->assertStringNotContainsString('正常班人', $res->json('message'));
+        $this->assertSame([$nightPerson->id, $dayPerson->id], $assignees);
+        $this->assertStringContainsString('夜班人', $res->json('message'));
+        $this->assertStringContainsString('白班人', $res->json('message'));
+        $this->assertStringContainsString('次日', $res->json('message'));
     }
 
-    public function test_handover_falls_back_to_admins_when_same_day_has_normal_shift_only(): void
+    public function test_handover_includes_self_when_scheduled_next_day(): void
     {
-        $admin = $this->adminUser();
         $operator = $this->staffUser();
         $this->grantMenus($operator, ['dutylog']);
 
-        $normalPerson = User::factory()->create();
-        $this->scheduleToday($normalPerson, 'normal');
+        // 明天还是自己值班 → 照样派给自己
+        $tomorrow = now()->addDay()->toDateString();
+        $this->scheduleOn($operator, $tomorrow, '值班');
 
         $log = $this->dutyLogBy($operator);
         $this->actingAs($operator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
@@ -97,18 +102,36 @@ class HandoverTargetTest extends TestCase
         $todo = Todo::where('source_type', DutyLog::class)->where('source_id', $log->id)->firstOrFail();
         $assignees = TodoAssignee::where('todo_id', $todo->id)->pluck('user_id')->all();
 
-        // 当天只有正常班 → 兜底管理员，正常班的人不收
+        $this->assertSame([$operator->id], $assignees);
+    }
+
+    public function test_handover_falls_back_to_admins_when_next_day_has_no_schedule(): void
+    {
+        $admin = $this->adminUser();
+        $operator = $this->staffUser();
+        $this->grantMenus($operator, ['dutylog']);
+
+        // 次日无人排班 → 兜底管理员
+        $log = $this->dutyLogBy($operator);
+        $this->actingAs($operator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
+
+        $todo = Todo::where('source_type', DutyLog::class)->where('source_id', $log->id)->firstOrFail();
+        $assignees = TodoAssignee::where('todo_id', $todo->id)->pluck('user_id')->all();
+
         $this->assertSame([$admin->id], $assignees);
+        $this->assertStringContainsString('无排班人员', $this->adminNoticeFallback($log->id));
     }
 
-    public function test_handover_skips_duty_user_on_leave(): void
+    public function test_handover_skips_scheduled_user_on_leave(): void
     {
         $admin = $this->adminUser();
         $operator = $this->staffUser();
         $this->grantMenus($operator, ['dutylog']);
 
-        $dutyPerson = User::factory()->create();
-        $this->scheduleToday($dutyPerson, 'duty', 'leave');
+        // 次日有人排班但请假（不在岗）→ 不派给他，兜底管理员
+        $tomorrow = now()->addDay()->toDateString();
+        $person = User::factory()->create();
+        $this->scheduleOn($person, $tomorrow, '值班', 'leave');
 
         $log = $this->dutyLogBy($operator);
         $this->actingAs($operator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
@@ -116,18 +139,25 @@ class HandoverTargetTest extends TestCase
         $todo = Todo::where('source_type', DutyLog::class)->where('source_id', $log->id)->firstOrFail();
         $assignees = TodoAssignee::where('todo_id', $todo->id)->pluck('user_id')->all();
 
-        // 值班人请假（不在岗）→ 不派给他，兜底管理员
         $this->assertSame([$admin->id], $assignees);
     }
 
     public function test_duty_users_on_deduplicates_multiple_schedules(): void
     {
         $person = User::factory()->create();
-        $this->scheduleToday($person, 'duty');
-        $this->scheduleToday($person, 'duty');
+        $this->scheduleOn($person, now()->toDateString(), '值班');
+        $this->scheduleOn($person, now()->toDateString(), '早班');
 
         $users = Schedule::dutyUsersOn(now());
 
         $this->assertSame([$person->id], $users->pluck('id')->all());
+    }
+
+    /** 从待办正文里取派单依据（兜底场景的文案断言用） */
+    private function adminNoticeFallback(int $logId): string
+    {
+        $todo = Todo::where('source_type', DutyLog::class)->where('source_id', $logId)->firstOrFail();
+
+        return preg_match('/派单依据：(.+)/u', (string) $todo->content, $m) ? trim($m[1]) : '';
     }
 }

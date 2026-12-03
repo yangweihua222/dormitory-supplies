@@ -7,7 +7,6 @@ use App\Enums\TodoType;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
 use App\Models\Schedule;
-use App\Models\Shift;
 use App\Models\Todo;
 use App\Models\User;
 use App\Support\ApiResponse;
@@ -30,7 +29,7 @@ class DashboardController extends Controller
         // 2. 今日排班与签到状态
         $signInfo = $this->todaySignInfo($user, $today);
 
-        // 3. 今日值班人员（值班的 schedule）
+        // 3. 今日值班人员（当天全部排班人员按班次分组）
         $dutyUsers = $this->todayDutyUsers($today);
 
         // 4. 待办：数据范围按需求 §1.1
@@ -108,8 +107,9 @@ class DashboardController extends Controller
         $planIn = $schedule?->shift?->check_in_time?->format('H:i:s') ?? '—';
         $planOut = $schedule?->shift?->check_out_time?->format('H:i:s') ?? '—';
 
-        // 跨天班次：值班签退计划显示 "次日08:00"
-        if ($schedule && $schedule->shift && $schedule->shift->type->value === 'duty') {
+        // 跨天班次（签退早于签到，签退落在次日）：与班次类型无关，按时间判定
+        if ($schedule && $schedule->shift
+            && $schedule->shift->check_out_time->format('H:i:s') <= $schedule->shift->check_in_time->format('H:i:s')) {
             $planOut = '次日'.$planOut;
         }
 
@@ -120,7 +120,6 @@ class DashboardController extends Controller
 
         return [
             'shift_name' => $schedule?->shift?->name ?? '—',
-            'shift_type' => $schedule?->shift?->type?->label() ?? '—',
             'plan_check_in' => $planIn,
             'plan_check_out' => $planOut,
             'check_in_at' => $record?->check_in_at?->format('H:i:s') ?? '—',
@@ -134,22 +133,29 @@ class DashboardController extends Controller
         ];
     }
 
+    /**
+     * 今日值班人员：当天全部排班人员按班次分组（2026-12-03 口径：不再只取 duty 类型班次）。
+     */
     private function todayDutyUsers(Carbon $today): array
     {
-        $dutyShift = Shift::where('type', 'duty')->first();
-        if (! $dutyShift) {
-            return [];
-        }
-
-        return Schedule::with('user')
-            ->where('date', $today)
-            ->where('shift_id', $dutyShift->id)
+        return Schedule::with(['user', 'shift'])
+            ->whereDate('date', $today->toDateString())
+            ->where('status', '!=', 'leave')
+            ->orderBy('shift_id')
             ->get()
-            ->map(fn ($s) => [
-                'id' => $s->user_id,
-                'name' => $s->user->username,
+            ->groupBy(fn ($s) => $s->shift?->name ?? '未排班次')
+            ->map(fn ($group, $shiftName) => [
+                'shift_name' => $shiftName,
+                'shift_time' => $group->first()?->shift
+                    ? sprintf('%s-%s',
+                        $group->first()->shift->check_in_time?->format('H:i'),
+                        $group->first()->shift->check_out_time?->format('H:i'))
+                    : '—',
+                'users' => $group->pluck('user')->filter()->unique('id')->values()
+                    ->map(fn ($u) => ['id' => $u->id, 'name' => $u->username])->all(),
             ])
-            ->toArray();
+            ->values()
+            ->all();
     }
 
     /** 待办：与 /api/todos 共用 Todo::feed()，避免首屏与分页两套口径 */

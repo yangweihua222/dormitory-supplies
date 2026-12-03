@@ -9,7 +9,6 @@ use App\Enums\Identity;
 use App\Enums\LeaveType;
 use App\Enums\SafetyCategory;
 use App\Enums\ScheduleStatus;
-use App\Enums\ShiftType;
 use App\Enums\TodoStatus;
 use App\Enums\TodoType;
 use App\Models\AttendanceRecord;
@@ -120,10 +119,10 @@ class DatabaseSeeder extends Seeder
     private function seedShiftsAndSchedules(): void
     {
         $shifts = [
-            ['name' => '早班', 'check_in_time' => '08:00:00', 'check_out_time' => '12:00:00', 'type' => ShiftType::NORMAL],
-            ['name' => '午班', 'check_in_time' => '12:00:00', 'check_out_time' => '18:00:00', 'type' => ShiftType::NORMAL],
-            ['name' => '晚班', 'check_in_time' => '18:00:00', 'check_out_time' => '22:00:00', 'type' => ShiftType::NORMAL],
-            ['name' => '值班', 'check_in_time' => '22:00:00', 'check_out_time' => '08:00:00', 'type' => ShiftType::DUTY],
+            ['name' => '早班', 'check_in_time' => '08:00:00', 'check_out_time' => '12:00:00'],
+            ['name' => '午班', 'check_in_time' => '12:00:00', 'check_out_time' => '18:00:00'],
+            ['name' => '晚班', 'check_in_time' => '18:00:00', 'check_out_time' => '22:00:00'],
+            ['name' => '值班', 'check_in_time' => '22:00:00', 'check_out_time' => '08:00:00'],
         ];
         foreach ($shifts as $s) {
             Shift::updateOrCreate(['name' => $s['name']], $s);

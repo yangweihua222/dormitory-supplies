@@ -252,11 +252,11 @@ class AcceptanceMatrixTest extends TestCase
 
         $res = $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover");
         $res->assertOk();
-        $this->assertStringContainsString('无值班人员', $res->json('message'));
+        $this->assertStringContainsString('无排班人员', $res->json('message'));
 
         $todo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
         $this->assertTrue($todo->assignees->contains('user_id', $supervisor->id));
-        $this->assertStringContainsString('无值班人员', $todo->title);
+        $this->assertStringContainsString('无排班人员', $todo->title);
     }
 
     // ------------------------------------------------------------ 工作台
@@ -294,6 +294,7 @@ class AcceptanceMatrixTest extends TestCase
     }
 
     /** 工作台今日值班人员只含值班班次，白班不算 */
+    /** 工作台：今日值班人员按全部排班（不挑班次类型）展示，按班次分组 */
     public function test_dashboard_duty_users_only_duty_shift(): void
     {
         $duty = User::factory()->create(['username' => '值班甲']);
@@ -303,9 +304,19 @@ class AcceptanceMatrixTest extends TestCase
         $this->dayOff($normal, '2026-12-02');
 
         $data = $this->actingAs($admin)->getJson('/api/dashboard')->json('data');
-        $names = array_column($data['duty_users'], 'name');
+
+        // 新口径：只要有排班就展示（按班次分组）
+        $names = [];
+        foreach ($data['duty_users'] as $group) {
+            foreach ($group['users'] as $u) {
+                $names[] = $u['name'];
+            }
+        }
         $this->assertContains('值班甲', $names);
-        $this->assertNotContains('白班乙', $names);
+        $this->assertContains('白班乙', $names);
+
+        $groupNames = array_column($data['duty_users'], 'shift_name');
+        $this->assertNotEmpty($groupNames);
     }
 
     // ------------------------------------------------------------ 考勤

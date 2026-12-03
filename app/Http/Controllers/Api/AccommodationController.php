@@ -235,7 +235,7 @@ class AccommodationController extends Controller
         $message = DB::transaction(function () use ($accommodation, $request) {
             $accommodation->update(['is_handed_over' => true]);
 
-            // 派发给次日「值班」人员（班次类型 = 值班）；次日无人值班时兜底派给全体管理员
+            // 派发给次日全部排班人员（有班次即算，不挑班次类型）；次日无人排班时兜底派给全体管理员
             $nextUsers = Schedule::nextDayDutyUsers(Carbon::today());
 
             $fallback = false;

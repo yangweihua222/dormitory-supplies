@@ -149,15 +149,14 @@ class ApiCrudMatrixTest extends TestCase
     public function test_shift_crud_and_unique_validation(): void
     {
         $admin = $this->adminUser();
-        $p = ['name' => '早班', 'check_in_time' => '08:00:00', 'check_out_time' => '17:00:00', 'type' => 'normal'];
+        $p = ['name' => '早班', 'check_in_time' => '08:00:00', 'check_out_time' => '17:00:00'];
         $r = $this->actingAs($admin)->postJson('/api/shifts', $p);
         $r->assertOk()->assertJsonPath('code', 0);
         $id = $r->json('data.id');
         $this->assertSame('早班', $r->json('data.name'));
-        $this->assertSame('normal', $r->json('data.type'));
 
         $this->actingAs($admin)->postJson('/api/shifts', $p)->assertStatus(422); // 重名
-        $this->actingAs($admin)->getJson('/api/shifts?keyword=早&type=normal')->assertOk();
+        $this->actingAs($admin)->getJson('/api/shifts?keyword=早')->assertOk();
         $this->actingAs($admin)->putJson("/api/shifts/{$id}", array_merge($p, ['name' => '中班']))
             ->assertOk()->assertJsonPath('data.name', '中班');
         $this->actingAs($admin)->deleteJson("/api/shifts/{$id}")->assertOk();
@@ -168,7 +167,7 @@ class ApiCrudMatrixTest extends TestCase
     {
         $admin = $this->adminUser();
         $this->actingAs($admin)->postJson('/api/shifts', [
-            'name' => 'X', 'check_in_time' => '8点', 'check_out_time' => '17:00', 'type' => 'normal',
+            'name' => 'X', 'check_in_time' => '8点', 'check_out_time' => '17:00',
         ])->assertStatus(422);
     }
 

@@ -21,7 +21,6 @@ class ShiftFactory extends Factory
             'name' => '早班',
             'check_in_time' => '08:00:00',
             'check_out_time' => '17:00:00',
-            'type' => 'normal',
         ];
     }
 
@@ -31,7 +30,6 @@ class ShiftFactory extends Factory
             'name' => '值班',
             'check_in_time' => '22:00:00',
             'check_out_time' => '08:00:00',
-            'type' => 'duty',
         ]);
     }
 }

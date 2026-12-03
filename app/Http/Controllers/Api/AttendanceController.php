@@ -727,8 +727,6 @@ class AttendanceController extends Controller
             'username' => $schedule->user?->username,
             'date' => $schedule->date->format('Y-m-d'),
             'shift_name' => $schedule->shift?->name,
-            'shift_type' => $schedule->shift?->type?->value,
-            'shift_type_label' => $schedule->shift?->type?->label(),
             'plan_check_in' => $this->formatTime($schedule->shift?->check_in_time),
             'plan_check_out' => $this->appendNextDay($this->formatTime($schedule->shift?->check_out_time), $crossDay),
             'check_in_at' => $this->formatRecordTime($schedule->check_in_at, $schedule->date),

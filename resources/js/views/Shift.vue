@@ -6,13 +6,6 @@
         <span class="qt-filter-label">班次名称</span>
         <el-input v-model.trim="query.keyword" placeholder="请输入" clearable style="width:200px" @keyup.enter="search" />
       </div>
-      <div class="qt-filter">
-        <span class="qt-filter-label">班次类型</span>
-        <el-select v-model="query.type" placeholder="全部" clearable style="width:140px">
-          <el-option label="值班" value="duty" />
-          <el-option label="正常班" value="normal" />
-        </el-select>
-      </div>
       <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
       <el-button type="primary" style="margin-left:auto;" @click="openCreate">
         <QtIcon name="plus" :size="13" />&nbsp;新增班次
@@ -30,11 +23,6 @@
         </el-table-column>
         <el-table-column label="签退延后" min-width="100">
           <template #default="{ row }">{{ row.check_out_late_minutes }} 分钟</template>
-        </el-table-column>
-        <el-table-column label="班次类型" min-width="100">
-          <template #default="{ row }">
-            <el-tag :type="row.type === 'duty' ? 'warning' : 'info'" disable-transitions>{{ row.type_label }}</el-tag>
-          </template>
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" min-width="150" />
         <el-table-column prop="updated_at" label="修改时间" min-width="150" />
@@ -83,12 +71,6 @@
           </el-select>
           <div class="qt-tip">签退时间后多少分钟内可打卡，0 表示不限制</div>
         </el-form-item>
-        <el-form-item label="班次类型" prop="type">
-          <el-radio-group v-model="form.type">
-            <el-radio value="normal">正常班</el-radio>
-            <el-radio value="duty">值班</el-radio>
-          </el-radio-group>
-        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialog.visible = false">取 消</el-button>
@@ -107,7 +89,7 @@ import QtIcon from '../components/QtIcon.vue';
 const rows = ref([]);
 const total = ref(0);
 const loading = ref(false);
-const query = reactive({ keyword: '', type: '', page: 1, pageSize: 10 });
+const query = reactive({ keyword: '', page: 1, pageSize: 10 });
 
 async function load(page = 1) {
     query.page = page;
@@ -128,7 +110,7 @@ function search() {
 const formRef = ref();
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
 const form = reactive({
-    name: '', check_in_time: '', check_out_time: '', type: 'normal',
+    name: '', check_in_time: '', check_out_time: '',
     check_in_early_minutes: 15, check_out_late_minutes: 15,
 });
 
@@ -163,12 +145,11 @@ const rules = {
     name: [{ required: true, message: '请输入班次名称', trigger: 'blur' }],
     check_in_time: [{ required: true, message: '请选择签到时间', trigger: 'change' }],
     check_out_time: [{ required: true, message: '请选择签退时间', trigger: 'change' }],
-    type: [{ required: true, message: '请选择班次类型', trigger: 'change' }],
 };
 
 function resetForm() {
     Object.assign(form, {
-        name: '', check_in_time: '', check_out_time: '', type: 'normal',
+        name: '', check_in_time: '', check_out_time: '',
         check_in_early_minutes: 15, check_out_late_minutes: 15,
     });
     lastValidMinutes.check_in_early_minutes = 15;
@@ -189,7 +170,6 @@ function openEdit(row) {
         name: row.name,
         check_in_time: row.check_in_time,
         check_out_time: row.check_out_time,
-        type: row.type,
         check_in_early_minutes: row.check_in_early_minutes ?? 15,
         check_out_late_minutes: row.check_out_late_minutes ?? 15,
     });

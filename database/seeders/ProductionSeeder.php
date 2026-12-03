@@ -3,7 +3,6 @@
 namespace Database\Seeders;
 
 use App\Enums\Identity;
-use App\Enums\ShiftType;
 use App\Models\Menu;
 use App\Models\Shift;
 use App\Models\User;
@@ -85,12 +84,12 @@ class ProductionSeeder extends Seeder
         );
         $builtin->menus()->sync(array_values($menuIds));
 
-        // 4. 标准班次（需求文档 §4）
+        // 4. 标准班次（需求文档 §4；班次类型已取消）
         $shifts = [
-            ['name' => '早班', 'check_in_time' => '08:00:00', 'check_out_time' => '12:00:00', 'type' => ShiftType::NORMAL],
-            ['name' => '午班', 'check_in_time' => '12:00:00', 'check_out_time' => '18:00:00', 'type' => ShiftType::NORMAL],
-            ['name' => '晚班', 'check_in_time' => '18:00:00', 'check_out_time' => '22:00:00', 'type' => ShiftType::NORMAL],
-            ['name' => '值班', 'check_in_time' => '22:00:00', 'check_out_time' => '08:00:00', 'type' => ShiftType::DUTY],
+            ['name' => '早班', 'check_in_time' => '08:00:00', 'check_out_time' => '12:00:00'],
+            ['name' => '午班', 'check_in_time' => '12:00:00', 'check_out_time' => '18:00:00'],
+            ['name' => '晚班', 'check_in_time' => '18:00:00', 'check_out_time' => '22:00:00'],
+            ['name' => '值班', 'check_in_time' => '22:00:00', 'check_out_time' => '08:00:00'],
         ];
         foreach ($shifts as $s) {
             Shift::updateOrCreate(['name' => $s['name']], $s);

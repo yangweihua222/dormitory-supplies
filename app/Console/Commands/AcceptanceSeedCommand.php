@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Enums\Identity;
-use App\Enums\ShiftType;
 use App\Enums\TodoStatus;
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\DutyLogController;
@@ -195,15 +194,16 @@ class AcceptanceSeedCommand extends Command
 
     private function shifts(): array
     {
-        $duty = Shift::where('type', ShiftType::DUTY->value)->first();
+        // 班次类型（duty/normal）已取消：统一按班次名称匹配
+        $duty = Shift::where('name', 'like', '%值班%')->first();
         if (! $duty) {
             $duty = Shift::create([
                 'name' => '值班', 'check_in_time' => '22:00:00', 'check_out_time' => '08:00:00',
-                'check_in_early_minutes' => 15, 'check_out_late_minutes' => 15, 'type' => ShiftType::DUTY->value,
+                'check_in_early_minutes' => 15, 'check_out_late_minutes' => 15,
             ]);
         }
-        $morning = Shift::where('type', ShiftType::NORMAL->value)->where('name', 'like', '%早%')->first()
-            ?? Shift::where('type', ShiftType::NORMAL->value)->orderBy('check_in_time')->first();
+        $morning = Shift::where('name', 'like', '%早%')->first()
+            ?? Shift::orderBy('check_in_time')->first();
 
         if (! $morning) {
             throw new \RuntimeException('缺少正常班次，请先在班次管理里建一个早班（08:00-12:00）');

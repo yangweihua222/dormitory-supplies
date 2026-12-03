@@ -3,8 +3,6 @@
 namespace App\Services;
 
 use App\Enums\Identity;
-use App\Enums\ScheduleStatus;
-use App\Enums\ShiftType;
 use App\Enums\TodoStatus;
 use App\Enums\TodoType;
 use App\Models\DutyLog;
@@ -18,10 +16,12 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * 值班日志交接公共服务（需求 §3.2.2 接力制）
- * - 三级兜底解析接收人：当日值班人 → 有 dutylog 权限的主管/管理员 → 全部管理员
- *   值班班次 22:00–08:00 跨夜，排班日期为开始日，因此「日志当天排值班的人」就是当晚接班的人。
+ * - 交接口径（2026-12-03 用户拍板）：首次交接与继续交接同一逻辑，
+ *   都派给「次日全部有班次（排班）的人员」——不按班次类型筛选，哪怕次日仍是本人值班也照派。
+ * - 次日无人排班时兜底：有 dutylog 权限的主管/管理员 → 全部管理员。
  * - 首次交接时间（循环转交不重新计时）
  * - 超时提醒懒检查（首次交接满 5 天未完成，同一事项仅提醒一次）
+ * - 跨夜场景暂不特殊处理（用户拍板：先不用考虑跨夜）。
  */
 class HandoverService
 {
@@ -29,126 +29,53 @@ class HandoverService
     public const OVERDUE_DAYS = 5;
 
     /**
-     * 三级兜底解析交接接收人。
-     * $baseDate 为「应当由哪一天的值班人接手」：首次交接传目标班次日，接力传操作人班次的次日。
-     * $excludeUserId 为不应接收的人（首次=日志填写人，接力=当前操作人），避免自己交接给自己。
+     * 统一交接接收人解析（首次/继续同一逻辑）。
+     * $baseDate 为交接基准日：首次交接传日志日期，接力传操作当天；接收人取其次日全部排班人员。
+     * 不排除本人（次日仍是自己值班也照派）。
      * $today 用于生成「当日 / 次日 / 某月某日」的称谓，便于详情与待办里看出派单依据。
      * 返回 [接收人集合, 来源说明]。
      */
-    public function resolveReceivers(Carbon $baseDate, ?int $excludeUserId = null, ?Carbon $today = null): array
+    public function resolveReceivers(Carbon $baseDate, ?Carbon $today = null): array
     {
         $today = $today ? $today->copy()->startOfDay() : Carbon::today();
-        $dayWord = $this->dayWord($baseDate, $today);
+        $nextDay = $baseDate->copy()->startOfDay()->addDay();
+        $dayWord = $this->dayWord($nextDay, $today);
 
-        $reject = function (Collection $users) use ($excludeUserId): Collection {
-            return $excludeUserId
-                ? $users->reject(fn ($u) => (int) $u->id === (int) $excludeUserId)->values()
-                : $users;
-        };
-
-        // ① 该日值班人（班次=值班、非请假）
-        $sameDay = Schedule::dutyUsersOn($baseDate);
-        if ($sameDay->isNotEmpty()) {
-            $others = $reject($sameDay);
-            if ($others->isNotEmpty()) {
-                return [$others, $this->dutyDayLabel($baseDate, $today)];
-            }
-
-            // 当天只有填写人自己值班（日志就是值班人写的）→ 交给下一班，即次日值班人
-            $nextDay = $reject(Schedule::dutyUsersOn($baseDate->copy()->addDay()));
-            if ($nextDay->isNotEmpty()) {
-                return [$nextDay, $this->dutyDayLabel($baseDate->copy()->addDay(), $today)];
-            }
+        // ① 次日全部有班次（排班）且非请假的人：不挑班次类型，不剔除本人
+        $receivers = Schedule::dutyUsersOn($nextDay);
+        if ($receivers->isNotEmpty()) {
+            return [$receivers, sprintf('%s值班人员', $dayWord)];
         }
 
         // ② 有「值班日志」菜单权限的主管 + 管理员（他们能进值班日志页继续交接）
-        $users = $reject($this->permittedManagers());
+        $users = $this->permittedManagers();
         if ($users->isNotEmpty()) {
-            return [$users, sprintf('%s无值班人员，转交值班日志主管', $dayWord)];
+            return [$users, sprintf('%s无排班人员，转交值班日志主管', $dayWord)];
         }
 
         // ③ 全部管理员（不限菜单权限，至少能在工作台点完成）
-        $users = $reject(User::withoutBuiltin()
+        $users = User::withoutBuiltin()
             ->where('identity', Identity::Admin->value)
-            ->get());
+            ->get();
 
-        return [$users, sprintf('%s无值班人员且无值班日志主管，转交系统管理员', $dayWord)];
+        return [$users, sprintf('%s无排班人员且无值班日志主管，转交系统管理员', $dayWord)];
     }
 
     /**
-     * 首次交接接收人：区分「值班人本人填写」与「他人代填」，并处理跨夜班次跨天。
-     *
-     * 值班班次 22:00–08:00 跨夜，排班日期记的是开始日：
-     *  - 22:00–24:00 提交：日志日 = 当天，下一班 = 次日值班人；
-     *  - 00:00–08:00 提交：已跨天，但填写人仍在昨晚那班内，日志归属昨日，
-     *    此时「顺延下一班」= 系统当日（今天）的值班人，不能算成明天。
-     *  - 值班人自己填写的日志不派给同班其他人，直接顺延下一班；
-     *    非值班人（管理员/主管代填）才派给该班当班人员。
-     *  - 补填历史日志：下一班已过，按今天在岗的值班人派单。
+     * 首次交接接收人：与继续交接同一逻辑，派给「日志日期次日」的全部排班人员。
+     * 跨夜场景暂不特殊处理，日志所属日即 log_date。
      */
     public function resolveFirstReceivers(DutyLog $log, ?User $actor, Carbon $now): array
     {
-        $today = $now->copy()->startOfDay();
-        [$dutyDate, $overnight] = $this->dutyContextOf($log, $now);
-        $dutyUserIds = Schedule::dutyUsersOn($dutyDate)
-            ->pluck('id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
-
-        // 填写人或当前操作人是该值班日的值班人 → 本人填的日志，顺延下一班
-        $creatorIsDuty = in_array((int) $log->creator_id, $dutyUserIds, true)
-            || ($actor && in_array((int) $actor->id, $dutyUserIds, true));
-
-        $targetDate = ($creatorIsDuty ? $dutyDate->copy()->addDay() : $dutyDate->copy())->max($today);
-
-        [$receivers, $label] = $this->resolveReceivers($targetDate, (int) $log->creator_id, $today);
-
-        // 命中值班排班分支时补一句原因（兜底分支的文案本身已说明「无值班人员」）
-        if ($creatorIsDuty && $receivers->isNotEmpty() && str_ends_with($label, '值班人员')) {
-            $reason = match (true) {
-                $overnight => '跨夜班凌晨提交，顺延至今日班',
-                $dutyDate->lt($today) => '补填历史日志，派今日在岗',
-                default => '值班人本人填写，顺延下一班',
-            };
-            $label = sprintf('%s（%s：%s）', $label, $reason, $targetDate->format('n月j日'));
-        }
-
-        return [$receivers, $label];
+        return $this->resolveReceivers($log->log_date, $now);
     }
 
     /**
-     * 继续交接接收人（接力）：按操作人所在班次顺延下一班，与首次交接同一套逻辑。
-     *  - 值班人接力 → 其班次的下一班（不转给同班其他同事）
-     *  - 非值班人（兜底接手的主管/管理员）→ 转交给今日在岗值班人
-     *  - 仍无人值班 → 三级兜底
+     * 继续交接接收人（接力）：与首次交接同一逻辑，派给「操作当天次日」的全部排班人员。
      */
     public function resolveContinueReceivers(User $actor, Carbon $now): array
     {
-        $today = $now->copy()->startOfDay();
-        $dutyDate = $this->actorDutyDate($actor, $now);
-
-        $targetDate = ($dutyDate ? $dutyDate->copy()->addDay() : $today->copy())->max($today);
-
-        [$receivers, $label] = $this->resolveReceivers($targetDate, (int) $actor->id, $today);
-
-        if ($dutyDate && $receivers->isNotEmpty() && str_ends_with($label, '值班人员')) {
-            $label = sprintf('%s（交接人顺延下一班：%s）', $label, $targetDate->format('n月j日'));
-        }
-
-        return [$receivers, $label];
-    }
-
-    /** 操作人此刻所属的值班日：优先昨晚开始的跨夜班（凌晨仍在班内），其次今天的值班排班 */
-    private function actorDutyDate(User $actor, Carbon $now): ?Carbon
-    {
-        $overnight = $this->ongoingOvernightDutyDate((int) $actor->id, $now);
-        if ($overnight) {
-            return $overnight;
-        }
-
-        $today = $now->copy()->startOfDay();
-
-        return Schedule::dutyUsersOn($today)->contains('id', (int) $actor->id) ? $today : null;
+        return $this->resolveReceivers($now->copy()->startOfDay(), $now);
     }
 
     /** 日期称谓：当日 / 次日 / 某月某日 */
@@ -164,68 +91,10 @@ class HandoverService
         return $date->format('n月j日');
     }
 
-    /** 目标值班日的称谓：当日值班人员 / 次日值班人员 / 某月某日值班人员 */
-    private function dutyDayLabel(Carbon $date, Carbon $today): string
-    {
-        return $this->dayWord($date, $today).'值班人员';
-    }
-
-    /**
-     * 日志所属值班日（班次开始日）+ 是否为跨夜凌晨提交。
-     * log_date 为今天、且填写人此刻仍在昨晚开始的跨夜值班中 → 归属昨日并标记跨夜。
-     * 其余情况（补填历史、日期被手动改成别的天）以日志日期为准。
-     *
-     * @return array{0: Carbon, 1: bool}
-     */
-    private function dutyContextOf(DutyLog $log, Carbon $now): array
-    {
-        $logDate = $log->log_date->copy()->startOfDay();
-
-        if (! $logDate->isSameDay($now)) {
-            return [$logDate, false];
-        }
-
-        $ongoing = $this->ongoingOvernightDutyDate((int) $log->creator_id, $now);
-        if ($ongoing) {
-            return [$ongoing, true];
-        }
-
-        return [$logDate, false];
-    }
-
-    /**
-     * 对外：日志所属值班日（列表「当班人」、交接/操作权限判定用）。
-     * 以创建时刻为基准——凌晨提交的跨夜日志归属前一晚那个班。
-     */
+    /** 日志所属值班日（列表「当班人」、交接/操作权限判定用）：即日志日期本身 */
     public function dutyDateOf(DutyLog $log, ?Carbon $at = null): Carbon
     {
-        return $this->dutyContextOf($log, $at ?? $log->created_at ?? now())[0];
-    }
-
-    /** 此刻是否仍处于「昨日开始、今日结束」的跨夜值班中；是则返回昨日（班次开始日） */
-    private function ongoingOvernightDutyDate(int $userId, Carbon $now): ?Carbon
-    {
-        $yesterday = $now->copy()->startOfDay()->subDay();
-
-        $schedule = Schedule::with('shift')
-            ->where('user_id', $userId)
-            ->whereDate('date', $yesterday->toDateString())
-            ->where('status', '!=', ScheduleStatus::LEAVE->value)
-            ->whereHas('shift', fn ($q) => $q->where('type', ShiftType::DUTY->value))
-            ->first();
-
-        $shift = $schedule?->shift;
-        if (! $shift) {
-            return null;
-        }
-
-        $start = $yesterday->copy()->setTimeFrom($shift->check_in_time);
-        $end = $yesterday->copy()->setTimeFrom($shift->check_out_time);
-        if ($end->lte($start)) {
-            $end->addDay(); // 跨夜班：签退落在次日
-        }
-
-        return $now->betweenIncluded($start, $end) ? $yesterday : null;
+        return $log->log_date->copy()->startOfDay();
     }
 
     /** 管理员兜底接收人（超时提醒用）：②优先，否则③ */
@@ -271,7 +140,7 @@ class HandoverService
     public function createHandoverTodo(DutyLog $log, Collection $receivers, Carbon $firstAt, ?User $creator, string $sourceLabel = ''): Todo
     {
         // 兜底派单在标题上直接标出来，待办列表里与正常值班交接一眼可分
-        $fallbackTag = str_contains($sourceLabel, '无值班人员') ? '（无值班人员）' : '';
+        $fallbackTag = str_contains($sourceLabel, '无排班人员') ? '（无排班人员）' : '';
 
         $todo = Todo::create([
             'type' => TodoType::HANDOVER,

@@ -23,8 +23,11 @@
           </div>
           <div v-if="dashboard.duty_users?.length" class="duty-panel">
             <div class="duty-label muted">今日值班人员</div>
-            <div class="duty-tags">
-              <span v-for="u in dashboard.duty_users" :key="u.id" class="duty-tag">{{ u.name }}</span>
+            <div v-for="g in dashboard.duty_users" :key="g.shift_name" class="duty-row">
+              <span class="duty-shift muted">{{ g.shift_name }}<template v-if="g.shift_time && g.shift_time !== '—'"> {{ g.shift_time }}</template></span>
+              <span class="duty-tags">
+                <span v-for="u in g.users" :key="u.id" class="duty-tag">{{ u.name }}</span>
+              </span>
             </div>
           </div>
         </div>
@@ -555,7 +558,9 @@ onUnmounted(() => {
     min-width: 80px;
 }
 .duty-label { font-size: 13px; }
-.duty-tags { display: flex; flex-direction: column; gap: 8px; }
+.duty-row { display: flex; align-items: flex-start; gap: 8px; }
+.duty-shift { font-size: 12px; white-space: nowrap; line-height: 28px; }
+.duty-tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .duty-tag {
     display: inline-flex; align-items: center; justify-content: center;
     height: 28px; padding: 0 14px;

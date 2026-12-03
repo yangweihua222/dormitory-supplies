@@ -40,7 +40,6 @@ class DutyLogCoverageTest extends TestCase
         return Shift::firstOrCreate(['name' => '值班'], [
             'check_in_time' => '22:00:00',
             'check_out_time' => '08:00:00',
-            'type' => 'duty',
         ]);
     }
 
@@ -366,16 +365,16 @@ class DutyLogCoverageTest extends TestCase
         $lisi = $this->logUser();           // 第一棒接收人，未完成就转交
         $wangwu = $this->logUser();         // 第二棒接收人，最终完成
 
-        // 张三 12-01 创建日志并交接给当班的李四（交接收件人按操作当天在岗人判定）
+        // 张三 12-01 创建日志并交接：新口径派给次日（12-02）排班的李四
         Carbon::setTestNow('2026-12-01 09:00:00');
         $log = $this->seedLog($zhangsan, '2026-12-01');
-        $this->dutyOn($lisi, '2026-12-01');
+        $this->dutyOn($lisi, '2026-12-02');
         $this->actingAs($zhangsan)->postJson("/api/duty-logs/{$log->id}/handover")
             ->assertOk()->assertJsonPath('code', 0);
 
-        // 李四 12-02 未完成任务，接力转给当班的王五
+        // 李四 12-02 未完成任务，接力转给次日（12-03）排班的王五
         Carbon::setTestNow('2026-12-02 09:00:00');
-        $this->dutyOn($wangwu, '2026-12-02');
+        $this->dutyOn($wangwu, '2026-12-03');
         $this->actingAs($lisi)->postJson("/api/duty-logs/{$log->id}/continue-handover")
             ->assertOk()->assertJsonPath('code', 0);
 
@@ -476,7 +475,7 @@ class DutyLogCoverageTest extends TestCase
         $creator = $this->logUser();
         $receiver = $this->logUser();
         $nextReceiver = $this->logUser();
-        $this->dutyOn($receiver, '2026-12-02');
+        $this->dutyOn($receiver, '2026-12-03'); // 首次交接派给日志（12-02）次日排班的接收人
 
         $log = $this->seedLog($creator, '2026-12-02');
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")
@@ -486,9 +485,9 @@ class DutyLogCoverageTest extends TestCase
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/continue-handover")
             ->assertOk()->assertJsonPath('code', 1002);
 
-        // 次日接收人接力（接力按操作当天值班人派单）
+        // 次日接收人接力（接力派给操作当天次日的排班人）
         Carbon::setTestNow('2026-12-03 09:00:00');
-        $this->dutyOn($nextReceiver, '2026-12-03');
+        $this->dutyOn($nextReceiver, '2026-12-04');
         $this->actingAs($receiver)->postJson("/api/duty-logs/{$log->id}/continue-handover")
             ->assertOk()->assertJsonPath('code', 0);
 
@@ -517,7 +516,7 @@ class DutyLogCoverageTest extends TestCase
         $creator = $this->logUser();
         $receiver = $this->logUser();
         $outsider = $this->logUser();
-        $this->dutyOn($receiver, '2026-12-02');
+        $this->dutyOn($receiver, '2026-12-03'); // 首次交接派给日志（12-02）次日排班的接收人
 
         $log = $this->seedLog($creator, '2026-12-02');
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")

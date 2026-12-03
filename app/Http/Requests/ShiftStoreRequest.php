@@ -2,10 +2,8 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\ShiftType;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Enum;
 
 class ShiftStoreRequest extends FormRequest
 {
@@ -22,7 +20,6 @@ class ShiftStoreRequest extends FormRequest
             'check_out_time' => ['required', 'date_format:H:i:s'],
             'check_in_early_minutes' => ['sometimes', 'integer', 'min:0', 'max:480'],
             'check_out_late_minutes' => ['sometimes', 'integer', 'min:0', 'max:480'],
-            'type' => ['required', new Enum(ShiftType::class)],
         ];
     }
 
@@ -41,7 +38,6 @@ class ShiftStoreRequest extends FormRequest
             'check_out_late_minutes.integer' => '签退延后分钟数须为整数',
             'check_out_late_minutes.min' => '签退延后分钟数不能小于 0',
             'check_out_late_minutes.max' => '签退延后分钟数不能超过 480',
-            'type.required' => '请选择班次类型',
         ];
     }
 }

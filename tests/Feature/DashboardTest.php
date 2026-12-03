@@ -81,9 +81,12 @@ class DashboardTest extends TestCase
 
         $res = $this->actingAs($normalUser)->getJson('/api/dashboard');
 
-        $names = collect($res->json('data.duty_users'))->pluck('name');
+        // 新口径：当天全部排班人员按班次分组展示（不挑班次类型）
+        $groups = collect($res->json('data.duty_users'));
+        $this->assertTrue($groups->count() >= 2);
+        $names = $groups->pluck('users.*.name')->flatten();
         $this->assertContains($dutyUser->username, $names);
-        $this->assertNotContains($normalUser->username, $names);
+        $this->assertContains($normalUser->username, $names);
     }
 
     public function test_admin_stats_included_only_for_admin(): void
