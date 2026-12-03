@@ -75,7 +75,7 @@ class DutyLogController extends Controller
         // 数据范围（两页分离）
         // - 值班日志 dashboard：今日日志 ∪ 活跃交接日志（未完成 + 今天刚完成，完成当天仍显示、次日消失）
         //   工作人员：范围内只看自己创建的 + 交接给自己的；主管/管理员/超管：范围内看全部
-        // - 值班记录 record：查询台，工作人员只看自己；管理员/主管看全部
+        // - 值班记录 record：查询台，工作人员 = 自己创建的 ∪ 自己完成交接的（谁完成谁可见）；管理员/主管看全部
         $query = DutyLog::with('creator');
         if ($view === 'dashboard') {
             $today = now()->toDateString();
@@ -92,7 +92,14 @@ class DutyLogController extends Controller
                 }
             });
         } elseif ($user && $user->identity === Identity::Staff) {
-            $query->where('creator_id', $user->id);
+            // 自己创建的 + 自己完成交接的（接力中只认最终完成人，中途转交者看不到）
+            $doneIds = $this->completedByMeLogIds($user);
+            $query->where(function ($q) use ($user, $doneIds) {
+                $q->where('creator_id', $user->id);
+                if ($doneIds) {
+                    $q->orWhereIn('id', $doneIds);
+                }
+            });
         }
 
         // 日期筛选（原型为单日期；同时兼容日期范围）
@@ -147,6 +154,31 @@ class DutyLogController extends Controller
         }
 
         return $query->pluck('source_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * 我作为交接接收人、且实际点「完成」的日志 id。
+     * 判据：TodoAssignee.completed_at 有值 —— 接力场景下只有最终完成的接收人（如王五）有值，
+     * 中途转交出去的接收人（如李四）待办被软删且 completed_at 为空，因此看不到。
+     * 用于值班记录页：staff 除自己创建的，还能查到自己完成交接的日志。
+     */
+    private function completedByMeLogIds(User $user): array
+    {
+        $todoIds = TodoAssignee::where('user_id', $user->id)
+            ->whereNotNull('completed_at')
+            ->pluck('todo_id');
+        if ($todoIds->isEmpty()) {
+            return [];
+        }
+
+        return Todo::withTrashed()->whereIn('id', $todoIds)
+            ->whereIn('type', [TodoType::HANDOVER, TodoType::CONSULT_TRANSFER])
+            ->where('source_type', DutyLog::class)
+            ->pluck('source_id')
             ->filter()
             ->unique()
             ->values()
@@ -510,13 +542,14 @@ class DutyLogController extends Controller
     {
         $user = $request->user();
 
-        // 数据范围：工作人员可看自己创建的 / 今日他人的（同班同事交接协作需要）/ 交接给自己的（含今天刚完成的）；
-        // 仅他人的历史日志不放行，避免绕过列表按 id 直接读取。
+        // 数据范围：工作人员可看自己创建的 / 今日他人的（同班同事交接协作需要）/ 交接给自己的（含今天刚完成的）
+        // / 自己完成交接的历史日志（值班记录页按完成人可见）；仅他人历史日志不放行。
         if ($user
             && $user->identity === Identity::Staff
             && (int) $dutyLog->creator_id !== (int) $user->id
             && $dutyLog->log_date->toDateString() !== now()->toDateString()
-            && ! in_array($dutyLog->id, $this->activeHandoverLogIds($user, now()->toDateString()), true)) {
+            && ! in_array($dutyLog->id, $this->activeHandoverLogIds($user, now()->toDateString()), true)
+            && ! in_array($dutyLog->id, $this->completedByMeLogIds($user), true)) {
             return $this->fail(1002, '无权查看他人历史日志');
         }
 

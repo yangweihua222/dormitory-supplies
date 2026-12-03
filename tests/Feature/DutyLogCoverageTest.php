@@ -316,7 +316,10 @@ class DutyLogCoverageTest extends TestCase
             'source_type' => DutyLog::class, 'source_id' => $log->id,
             'created_by' => $creator->id,
         ]);
-        TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $receiver->id]);
+        TodoAssignee::create([
+            'todo_id' => $todo->id, 'user_id' => $receiver->id,
+            'completed_at' => now(), // 真实 complete 接口会写这个字段，作为「谁完成谁可见」判据
+        ]);
 
         // 完成当天：仍能看到
         $this->actingAs($receiver)->getJson('/api/duty-logs?view=dashboard')
@@ -327,8 +330,11 @@ class DutyLogCoverageTest extends TestCase
         $this->actingAs($receiver)->getJson('/api/duty-logs?view=dashboard')
             ->assertOk()->assertJsonPath('data.total', 0);
 
-        // 但值班记录页仍可查到（staff 只看自己创建的 → 该日志创建人是 creator，receiver 查不到）
+        // creator 作为创建人，在值班记录页始终能查到
         $this->actingAs($creator)->getJson('/api/duty-logs?view=record')
+            ->assertOk()->assertJsonPath('data.total', 1);
+        // receiver 今天完成了交接，也能在值班记录页查到（谁完成谁可见）
+        $this->actingAs($receiver)->getJson('/api/duty-logs?view=record')
             ->assertOk()->assertJsonPath('data.total', 1);
     }
 
@@ -351,6 +357,49 @@ class DutyLogCoverageTest extends TestCase
 
         $this->actingAs($admin)->getJson('/api/duty-logs?view=record')
             ->assertOk()->assertJsonPath('data.total', 3);
+    }
+
+    /** 值班记录页「谁完成谁可见」：张三→李四→王五接力，只有最终完成的王五能查到 */
+    public function test_record_view_completed_handover_visible_only_to_finisher(): void
+    {
+        $zhangsan = $this->logUser();       // 创建人 + 首次交接发起人
+        $lisi = $this->logUser();           // 第一棒接收人，未完成就转交
+        $wangwu = $this->logUser();         // 第二棒接收人，最终完成
+
+        // 张三 12-01 创建日志并交接给当班的李四（交接收件人按操作当天在岗人判定）
+        Carbon::setTestNow('2026-12-01 09:00:00');
+        $log = $this->seedLog($zhangsan, '2026-12-01');
+        $this->dutyOn($lisi, '2026-12-01');
+        $this->actingAs($zhangsan)->postJson("/api/duty-logs/{$log->id}/handover")
+            ->assertOk()->assertJsonPath('code', 0);
+
+        // 李四 12-02 未完成任务，接力转给当班的王五
+        Carbon::setTestNow('2026-12-02 09:00:00');
+        $this->dutyOn($wangwu, '2026-12-02');
+        $this->actingAs($lisi)->postJson("/api/duty-logs/{$log->id}/continue-handover")
+            ->assertOk()->assertJsonPath('code', 0);
+
+        // 王五 12-02 点完成 → TodoAssignee.completed_at 只落在王五身上
+        $currentTodo = Todo::where('type', TodoType::HANDOVER->value)
+            ->where('source_id', $log->id)->where('status', TodoStatus::PENDING->value)->firstOrFail();
+        $this->actingAs($wangwu)->postJson("/api/todos/{$currentTodo->id}/complete")
+            ->assertOk()->assertJsonPath('code', 0);
+
+        // 值班记录页：张三（创建人）、王五（完成人）可见；李四（中途转交未完成）不可见
+        $this->actingAs($zhangsan)->getJson('/api/duty-logs?view=record')
+            ->assertOk()->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.list.0.id', $log->id);
+        $this->actingAs($wangwu)->getJson('/api/duty-logs?view=record')
+            ->assertOk()->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.list.0.id', $log->id);
+        $this->actingAs($lisi)->getJson('/api/duty-logs?view=record')
+            ->assertOk()->assertJsonPath('data.total', 0);
+
+        // 详情同样：王五可看，李四不可越权
+        $this->actingAs($wangwu)->getJson("/api/duty-logs/{$log->id}/detail")
+            ->assertOk()->assertJsonPath('code', 0);
+        $this->actingAs($lisi)->getJson("/api/duty-logs/{$log->id}/detail")
+            ->assertOk()->assertJsonPath('code', 1002);
     }
 
     public function test_detail_respects_staff_record_scope(): void
