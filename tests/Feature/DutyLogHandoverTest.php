@@ -484,6 +484,41 @@ class DutyLogHandoverTest extends TestCase
         $this->assertStringContainsString('仅通知一次', $reminder->content);
     }
 
+    /** 多次接力后超时提醒应点名「最新一棒」接收人，而不是已被软删的第一棒 */
+    public function test_overdue_reminder_points_to_latest_receiver_after_rehandover(): void
+    {
+        $creator = $this->grantMenus(User::factory()->create(['username' => '创建人']), 'dutylog');
+        $this->grantMenus($this->adminUser(), 'dutylog'); // 兜底管理员
+        $first = $this->grantMenus(User::factory()->create(['username' => '第一棒']), 'dutylog');
+        $latest = User::factory()->create(['username' => '最新一棒']);
+
+        // 6 天前首次交接给第一棒（用真实接口走 handover，确保 first_handover_at 是 6 天前）
+        \Illuminate\Support\Carbon::setTestNow(now()->subDays(6));
+        try {
+            $today = now()->toDateString();
+            $this->dutyOn($first, $today);
+            $log = $this->makeLog($creator, $today);
+            $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
+        } finally {
+            \Illuminate\Support\Carbon::setTestNow();
+        }
+
+        // 今天第一棒接力给最新一棒（旧待办软删，新待办继承首次时间）
+        $today = now()->toDateString();
+        $this->dutyOn($latest, $today);
+        $this->actingAs($first)->postJson("/api/duty-logs/{$log->id}/continue-handover")
+            ->assertOk()->assertJsonPath('code', 0);
+
+        // 触发超时检查：首次时间仍是 6 天前 → 生成提醒
+        $this->assertSame(1, app(HandoverService::class)->runOverdueCheck());
+
+        $reminder = Todo::where('type', TodoType::HANDOVER_OVERDUE)
+            ->where('source_id', $log->id)->firstOrFail();
+        // 点名的是最新一棒，且不含第一棒
+        $this->assertStringContainsString('当前接收人：最新一棒', $reminder->content);
+        $this->assertStringNotContainsString('当前接收人：第一棒', $reminder->content);
+    }
+
     /** 值班日志 dashboard：今日 + 交接过来的（跨天），工作人员也看得到别人交接给自己的 */
     public function test_dashboard_includes_incoming_handover_logs(): void
     {
