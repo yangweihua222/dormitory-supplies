@@ -531,9 +531,7 @@ class DutyLogHandoverTest extends TestCase
 
         $res = $this->actingAs($receiver)->getJson('/api/duty-logs?view=dashboard');
         $res->assertOk()
-            ->assertJsonPath('data.list.0.can_continue', true)
-            ->assertJsonPath('data.list.0.source', 'incoming')
-            ->assertJsonPath('data.list.0.source_label', '交接过来');
+            ->assertJsonPath('data.list.0.can_continue', true);
     }
 
     /** 主管/管理员看全部数据（含昨天的交接日志）；无关工作人员仍只看今日+交接给自己 */
@@ -564,14 +562,12 @@ class DutyLogHandoverTest extends TestCase
         $this->actingAs($other)->getJson('/api/duty-logs?view=dashboard')
             ->assertOk()->assertJsonPath('data.total', 0);
 
-        // 主管、管理员：看全部数据（昨天的日志也能看到，来源标「记录」），但非接收人不能交接
+        // 主管、管理员：看全部活跃交接（昨天的未完成交接也看得到），但非接收人不能交接
         foreach ([Identity::Supervisor, Identity::Admin] as $identity) {
             $manager = $this->grantMenus(User::factory()->create(['identity' => $identity]), 'dutylog');
             $this->actingAs($manager)->getJson('/api/duty-logs?view=dashboard')
                 ->assertOk()
                 ->assertJsonPath('data.total', 1)
-                ->assertJsonPath('data.list.0.source', 'record')
-                ->assertJsonPath('data.list.0.source_label', '记录')
                 ->assertJsonPath('data.list.0.can_continue', false);
         }
     }

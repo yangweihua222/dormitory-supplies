@@ -15,7 +15,7 @@
       </div>
     </div>
 
-    <!-- 右栏：今日创建 + 交接过来的（来源标签区分） -->
+    <!-- 右栏：今日创建的 + 活跃交接（未完成 / 今天刚完成） -->
     <div class="dl-right">
     <div class="dl-list-head">
       <span class="dl-card-title">值班日志</span>
@@ -39,11 +39,6 @@
         <el-table-column label="分类" width="80">
           <template #default="{ row }">
             <el-tag type="primary" disable-transitions>{{ row.category_label }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="来源" width="72">
-          <template #default="{ row }">
-            <el-tag :type="sourceTagType(row)" disable-transitions size="small">{{ sourceLabel(row) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="详情" min-width="110">
@@ -324,20 +319,6 @@ function fieldSpan(f) {
     if (f.images && f.images.length) return 2;
     const long = ['事项内容', '事件描述', '处置情况', '进度情况'].includes(f.label);
     return long ? 2 : 1;
-}
-
-/** 来源标签：交接过来 / 今日 / 记录（后端 source 字段：incoming / today / record） */
-function sourceLabel(row) {
-    if (row.source === 'incoming') return '交接过来';
-    if (row.source === 'today') return '今日';
-    if (row.source === 'record') return '记录';
-    return row.log_date === today ? '今日' : '记录';
-}
-function sourceTagType(row) {
-    if (row.source === 'incoming') return 'warning';
-    if (row.source === 'today') return 'primary';
-    if (row.source === 'record') return 'info';
-    return row.log_date === today ? 'primary' : 'info';
 }
 
 /** 交接按钮置灰时的原因提示 */

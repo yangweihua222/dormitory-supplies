@@ -138,12 +138,11 @@ class DutyLogCoverageTest extends TestCase
         $todo = Todo::where('type', TodoType::CONSULT_TRANSFER->value)->where('source_id', $logId)->firstOrFail();
         $this->assertSame([$transfer->id], TodoAssignee::where('todo_id', $todo->id)->pluck('user_id')->all());
 
-        // 接收人在值班日志操作台能看到「交接过来的」
+        // 接收人在值班日志操作台能看到交接过来的日志
         $incoming = $this->actingAs($transfer)->getJson('/api/duty-logs?view=dashboard');
         $incoming->assertOk();
         $row = collect($incoming->json('data.list'))->firstWhere('id', $logId);
         $this->assertNotNull($row);
-        $this->assertSame('incoming', $row['source']);
     }
 
     public function test_reception_done_flag_drives_status(): void
@@ -272,7 +271,7 @@ class DutyLogCoverageTest extends TestCase
 
     // ---------- 数据范围 ----------
 
-    public function test_dashboard_view_is_today_plus_incoming_only(): void
+    public function test_dashboard_view_is_today_mine_plus_active_handover(): void
     {
         $me = $this->logUser();
         $other = $this->logUser();
@@ -282,24 +281,55 @@ class DutyLogCoverageTest extends TestCase
         $yesterdayMine = $this->seedLog($me, '2026-12-01');
         $yesterdayOther = $this->seedLog($other, '2026-12-01');
 
+        // 工作人员：今日只看自己创建的，不含他人今日、也不含自己的历史
         $res = $this->actingAs($me)->getJson('/api/duty-logs?view=dashboard');
-        $res->assertOk()->assertJsonPath('data.total', 2);
+        $res->assertOk()->assertJsonPath('data.total', 1);
         $ids = collect($res->json('data.list'))->pluck('id')->all();
-        $this->assertEqualsCanonicalizing([$todayMine->id, $todayOther->id], $ids);
+        $this->assertSame([$todayMine->id], $ids);
+        $this->assertNotContains($todayOther->id, $ids);
         $this->assertNotContains($yesterdayMine->id, $ids);
         $this->assertNotContains($yesterdayOther->id, $ids);
 
-        // 昨天他人的日志交接给我 → 出现在操作台并标记来源
+        // 昨天他人的日志交接给我 → 出现在操作台
         $this->dutyOn($me, '2026-12-02');
         $this->actingAs($other)->postJson("/api/duty-logs/{$yesterdayOther->id}/handover")
             ->assertOk()->assertJsonPath('code', 0);
 
         $after = $this->actingAs($me)->getJson('/api/duty-logs?view=dashboard');
-        $after->assertOk()->assertJsonPath('data.total', 3);
-        $incomingRow = collect($after->json('data.list'))->firstWhere('id', $yesterdayOther->id);
-        $this->assertNotNull($incomingRow);
-        $this->assertSame('incoming', $incomingRow['source']);
-        $this->assertSame('交接过来', $incomingRow['source_label']);
+        $after->assertOk()->assertJsonPath('data.total', 2);
+        $this->assertNotNull(collect($after->json('data.list'))->firstWhere('id', $yesterdayOther->id));
+    }
+
+    /** 交接给我后点完成：完成当天仍在值班日志，次日自动消失（历史去值班记录查） */
+    public function test_handover_stays_today_and_disappears_next_day_after_complete(): void
+    {
+        $creator = $this->logUser();
+        $receiver = $this->logUser();
+        $log = $this->seedLog($creator, '2026-12-01');
+        $log->update(['handoff_done' => true, 'status' => 'done']);
+
+        $todo = Todo::create([
+            'type' => TodoType::HANDOVER,
+            'title' => '交接', 'content' => '交接',
+            'status' => TodoStatus::COMPLETED,
+            'completed_at' => now(),
+            'source_type' => DutyLog::class, 'source_id' => $log->id,
+            'created_by' => $creator->id,
+        ]);
+        TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $receiver->id]);
+
+        // 完成当天：仍能看到
+        $this->actingAs($receiver)->getJson('/api/duty-logs?view=dashboard')
+            ->assertOk()->assertJsonPath('data.total', 1);
+
+        // 次日：completed_at 不再是今天 → 从值班日志消失
+        Carbon::setTestNow('2026-12-03 10:00:00');
+        $this->actingAs($receiver)->getJson('/api/duty-logs?view=dashboard')
+            ->assertOk()->assertJsonPath('data.total', 0);
+
+        // 但值班记录页仍可查到（staff 只看自己创建的 → 该日志创建人是 creator，receiver 查不到）
+        $this->actingAs($creator)->getJson('/api/duty-logs?view=record')
+            ->assertOk()->assertJsonPath('data.total', 1);
     }
 
     public function test_record_view_scope_matrix(): void
