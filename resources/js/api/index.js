@@ -5,13 +5,27 @@ import router from '../router';
 /**
  * Axios 封装（技术方案 §3.2）：
  * - 同源 /api 基础路径；Session Cookie 认证
- * - XSRF-TOKEN Cookie → X-XSRF-TOKEN 头（axios 默认行为）
+ * - CSRF 双保险：优先 X-CSRF-TOKEN 头（页面 meta 注入的明文 token，不依赖 cookie）；
+ *   XSRF-TOKEN Cookie → X-XSRF-TOKEN 头（axios 默认行为）作为兜底
  * - 401 跳登录；统一错误提示
  */
+const csrfMeta = document.querySelector('meta[name="csrf-token"]')?.content;
+
 const http = axios.create({
     baseURL: '/api',
     headers: { Accept: 'application/json' },
 });
+
+if (csrfMeta) {
+    http.defaults.headers.common['X-CSRF-TOKEN'] = csrfMeta;
+}
+
+/** 更新 CSRF token（登出后 token 轮换，需同步） */
+export function setCsrfToken(token) {
+    if (token) {
+        http.defaults.headers.common['X-CSRF-TOKEN'] = token;
+    }
+}
 
 http.interceptors.response.use(
     (res) => res.data,

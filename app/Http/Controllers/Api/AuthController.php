@@ -34,7 +34,8 @@ class AuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return $this->ok(null, '已登出');
+        // regenerateToken 后旧 token 作废，返回新 token 供前端更新 X-CSRF-TOKEN 头
+        return $this->ok(['csrf_token' => csrf_token()], '已登出');
     }
 
     /** GET /api/me 当前用户 + 可见菜单 + 身份 */

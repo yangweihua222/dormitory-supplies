@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import http from '../api';
+import http, { setCsrfToken } from '../api';
 
 /** 当前登录用户（技术方案 §4.2 三层权限模型的前端载体） */
 export const useAuthStore = defineStore('auth', {
@@ -31,7 +31,9 @@ export const useAuthStore = defineStore('auth', {
         async logout() {
             // session 已过期时 /logout 会返回 401/419（CSRF），此时依然要清空前端状态
             try {
-                await http.post('/logout', {}, { silentAuth: true });
+                const res = await http.post('/logout', {}, { silentAuth: true });
+                // 登出后后端轮换了 CSRF token，同步更新请求头（避免登出后再次登录 419）
+                setCsrfToken(res?.data?.csrf_token);
             } finally {
                 this.user = null;
             }
