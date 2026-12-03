@@ -75,7 +75,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" width="138" />
-        <el-table-column label="操作" width="232" class-name="dl-op-col">
+        <el-table-column label="操作" width="244" class-name="dl-op-col">
           <template #default="{ row }">
             <div class="op-row">
               <a class="qt-link" @click="openDetail(row)"><QtIcon name="eye" :size="13" /> 详情</a>
@@ -329,11 +329,17 @@ function fieldSpan(f) {
 
 /** 来源标签：今日创建 / 交接过来的（后端 source 字段：today / incoming） */
 function sourceLabel(row) {
-    if (row.source) return row.source === 'incoming' ? '交接过来' : '今日';
+    if (row.source === 'incoming') return '交接过来';
+    if (row.source === 'pending') return '交接中';
+    if (row.source === 'today') return '今日';
+    if (row.source === 'record') return '记录';
     return row.log_date === today ? '今日' : '交接过来';
 }
 function sourceTagType(row) {
-    if (row.source) return row.source === 'incoming' ? 'warning' : 'primary';
+    if (row.source === 'incoming') return 'warning';
+    if (row.source === 'pending') return 'info';
+    if (row.source === 'today') return 'primary';
+    if (row.source === 'record') return 'info';
     return row.log_date === today ? 'primary' : 'warning';
 }
 
@@ -601,7 +607,7 @@ onBeforeUnmount(() => {
 .op-row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     white-space: nowrap;
 }
 .op-row .qt-link {

@@ -77,14 +77,20 @@ class DutyLogController extends Controller
         // - 值班记录 record：查询台，工作人员只看自己；管理员/主管看全部
         $query = DutyLog::with('creator');
         $incomingIds = [];
+        $pendingIds = [];
         if ($view === 'dashboard') {
             $today = now()->toDateString();
             $incomingIds = $this->incomingLogIds($user); // 交接/移交给我且未完成待办的日志 id
-            $query->where(function ($q) use ($today, $incomingIds) {
+            // 主管/管理员：可监管所有仍在流转的交接（不限接收人）；工作人员只看派给自己的
+            if ($user && $user->identity !== Identity::Staff) {
+                $pendingIds = $this->pendingHandoverLogIds();
+            }
+            $scopeIds = array_values(array_unique(array_merge($incomingIds, $pendingIds)));
+            $query->where(function ($q) use ($today, $scopeIds) {
                 // whereDate：MySQL 与 SQLite 下都能正确匹配日期列（date 在 SQLite 中存为 datetime）
                 $q->whereDate('log_date', $today);
-                if ($incomingIds) {
-                    $q->orWhereIn('id', $incomingIds);
+                if ($scopeIds) {
+                    $q->orWhereIn('id', $scopeIds);
                 }
             });
         } elseif ($user && $user->identity === Identity::Staff) {
@@ -113,7 +119,7 @@ class DutyLogController extends Controller
             ->paginate((int) $request->input('pageSize', 10));
 
         $logs = $paginator->getCollection();
-        $this->decorateLogs($logs, $user, $incomingIds, $view === 'dashboard');
+        $this->decorateLogs($logs, $user, $incomingIds, $view === 'dashboard', $pendingIds);
 
         return $this->page($paginator);
     }
@@ -140,16 +146,57 @@ class DutyLogController extends Controller
             ->all();
     }
 
+    /**
+     * 所有「未完成的交接/移交待办」对应的日志 id（不限接收人）。
+     * 供主管/管理员在值班日志操作台监管全部仍在流转的交接。
+     */
+    private function pendingHandoverLogIds(): array
+    {
+        return Todo::where('status', TodoStatus::PENDING)
+            ->whereIn('type', [TodoType::HANDOVER, TodoType::CONSULT_TRANSFER])
+            ->where('source_type', DutyLog::class)
+            ->pluck('source_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * 我是当前接收人、且仍未完成的交接待办对应日志 id（仅 HANDOVER，可「继续交接」）。
+     * 与 detailData 的 current_todo 判定口径一致。
+     */
+    private function continuableLogIds(User $user): array
+    {
+        $todoIds = TodoAssignee::where('user_id', $user->id)->pluck('todo_id');
+        if ($todoIds->isEmpty()) {
+            return [];
+        }
+
+        return Todo::whereIn('id', $todoIds)
+            ->where('type', TodoType::HANDOVER)
+            ->where('status', TodoStatus::PENDING)
+            ->where('source_type', DutyLog::class)
+            ->pluck('source_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
     /** 批量给日志补上展示字段（交接接收人、当班人、来源标签等），避免 N+1 */
-    private function decorateLogs($logs, ?User $user, array $incomingIds = [], bool $dashboard = false): void
+    private function decorateLogs($logs, ?User $user, array $incomingIds = [], bool $dashboard = false, array $pendingIds = []): void
     {
         $targets = $this->handoverTargetsMap($logs->pluck('id'));
         $dutyUsers = $this->dutyUsersMap($logs);
         $userIds = $logs->map(fn ($log) => $log->detail['transfer_to_user_id'] ?? null)->filter()->unique()->all();
         $userNames = $userIds ? User::whereIn('id', $userIds)->pluck('username', 'id')->all() : [];
         $incoming = array_flip($incomingIds);
+        $pending = array_flip($pendingIds);
+        $continuable = $user ? array_flip($this->continuableLogIds($user)) : [];
+        $today = now()->toDateString();
 
-        $logs->transform(function ($log) use ($targets, $dutyUsers, $userNames, $incoming, $dashboard) {
+        $logs->transform(function ($log) use ($targets, $dutyUsers, $userNames, $incoming, $pending, $continuable, $dashboard, $today) {
             $row = $this->toRow(
                 $log,
                 $targets[$log->id] ?? '',
@@ -157,10 +204,31 @@ class DutyLogController extends Controller
                 $userNames
             );
 
-            // 来源标签：值班日志操作台区分「今日 / 交接过来」；值班记录页标记为记录
+            // 「继续交接」：当前用户是该日志未完成交接待办的接收人（列表此前漏返回，导致接收人点不动）
+            $row['can_continue'] = isset($continuable[$log->id])
+                && $log->handoff_done
+                && $log->status !== 'done';
+
+            // 来源标签：交接给我 > 今日 > 交接中（他人在办，仅主管管理员可见） > 记录
             $isIncoming = isset($incoming[$log->id]);
-            $row['source'] = $isIncoming ? 'incoming' : ($dashboard ? 'today' : 'record');
-            $row['source_label'] = $isIncoming ? '交接过来' : ($dashboard ? '今日' : '记录');
+            $isPending = isset($pending[$log->id]);
+            $isToday = $log->log_date->toDateString() === $today;
+            if ($isIncoming) {
+                $row['source'] = 'incoming';
+                $row['source_label'] = '交接过来';
+            } elseif ($dashboard && $isToday) {
+                $row['source'] = 'today';
+                $row['source_label'] = '今日';
+            } elseif ($dashboard && $isPending) {
+                $row['source'] = 'pending';
+                $row['source_label'] = '交接中';
+            } elseif ($dashboard) {
+                $row['source'] = 'today';
+                $row['source_label'] = '今日';
+            } else {
+                $row['source'] = 'record';
+                $row['source_label'] = '记录';
+            }
 
             return $row;
         });

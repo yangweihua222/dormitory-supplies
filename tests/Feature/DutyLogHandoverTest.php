@@ -508,4 +508,71 @@ class DutyLogHandoverTest extends TestCase
         $res->assertOk()->assertJsonPath('data.total', 1);
         $this->assertSame($oldLog->id, $res->json('data.list.0.id'));
     }
+
+    /** 列表返回 can_continue：接收人能在列表直接「继续交接」，不再只是灰按钮 */
+    public function test_dashboard_list_exposes_can_continue_for_receiver(): void
+    {
+        $creator = $this->grantMenus(User::factory()->create(['username' => '创建人']), 'dutylog');
+        $receiver = $this->grantMenus(
+            User::factory()->create(['username' => '接收人', 'identity' => Identity::Staff]),
+            'dutylog'
+        );
+        $oldLog = $this->makeLog($creator, now()->subDay()->toDateString());
+        $oldLog->update(['handoff_done' => true]);
+
+        $todo = Todo::create([
+            'type' => TodoType::HANDOVER,
+            'title' => '交接', 'content' => '交接',
+            'status' => TodoStatus::PENDING,
+            'source_type' => DutyLog::class, 'source_id' => $oldLog->id,
+            'created_by' => $creator->id,
+        ]);
+        TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $receiver->id]);
+
+        $res = $this->actingAs($receiver)->getJson('/api/duty-logs?view=dashboard');
+        $res->assertOk()
+            ->assertJsonPath('data.list.0.can_continue', true)
+            ->assertJsonPath('data.list.0.source', 'incoming')
+            ->assertJsonPath('data.list.0.source_label', '交接过来');
+    }
+
+    /** 主管/管理员可监管全部流转中的交接；无关工作人员看不到 */
+    public function test_dashboard_pending_handovers_visible_to_managers_only(): void
+    {
+        $creator = $this->grantMenus(User::factory()->create(['username' => '创建人']), 'dutylog');
+        $receiver = $this->grantMenus(
+            User::factory()->create(['username' => '接收人', 'identity' => Identity::Staff]),
+            'dutylog'
+        );
+        $other = $this->grantMenus(
+            User::factory()->create(['username' => '无关员工', 'identity' => Identity::Staff]),
+            'dutylog'
+        );
+        $oldLog = $this->makeLog($creator, now()->subDay()->toDateString());
+        $oldLog->update(['handoff_done' => true]);
+
+        $todo = Todo::create([
+            'type' => TodoType::HANDOVER,
+            'title' => '交接', 'content' => '交接',
+            'status' => TodoStatus::PENDING,
+            'source_type' => DutyLog::class, 'source_id' => $oldLog->id,
+            'created_by' => $creator->id,
+        ]);
+        TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $receiver->id]);
+
+        // 无关员工：看不到他人在办的交接
+        $this->actingAs($other)->getJson('/api/duty-logs?view=dashboard')
+            ->assertOk()->assertJsonPath('data.total', 0);
+
+        // 主管、管理员：都能看到，并标记为「交接中」，但不是接收人不能继续交接
+        foreach ([Identity::Supervisor, Identity::Admin] as $identity) {
+            $manager = $this->grantMenus(User::factory()->create(['identity' => $identity]), 'dutylog');
+            $this->actingAs($manager)->getJson('/api/duty-logs?view=dashboard')
+                ->assertOk()
+                ->assertJsonPath('data.total', 1)
+                ->assertJsonPath('data.list.0.source', 'pending')
+                ->assertJsonPath('data.list.0.source_label', '交接中')
+                ->assertJsonPath('data.list.0.can_continue', false);
+        }
+    }
 }
