@@ -27,6 +27,8 @@ export const useAuthStore = defineStore('auth', {
             const res = await http.post('/login', payload);
             this.user = res.data;
             this.loaded = true;
+            // 登录轮换了 CSRF token，同步到请求头
+            setCsrfToken(res?.data?.csrf_token);
         },
         async logout() {
             // session 已过期时 /logout 会返回 401/419（CSRF），此时依然要清空前端状态

@@ -24,7 +24,10 @@ class AuthController extends Controller
 
         $request->session()->regenerate();
 
-        return $this->me($request);
+        // regenerate 会轮换 CSRF token，返回新 token 供前端更新 X-CSRF-TOKEN 头
+        return $this->ok(array_merge($this->me($request)->getData(true)['data'], [
+            'csrf_token' => csrf_token(),
+        ]));
     }
 
     /** POST /api/logout 登出 */
