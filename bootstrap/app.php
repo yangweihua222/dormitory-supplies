@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\MenuPermission;
+use App\Http\Middleware\NoStorePages;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -22,8 +23,15 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // 反代部署（nginx → 容器:80）：信任代理头，否则 Laravel 按 http 生成资源 URL，
+        // HTTPS 页面因混合内容拦截整页空白
+        $middleware->trustProxies(at: '*');
         $middleware->alias([
             'menu' => MenuPermission::class,
+        ]);
+        // 页面 HTML 不缓存：避免前端重新构建后浏览器仍加载旧 chunk
+        $middleware->web(append: [
+            NoStorePages::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
