@@ -36,13 +36,14 @@
       <span v-if="isStaff" class="staff-hint">排班由管理员统一安排，如需调整请联系管理员</span>
     </div>
 
-    <!-- 日历主视图：点条目编辑、点"+"新增(带入当天日期)、点日期/+N 展开当天全部 -->
+    <!-- 日历主视图：点条目编辑、点"+"新增(带入当天日期)、点日期/详情/总人数展开当天全部 -->
     <div class="qt-table-wrap" v-loading="loading">
       <div class="cal-grid">
         <div v-for="day in calendarDays" :key="day.date" class="cal-day" :class="{ 'is-today': day.isToday }">
           <div class="cal-head">
             <span class="cal-date" @click="openDayDetail(day)">{{ day.dayOfMonth }} 日</span>
-            <span v-if="day.cells.length > 4" class="cal-more" @click="openDayDetail(day)">+{{ day.cells.length - 4 }}</span>
+            <span v-if="day.cells.length" class="cal-total" @click="openDayDetail(day)" title="当天排班总人数">共 {{ day.cells.length }} 人</span>
+            <span v-if="day.cells.length > 4" class="cal-more" @click="openDayDetail(day)">详情</span>
             <span v-if="!isStaff" class="cal-add" @click="openCreate(day.date)" title="当天新增排班">+</span>
           </div>
           <template v-if="day.cells.length">
@@ -481,10 +482,22 @@ onMounted(() => {
     font-size: 12px;
     color: var(--text-muted);
     cursor: pointer;
-    flex: 1;
+    flex-shrink: 0;
 }
 
 .cal-date:hover {
+    color: var(--primary);
+}
+
+.cal-total {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-left: auto;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.cal-total:hover {
     color: var(--primary);
 }
 
@@ -495,6 +508,7 @@ onMounted(() => {
     border-radius: 8px;
     padding: 0 5px;
     cursor: pointer;
+    flex-shrink: 0;
 }
 
 .cal-add {
