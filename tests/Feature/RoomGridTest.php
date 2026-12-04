@@ -8,7 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * 房源网格化：grid 接口（楼层分组 + 四态 + 统计）、beds 接口（床位住谁）、新字段 CRUD。
+ * 房源网格化：grid 接口（楼层分组 + 三态 + 统计）、beds 接口（床位住谁）、新字段 CRUD。
  */
 class RoomGridTest extends TestCase
 {
@@ -37,7 +37,7 @@ class RoomGridTest extends TestCase
         ]);
     }
 
-    public function test_grid_groups_by_floor_and_computes_four_states(): void
+    public function test_grid_groups_by_floor_and_computes_three_states(): void
     {
         $admin = $this->adminUser();
         $empty = $this->room(['room_no' => '301', 'beds' => 4]);
@@ -46,7 +46,8 @@ class RoomGridTest extends TestCase
         $full = $this->room(['room_no' => '303', 'beds' => 2]);
         $this->living($full, '学生乙');
         $this->living($full, '学生丙');
-        $disabled = $this->room(['room_no' => '304', 'dorm_type' => '不可用']);
+        // 已取消禁用态：dorm_type=不可用 的房间按在住情况正常计算（0 入住 → 空房）
+        $this->room(['room_no' => '304', 'dorm_type' => '不可用', 'beds' => 4]);
 
         $res = $this->actingAs($admin)->getJson('/api/rooms/grid');
         $res->assertOk()->assertJsonPath('code', 0);
@@ -56,7 +57,8 @@ class RoomGridTest extends TestCase
         $this->assertSame('partial', $rooms['302']['state']);
         $this->assertSame(1, $rooms['302']['occupied']);
         $this->assertSame('full', $rooms['303']['state']);
-        $this->assertSame('disabled', $rooms['304']['state']);
+        $this->assertSame('empty', $rooms['304']['state']);
+        $this->assertArrayNotHasKey('disabled', $rooms['304']);
 
         // 楼层分组：都在 3 层
         $floors = $res->json('data.floors');
@@ -64,13 +66,13 @@ class RoomGridTest extends TestCase
         $this->assertSame(3, $floors[0]['floor']);
         $this->assertCount(4, $floors[0]['rooms']);
 
-        // 统计
+        // 统计（三态，无 disabled）
         $stats = $res->json('data.stats');
         $this->assertSame(4, $stats['total']);
-        $this->assertSame(1, $stats['empty']);
+        $this->assertSame(2, $stats['empty']);
         $this->assertSame(1, $stats['partial']);
         $this->assertSame(1, $stats['full']);
-        $this->assertSame(1, $stats['disabled']);
+        $this->assertArrayNotHasKey('disabled', $stats);
     }
 
     public function test_grid_filter_by_state_and_floor(): void

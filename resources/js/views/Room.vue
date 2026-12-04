@@ -34,7 +34,7 @@
         <span class="qt-filter-label">状态</span>
         <el-select v-model="gq.state" placeholder="全部" clearable style="width:120px">
           <el-option label="未住满" value="partial" /><el-option label="已住满" value="full" />
-          <el-option label="空房" value="empty" /><el-option label="禁用" value="disabled" />
+          <el-option label="空房" value="empty" />
         </el-select>
       </div>
       <div class="qt-filter">
@@ -47,7 +47,6 @@
         <span><i class="rg-dot s-partial"></i>未住满</span>
         <span><i class="rg-dot s-full"></i>已住满</span>
         <span><i class="rg-dot s-empty"></i>空房</span>
-        <span><i class="rg-dot s-disabled"></i>禁用</span>
       </div>
     </div>
 
@@ -65,7 +64,7 @@
             <span v-if="r.gender" class="rg-gender" :class="r.gender === '女' ? 'f' : 'm'">{{ r.gender }}</span>
             <div class="rg-room-no">{{ r.room_no }}</div>
             <div class="rg-room-type" :title="r.dorm_type || ''">{{ r.dorm_type || '—' }}</div>
-            <div class="rg-room-occ">{{ r.state === 'disabled' ? '—' : r.occupied + ' / ' + r.beds }}</div>
+            <div class="rg-room-occ">{{ r.occupied + ' / ' + r.beds }}</div>
             <div class="rg-bar"><i :style="{width: r.beds ? Math.min(100, r.occupied / r.beds * 100) + '%' : '0%'}"></i></div>
           </div>
         </div>
@@ -159,7 +158,7 @@ import QtIcon from '../components/QtIcon.vue';
 // ---------- 网格视图 ----------
 const gridLoading = ref(false);
 const gridFloors = ref([]);
-const gridStats = ref({ total: 0, full: 0, partial: 0, empty: 0, disabled: 0, beds: 0, occupied: 0 });
+const gridStats = ref({ total: 0, full: 0, partial: 0, empty: 0, beds: 0, occupied: 0 });
 const genders = ref(['男', '女']);
 const dormTypes = ref([]);
 const floors = ref([]);
@@ -188,7 +187,6 @@ async function loadGrid() {
 const bedsDialog = reactive({ visible: false, loading: false });
 const bedsInfo = reactive({ room: null, room_id: null, room_no: '', beds: 0, occupied: 0, bed_list: [] });
 async function openBeds(r) {
-    if (r.state === 'disabled') return;
     Object.assign(bedsInfo, { room: r, room_id: r.id, room_no: r.room_no, beds: r.beds, occupied: r.occupied, bed_list: [] });
     bedsDialog.visible = true;
     bedsDialog.loading = true;
@@ -310,7 +308,7 @@ onMounted(async () => {
 .rg-legend>span{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-muted)}
 .rg-dot{width:11px;height:11px;border-radius:3px;display:inline-block}
 .rg-dot.s-partial{background:#67c23a}.rg-dot.s-full{background:#f56c6c}
-.rg-dot.s-empty{background:#c0c4cc}.rg-dot.s-disabled{background:#909399}
+.rg-dot.s-empty{background:#c0c4cc}
 .rg-floor{margin-bottom:20px}
 .rg-floor-h{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .rg-floor-badge{background:var(--primary,#409eff);color:#fff;font-size:13px;font-weight:600;padding:3px 12px;border-radius:5px}
@@ -329,7 +327,6 @@ onMounted(async () => {
 .rg-room.rg-full{background:#fef0f0;border-color:#fbc4c4}.rg-room.rg-full .rg-room-no,.rg-room.rg-full .rg-room-occ{color:#f56c6c}.rg-room.rg-full .rg-bar i{background:#f56c6c}
 .rg-room.rg-partial{background:#f0f9eb;border-color:#c2e7b0}.rg-room.rg-partial .rg-room-no,.rg-room.rg-partial .rg-room-occ{color:#67c23a}.rg-room.rg-partial .rg-bar i{background:#67c23a}
 .rg-room.rg-empty .rg-room-no{color:var(--text-primary,#303133)}.rg-room.rg-empty .rg-room-occ{color:#909399}
-.rg-room.rg-disabled{background:#f0f0f0;border-color:#e0e0e0;cursor:not-allowed;opacity:.75}.rg-room.rg-disabled .rg-room-no{color:#c0c4cc;text-decoration:line-through}.rg-room.rg-disabled .rg-room-occ{color:#c0c4cc}
 
 /* ===== 床位窗 ===== */
 .rg-beds-title{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700}

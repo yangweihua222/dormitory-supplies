@@ -52,9 +52,9 @@ class RoomController extends Controller
     }
 
     /**
-     * GET /api/rooms/grid 房源网格（按楼层分组的房间卡片 + 四态）。
-     * 筛选：floor / gender / dorm_type / state（full|partial|empty|disabled）/ room_no。
-     * 房间四态实时计算，不落库；occupied = status=living 的在住人数（沿用现有口径）。
+     * GET /api/rooms/grid 房源网格（按楼层分组的房间卡片 + 三态）。
+     * 筛选：floor / gender / dorm_type / state（full|partial|empty）/ room_no。
+     * 房间三态实时计算，不落库；occupied = status=living 的在住人数（沿用现有口径）。
      */
     public function grid(Request $request): JsonResponse
     {
@@ -92,7 +92,7 @@ class RoomController extends Controller
             ];
         });
 
-        // state 筛选（内存过滤，因四态是计算值）
+        // state 筛选（内存过滤，因三态是计算值）
         if ($state = $request->input('state')) {
             $rooms = $rooms->filter(fn ($r) => $r['state'] === $state)->values();
         }
@@ -110,7 +110,6 @@ class RoomController extends Controller
                 'full' => $rooms->where('state', 'full')->count(),
                 'partial' => $rooms->where('state', 'partial')->count(),
                 'empty' => $rooms->where('state', 'empty')->count(),
-                'disabled' => $rooms->where('state', 'disabled')->count(),
                 'beds' => $rooms->sum('beds'),
                 'occupied' => $rooms->sum('occupied'),
             ],

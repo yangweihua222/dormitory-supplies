@@ -43,14 +43,12 @@ class Room extends Model
         return $this->accommodations()->where('status', 'living')->count();
     }
 
-    /** 网格四态：disabled（dorm_type=不可用 或 0 床）/ full / partial / empty */
+    /** 网格三态：full / partial / empty（按在住人数与床位实时计算） */
     public function gridState(?int $occupied = null): string
     {
-        if ($this->dorm_type === '不可用' || (int) $this->beds <= 0) {
-            return 'disabled';
-        }
         $occupied ??= $this->livingCount();
-        if ($occupied >= (int) $this->beds) {
+        $beds = (int) $this->beds;
+        if ($beds > 0 && $occupied >= $beds) {
             return 'full';
         }
         return $occupied > 0 ? 'partial' : 'empty';

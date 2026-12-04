@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * 房源网格化字段（依据 新版-房源信息.xlsx 的 10 列）。
  * room_code / room_no / beds 已有，其余按 xlsx 补列。
- * 房间四态（未住满/已住满/空/禁用）不存字段，实时由 beds + 在住数计算。
+ * 房间三态（未住满/已住满/空）不存字段，实时由 beds + 在住数计算。
  */
 return new class extends Migration
 {
