@@ -191,6 +191,10 @@ class RoomController extends Controller
                     'id' => $r->id,
                     'room_code' => $r->room_code,
                     'room_no' => $r->room_no,
+                    'floor' => $r->floor === null ? null : (int) $r->floor,
+                    'type' => $r->type->value,
+                    'type_label' => $r->type->label(),
+                    'lodging_standard' => $r->lodging_standard,
                     'beds' => $r->beds,
                     // 住宿表单据此显示剩余床位并把满房房间置灰
                     'living_count' => (int) $r->living_count,

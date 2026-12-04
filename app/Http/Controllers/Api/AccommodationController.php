@@ -95,16 +95,18 @@ class AccommodationController extends Controller
 
     /**
      * GET /api/accommodations/people 按人列表（住宿管理主视图）。
-     * 参数：tab=todo(手续未完成,默认)|done(手续完成)、keyword=姓名/学号、page/pageSize。
-     * 一行一个人；status=living 优先只显示在住，历史(moved_out)归入已办结由 tab 决定。
+     * 一个列表展示全部在住人员，手续未完成(is_procedure_done=0)优先排前。
+     * 参数：keyword=姓名/学号、page/pageSize；tab 兼容旧过滤(todo=未完成/done=已完成)，不传则不过滤。
      */
     public function people(Request $request): JsonResponse
     {
-        $tab = $request->input('tab', 'todo');
         $keyword = trim((string) $request->input('keyword', ''));
 
         $query = Accommodation::with('room');
-        $query->where('is_procedure_done', $tab === 'done');
+        // 兼容旧版 tab 参数：显式传入才过滤；不传则展示全部（新口径）
+        if ($request->filled('tab')) {
+            $query->where('is_procedure_done', $request->input('tab') === 'done');
+        }
         if ($keyword !== '') {
             $query->where(function ($q) use ($keyword) {
                 $q->where('name', 'like', "%{$keyword}%")
@@ -112,7 +114,8 @@ class AccommodationController extends Controller
             });
         }
 
-        $paginator = $query->orderByDesc('check_in_at')->orderByDesc('id')
+        // 手续未完成优先（is_procedure_done=0 在前），其次按入住时间倒序
+        $paginator = $query->orderBy('is_procedure_done')->orderByDesc('check_in_at')->orderByDesc('id')
             ->paginate((int) $request->input('pageSize', 10));
 
         $paginator->setCollection($paginator->getCollection()->map(fn ($a) => $this->toRow($a)));
@@ -276,6 +279,7 @@ class AccommodationController extends Controller
             }
 
             $payload = $this->bizFields($data, $biz);
+            $payload += $this->archiveFields($data);
             $payload['room_id'] = $data['room_id'];
             $payload['student_no'] = $data['student_no'];
             $payload['name'] = $data['name'];
@@ -311,6 +315,7 @@ class AccommodationController extends Controller
             }
 
             $payload = $this->bizFields($data, $data['biz_type']);
+            $payload += $this->archiveFields($data);
             $payload['room_id'] = $data['room_id'];
             $payload['student_no'] = $data['student_no'];
             $payload['name'] = $data['name'];
@@ -711,6 +716,20 @@ class AccommodationController extends Controller
             'has_transfer_application' => ['nullable', 'boolean'],
             'is_procedure_done' => ['nullable', 'boolean'],
             'remark' => ['nullable', 'string', 'max:500'],
+            // xlsx 档案字段（安排入住表单全字段）
+            'student_category' => ['nullable', 'string', 'max:50'],
+            'student_status' => ['nullable', 'string', 'max:50'],
+            'grade' => ['nullable', 'string', 'max:50'],
+            'leave_year' => ['nullable', 'integer'],
+            'contact' => ['nullable', 'string', 'max:100'],
+            'college' => ['nullable', 'string', 'max:100'],
+            'major' => ['nullable', 'string', 'max:100'],
+            'schooling' => ['nullable', 'string', 'max:50'],
+            'class_name' => ['nullable', 'string', 'max:100'],
+            'bed_standard' => ['nullable', 'numeric', 'min:0'],
+            'funding_source' => ['nullable', 'string', 'max:50'],
+            'room_type' => ['nullable', 'string', 'max:50'],
+            'bed_no' => ['nullable', 'integer', 'min:0'],
         ];
     }
 
@@ -803,6 +822,24 @@ class AccommodationController extends Controller
         return $fields;
     }
 
+    /** xlsx 档案字段：安排入住表单全字段落库（传入即写，未传不覆盖旧值由调用方用 += 保证） */
+    private function archiveFields(array $data): array
+    {
+        $keys = [
+            'student_category', 'student_status', 'grade', 'leave_year', 'contact',
+            'college', 'major', 'schooling', 'class_name', 'bed_standard',
+            'funding_source', 'room_type', 'bed_no',
+        ];
+        $fields = [];
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $data)) {
+                $fields[$key] = $data[$key];
+            }
+        }
+
+        return $fields;
+    }
+
     /** 1 → A，27 → AA（PhpSpreadsheet 列号转字母；与考勤导出一致） */
     private function colLetter(int $column): string
     {
@@ -832,8 +869,25 @@ class AccommodationController extends Controller
 
     private function toRow(Accommodation $a): array
     {
+        // 住宿状态（派生展示，不落库）：默认待入住；办完手续并填入住时间→正常入住；提交退宿时间未搬离→待退宿；已搬离→已退宿
+        if ($a->status === AccommodationStatus::MOVED_OUT) {
+            $stayStatus = 'moved_out';
+            $stayStatusLabel = '已退宿';
+        } elseif ($a->check_out_at) {
+            $stayStatus = 'pending_checkout';
+            $stayStatusLabel = '待退宿';
+        } elseif ($a->is_procedure_done && $a->check_in_at) {
+            $stayStatus = 'normal';
+            $stayStatusLabel = '正常入住';
+        } else {
+            $stayStatus = 'pending_checkin';
+            $stayStatusLabel = '待入住';
+        }
+
         return [
             'id' => $a->id,
+            'stay_status' => $stayStatus,
+            'stay_status_label' => $stayStatusLabel,
             'room_id' => $a->room_id,
             'room_no' => $a->room?->room_no,
             'student_no' => $a->student_no,

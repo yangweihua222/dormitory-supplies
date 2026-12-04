@@ -1,45 +1,12 @@
 <template>
   <div class="qt-page">
-    <!-- Tab：待办 / 已办结 -->
-    <div class="acm-tabs">
-      <el-radio-group v-model="query.tab" @change="onTabChange">
-        <el-radio-button value="todo">待办（手续未完成）</el-radio-button>
-        <el-radio-button value="done">已办结</el-radio-button>
-      </el-radio-group>
-      <span class="acm-tab-tip">{{ query.tab === 'todo' ? '只显示手续办理未完成的人员，按人逐条跟进' : '显示手续已办理完成的人员' }}</span>
-    </div>
-
-    <!-- 按人搜索 + 操作 -->
+    <!-- 按人搜索 -->
     <div class="qt-filter-bar">
       <div class="qt-filter">
         <span class="qt-filter-label">姓名/学号</span>
         <el-input v-model.trim="query.keyword" placeholder="输入姓名或学号" clearable style="width:220px" @keyup.enter="search" />
       </div>
       <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
-
-      <el-dropdown @command="onImportCommand" style="margin-left:auto;">
-        <el-button>导入<QtIcon name="chevron" :size="12" /></el-button>
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item command="room">导入房源（excel）</el-dropdown-item>
-            <el-dropdown-item command="person">导入住宿人（excel）</el-dropdown-item>
-            <el-dropdown-item command="tpl-room" divided>下载房源导入模板</el-dropdown-item>
-            <el-dropdown-item command="tpl-person">下载住宿导入模板</el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
-      <el-dropdown @command="onExportCommand">
-        <el-button>导出<QtIcon name="chevron" :size="12" /></el-button>
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item command="room">导出房源</el-dropdown-item>
-            <el-dropdown-item command="person">导出住宿人</el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
-      <el-button type="primary" @click="openCreate('checkin')">
-        <QtIcon name="plus" :size="13" />&nbsp;安排入住
-      </el-button>
     </div>
 
     <!-- 按人列表 -->
@@ -66,6 +33,13 @@
         <el-table-column label="入住时间" width="115">
           <template #default="{ row }"><span>{{ row.check_in_at || '—' }}</span></template>
         </el-table-column>
+        <el-table-column label="住宿状态" width="110">
+          <template #default="{ row }">
+            <el-tag :type="row.stay_status === 'normal' ? 'success' : (row.stay_status === 'pending_checkout' ? 'warning' : 'info')" size="small" disableTransitions>
+              {{ row.stay_status_label || '—' }}
+            </el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="手续完成" width="100">
           <template #default="{ row }"><ValueTag :value="row.is_procedure_done_label" good="是" /></template>
         </el-table-column>
@@ -79,7 +53,7 @@
             <span v-else class="qt-link muted"><QtIcon name="refresh" :size="13" /> 交接</span>
           </template>
         </el-table-column>
-        <template #empty><el-empty :description="query.tab === 'todo' ? '待办已清空' : '暂无已办结记录'" /></template>
+        <template #empty><el-empty description="暂无住宿记录" /></template>
       </el-table>
 
       <div style="display:flex;justify-content:flex-end;margin-top:14px;">
@@ -128,29 +102,6 @@
       </el-descriptions>
       <template #footer>
         <el-button @click="showDialog.visible = false">关 闭</el-button>
-      </template>
-    </el-dialog>
-
-    <!-- ================= 导入弹窗 ================= -->
-    <el-dialog v-model="importDialog.visible" :title="importDialog.title" width="520px" destroy-on-close>
-      <div class="acm-import">
-        <p class="acm-import-tip">上传 Excel 后系统自动解析入库，按判重规则跳过已存在记录。</p>
-        <el-button link type="primary" @click="onDownloadTemplate">下载导入模板</el-button>
-        <el-upload ref="uploadRef" class="acm-upload" :auto-upload="false" :limit="1"
-          accept=".xlsx,.xls" :on-change="onFileChange" :on-exceed="onExceed">
-          <el-button type="primary" plain>选择 Excel 文件</el-button>
-          <template #tip><div class="acm-upload-tip">支持 .xlsx / .xls，单次一个文件</div></template>
-        </el-upload>
-        <div v-if="importResult" class="acm-import-result">
-          <el-alert :title="importMessage" :type="importResult?.errors?.length ? 'warning' : 'success'" :closable="false" show-icon />
-          <div v-if="importResult?.errors?.length" class="acm-import-errors">
-            <div v-for="(e, i) in importResult.errors.slice(0, 10)" :key="i">{{ e }}</div>
-          </div>
-        </div>
-      </div>
-      <template #footer>
-        <el-button @click="importDialog.visible = false">取 消</el-button>
-        <el-button type="primary" :loading="importDialog.saving" :disabled="!importFile" @click="onImportSubmit">确 定 导 入</el-button>
       </template>
     </el-dialog>
 
@@ -407,7 +358,7 @@ const rows = ref([]);
 const total = ref(0);
 const loading = ref(false);
 const rooms = ref([]);
-const query = reactive({ tab: 'todo', keyword: '', page: 1, pageSize: 10 });
+const query = reactive({ keyword: '', page: 1, pageSize: 10 });
 
 /** 下拉显示剩余床位，如「101（3/4 人）」 */
 const roomLabel = (r) => (r.beds ? `${r.room_no}（${r.living_count ?? 0}/${r.beds} 人）` : r.room_no);
@@ -428,7 +379,6 @@ async function load(page = 1) {
     }
 }
 function search() { load(1); }
-function onTabChange() { load(1); }
 
 // ============ 详情弹窗 ============
 const showDialog = reactive({ visible: false });
@@ -437,93 +387,6 @@ async function openShow(row) {
     const res = await accommodationApi.show(row.id);
     detail.value = res.data || {};
     showDialog.visible = true;
-}
-
-// ============ 导入 / 导出 ============
-const importDialog = reactive({ visible: false, title: '', saving: false, kind: 'room' });
-const importFile = ref(null);
-const importResult = ref(null);
-const uploadRef = ref();
-
-const importMessage = computed(() => {
-    const r = importResult.value;
-    if (!r) return '';
-    return r.message || `已导入 ${r.imported || 0} 条${r.skipped ? '，跳过重复 ' + r.skipped + ' 条' : ''}`;
-});
-
-function onImportCommand(cmd) {
-    // 模板下载：tpl-room / tpl-person 直接触发下载，不打开导入弹窗
-    if (cmd === 'tpl-room' || cmd === 'tpl-person') {
-        downloadTemplate(cmd === 'tpl-room' ? 'room' : 'person');
-        return;
-    }
-    importDialog.kind = cmd;
-    importDialog.title = cmd === 'room' ? '导入房源（excel）' : '导入住宿人（excel）';
-    importFile.value = null;
-    importResult.value = null;
-    importDialog.visible = true;
-}
-function onFileChange(file) { importFile.value = file.raw; }
-function onExceed(files) { ElMessage.warning('一次只能上传一个文件'); }
-
-/** 下载导入模板：kind=room|person；导入弹窗内按钮与导入下拉共用 */
-async function downloadTemplate(kind) {
-    try {
-        const isRoom = kind === 'room';
-        const res = isRoom ? await roomApi.template() : await accommodationApi.template();
-        const blob = res instanceof Blob ? res : new Blob([res]);
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = isRoom ? '房源导入模板.xlsx' : '住宿导入模板.xlsx';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-    } catch {
-        ElMessage.error('模板下载失败');
-    }
-}
-function onDownloadTemplate() { downloadTemplate(importDialog.kind); }
-
-async function onImportSubmit() {
-    if (!importFile.value) return;
-    importDialog.saving = true;
-    try {
-        const fd = new FormData();
-        fd.append('file', importFile.value);
-        const res = importDialog.kind === 'room'
-            ? await roomApi.import(fd)
-            : await accommodationApi.import(fd);
-        importResult.value = res.data || res;
-        ElMessage.success(res.message || '导入完成');
-        load(1);
-    } catch (e) {
-        importResult.value = e?.data ? { ...e.data } : null;
-        ElMessage.error(e?.message || '导入失败');
-    } finally {
-        importDialog.saving = false;
-    }
-}
-
-async function onExportCommand(cmd) {
-    try {
-        const res = cmd === 'room'
-            ? await roomApi.export({})
-            : await accommodationApi.export({ keyword: query.keyword || undefined });
-        const blob = res instanceof Blob ? res : new Blob([res]);
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = cmd === 'room' ? '房源信息导出.xlsx' : '住宿信息导出.xlsx';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-        ElMessage.success('导出成功');
-    } catch {
-        ElMessage.error('导出失败，请重试');
-    }
 }
 
 // ============ 登记 / 编辑弹窗 ============
@@ -592,21 +455,6 @@ function resetForm() {
         access_action: '', has_transfer_application: null,
         is_procedure_done: false, remark: '',
     });
-}
-
-/** 新增：安排入住（房间号自选） */
-function openCreate(biz = 'checkin', room = null) {
-    dialog.isEdit = false;
-    dialog.editId = null;
-    dialog.showTabs = !room;
-    resetForm();
-    form.biz_type = biz;
-    if (room) {
-        form.room_id = room.id;
-        form.lockRoom = true;
-    }
-    form.check_in_at = new Date().toISOString().slice(0, 10);
-    dialog.visible = true;
 }
 
 /** 编辑：带回全部档案字段，房间锁定为原房间 */
@@ -720,14 +568,6 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.acm-tabs { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
-.acm-tab-tip { font-size: 12px; color: var(--text-muted); }
 .cell-muted { color: var(--text-muted); }
 .acm-desc :deep(.el-descriptions__label) { width: 140px; font-weight: 500; }
-.acm-import { padding: 4px 0; }
-.acm-import-tip { font-size: 13px; color: var(--text-muted); margin: 0 0 8px; }
-.acm-upload { margin-top: 14px; }
-.acm-upload-tip { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
-.acm-import-result { margin-top: 16px; }
-.acm-import-errors { margin-top: 8px; max-height: 160px; overflow: auto; font-size: 12px; color: var(--text-muted); line-height: 1.8; }
 </style>

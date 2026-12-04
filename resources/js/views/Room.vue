@@ -225,39 +225,20 @@
       <template #footer><el-button @click="personDialog.showVisible = false">关 闭</el-button></template>
     </el-dialog>
 
-    <!-- 住宿登记弹窗（安排入住 / 编辑人 / 调宿 / 退宿复用） -->
-    <el-dialog v-model="personDialog.formVisible" :title="personDialog.formTitle" width="820px"
+    <!-- 住宿登记弹窗（安排入住 / 编辑人 / 调宿 / 退宿复用）：字段按住宿 xlsx 全清单 -->
+    <el-dialog v-model="personDialog.formVisible" :title="personDialog.formTitle" width="960px"
       :close-on-click-modal="false" destroy-on-close>
-      <el-form ref="personFormRef" :model="personForm" :rules="personRules" label-width="130px">
+      <el-form ref="personFormRef" :model="personForm" :rules="personRules" label-width="110px">
         <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="姓名" prop="name"><el-input v-model.trim="personForm.name" placeholder="请输入" /></el-form-item>
-          </el-col>
           <el-col :span="12">
             <el-form-item label="学号" prop="student_no"><el-input v-model.trim="personForm.student_no" placeholder="请输入" /></el-form-item>
           </el-col>
           <el-col :span="12">
+            <el-form-item label="姓名" prop="name"><el-input v-model.trim="personForm.name" placeholder="请输入" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
             <el-form-item label="性别" prop="gender">
               <el-radio-group v-model="personForm.gender"><el-radio value="male">男</el-radio><el-radio value="female">女</el-radio></el-radio-group>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="房间号" prop="room_id">
-              <el-select v-model="personForm.room_id" placeholder="请选择房间" style="width:100%" filterable :disabled="personDialog.mode === 'edit'">
-                <el-option v-for="r in allRooms" :key="r.id" :label="r.room_no + '（' + (r.living_count||0) + '/' + r.beds + ' 人）'" :value="r.id" :disabled="!r.beds || (r.living_count||0) >= r.beds" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item :label="personDialog.mode === 'checkout' ? '退宿时间' : (personDialog.mode === 'transfer' ? '调宿时间' : '入住时间')" prop="check_date">
-              <el-date-picker v-model="personForm.check_date" type="date" value-format="YYYY-MM-DD" style="width:100%" />
-            </el-form-item>
-          </el-col>
-          <el-col v-if="personDialog.mode === 'checkout'" :span="12">
-            <el-form-item label="门禁是否取消">
-              <el-radio-group v-model="personForm.access_action">
-                <el-radio value="cancel">取消授权</el-radio><el-radio value="keep">保留授权</el-radio>
-              </el-radio-group>
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -268,10 +249,88 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
+            <el-form-item label="学生状态">
+              <el-select v-model="personForm.student_status" clearable placeholder="选填" style="width:100%">
+                <el-option v-for="v in ['在读','复学']" :key="v" :label="v" :value="v" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="年级"><el-input v-model.trim="personForm.grade" placeholder="选填，如 2026" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="离校年度"><el-input v-model.trim="personForm.leave_year" placeholder="选填，如 2029" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="国籍"><el-input v-model.trim="personForm.nationality" placeholder="选填" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="护照号"><el-input v-model.trim="personForm.passport_no" placeholder="选填" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="联系方式"><el-input v-model.trim="personForm.contact" placeholder="选填" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
             <el-form-item label="学院"><el-input v-model.trim="personForm.college" placeholder="选填" /></el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item label="专业"><el-input v-model.trim="personForm.major" placeholder="选填" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="班级"><el-input v-model.trim="personForm.class_name" placeholder="选填" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="楼层"><el-input :model-value="selectedRoom.floor ?? ''" placeholder="选择房间后带出" disabled /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="房间号" prop="room_id">
+              <el-select v-model="personForm.room_id" placeholder="请选择房间" style="width:100%" filterable :disabled="personDialog.mode === 'edit'">
+                <el-option v-for="r in allRooms" :key="r.id" :label="r.room_no + '（' + (r.living_count||0) + '/' + r.beds + ' 人）'" :value="r.id" :disabled="!r.beds || (r.living_count||0) >= r.beds" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="房间编码"><el-input :model-value="selectedRoom.room_code || ''" placeholder="选择房间后带出" disabled /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="床位标准"><el-input v-model.trim="personForm.bed_standard" placeholder="选填" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="经费来源">
+              <el-select v-model="personForm.funding_source" clearable placeholder="选填" style="width:100%">
+                <el-option v-for="v in ['自费','奖学金生']" :key="v" :label="v" :value="v" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="房间类型">
+              <el-select v-model="personForm.room_type" clearable placeholder="选填" style="width:100%">
+                <el-option v-for="v in ['两人间','三人间','值班室']" :key="v" :label="v" :value="v" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="床位号"><el-input v-model.trim="personForm.bed_no" placeholder="选填，如 1" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="录入时间"><el-input :model-value="personForm.created_at_display" disabled /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="住宿状态">
+              <el-tag :type="personForm.stay_status === 'normal' ? 'success' : (personForm.stay_status === 'pending_checkout' ? 'warning' : 'info')" size="small" disableTransitions>
+                {{ personForm.stay_status_label || '待入住' }}
+              </el-tag>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="入住时间" prop="check_in_at">
+              <el-date-picker v-model="personForm.check_in_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="退宿时间" prop="check_out_at">
+              <el-date-picker v-model="personForm.check_out_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+            </el-form-item>
           </el-col>
           <el-col :span="24">
             <el-form-item label="备注"><el-input v-model.trim="personForm.remark" type="textarea" :rows="2" placeholder="选填" /></el-form-item>
@@ -461,26 +520,44 @@ async function ensureRooms() {
     }
 }
 
-const personDialog = reactive({ showVisible: false, formVisible: false, saving: false, mode: 'checkin', editId: null, formTitle: '' });
+const personDialog = reactive({ showVisible: false, formVisible: false, saving: false, mode: 'checkin', editId: null, bizType: 'checkin', formTitle: '' });
 const personDetail = ref({});
 const personFormRef = ref();
 const personForm = reactive({
-    name: '', student_no: '', gender: '', room_id: null, check_date: '',
-    access_action: '', student_category: '', college: '', major: '', remark: '',
+    name: '', student_no: '', gender: '', room_id: null,
+    student_category: '', student_status: '', grade: '', leave_year: '', nationality: '',
+    passport_no: '', contact: '', college: '', major: '', class_name: '',
+    bed_standard: '', funding_source: '', room_type: '', bed_no: '',
+    created_at_display: '', stay_status: 'pending_checkin', stay_status_label: '待入住',
+    check_in_at: '', check_out_at: '', remark: '',
 });
-const personRules = {
-    name: [{ required: true, message: '请填写姓名', trigger: 'blur' }],
-    student_no: [{ required: true, message: '请填写学号', trigger: 'blur' }],
-    gender: [{ required: true, message: '请选择性别', trigger: 'change' }],
-    room_id: [{ required: true, message: '请选择房间', trigger: 'change' }],
-    check_date: [{ required: true, message: '请选择日期', trigger: 'change' }],
-};
+// 选房间后带出楼层 / 房间编码
+const selectedRoom = computed(() => allRooms.value.find((r) => r.id === personForm.room_id) || {});
+const personRules = computed(() => {
+    const rules = {
+        name: [{ required: true, message: '请填写姓名', trigger: 'blur' }],
+        student_no: [{ required: true, message: '请填写学号', trigger: 'blur' }],
+        gender: [{ required: true, message: '请选择性别', trigger: 'change' }],
+        room_id: [{ required: true, message: '请选择房间', trigger: 'change' }],
+    };
+    if (personDialog.mode === 'transfer') {
+        rules.check_in_at = [{ required: true, message: '请选择调宿时间', trigger: 'change' }];
+    } else if (personDialog.mode === 'checkout') {
+        rules.check_out_at = [{ required: true, message: '请选择退宿时间', trigger: 'change' }];
+    }
+    return rules;
+});
 
 function resetPersonForm() {
     Object.assign(personForm, {
-        name: '', student_no: '', gender: '', room_id: null, check_date: new Date().toISOString().slice(0, 10),
-        access_action: '', student_category: '', college: '', major: '', remark: '',
+        name: '', student_no: '', gender: '', room_id: null,
+        student_category: '', student_status: '', grade: '', leave_year: '', nationality: '',
+        passport_no: '', contact: '', college: '', major: '', class_name: '',
+        bed_standard: '', funding_source: '', room_type: '', bed_no: '',
+        created_at_display: '', stay_status: 'pending_checkin', stay_status_label: '待入住',
+        check_in_at: '', check_out_at: '', remark: '',
     });
+    personForm.created_at_display = new Date().toLocaleString('zh-CN', { hour12: false }).replace(/\//g, '-');
 }
 
 async function openPersonShow(student) {
@@ -489,31 +566,46 @@ async function openPersonShow(student) {
     personDialog.showVisible = true;
 }
 
+/** 将详情字段回填到表单（安排入住全字段） */
+function fillPersonForm(d) {
+    Object.assign(personForm, {
+        name: d.name || '', student_no: d.student_no || '', gender: d.gender || '', room_id: d.room_id || null,
+        student_category: d.student_category || '', student_status: d.student_status || '',
+        grade: d.grade || '', leave_year: d.leave_year || '', nationality: d.nationality || '',
+        passport_no: d.passport_no || '', contact: d.contact || '', college: d.college || '',
+        major: d.major || '', class_name: d.class_name || '',
+        bed_standard: d.bed_standard ?? '', funding_source: d.funding_source || '', room_type: d.room_type || '',
+        bed_no: d.bed_no ?? '',
+        created_at_display: d.created_at || personForm.created_at_display,
+        stay_status: d.stay_status || 'pending_checkin', stay_status_label: d.stay_status_label || '待入住',
+        check_in_at: d.check_in_at || '', check_out_at: d.check_out_at || '', remark: d.remark || '',
+    });
+}
+
 /** 安排入住：room 存在则带出房间号；mode=checkin 走 store */
 async function openArrangeCheckin(room = null) {
     await ensureRooms();
     personDialog.mode = 'checkin';
+    personDialog.bizType = 'checkin';
     personDialog.editId = null;
     personDialog.formTitle = '安排入住';
     resetPersonForm();
+    personForm.check_in_at = new Date().toISOString().slice(0, 10);
     if (room) personForm.room_id = room.id;
     personDialog.formVisible = true;
 }
 
-/** 编辑人：复用 update 接口，带回档案字段 */
+/** 编辑人：复用 update 接口，带回全部档案字段 */
 async function openPersonEdit(student) {
     await ensureRooms();
     const res = await accommodationApi.show(student.id);
     const d = res.data || {};
     personDialog.mode = 'edit';
+    personDialog.bizType = d.biz_type || 'checkin';
     personDialog.editId = d.id;
     personDialog.formTitle = '编辑住宿信息';
     resetPersonForm();
-    Object.assign(personForm, {
-        name: d.name, student_no: d.student_no, gender: d.gender, room_id: d.room_id,
-        check_date: d.check_in_at || '', student_category: d.student_category || '',
-        college: d.college || '', major: d.major || '', remark: d.remark || '',
-    });
+    fillPersonForm(d);
     personDialog.formVisible = true;
 }
 
@@ -521,6 +613,7 @@ async function openPersonEdit(student) {
 async function openPersonTransfer(student, room) {
     await ensureRooms();
     personDialog.mode = 'transfer';
+    personDialog.bizType = 'transfer';
     personDialog.editId = student.id;
     personDialog.formTitle = '调宿';
     resetPersonForm();
@@ -535,12 +628,13 @@ async function openPersonTransfer(student, room) {
 async function openPersonCheckout(student, room) {
     await ensureRooms();
     personDialog.mode = 'checkout';
+    personDialog.bizType = 'checkout';
     personDialog.editId = student.id;
     personDialog.formTitle = '退宿';
     resetPersonForm();
     Object.assign(personForm, {
         name: student.name, student_no: student.student_no, gender: student.gender,
-        room_id: room?.id || null, access_action: '', remark: '',
+        room_id: room?.id || null, remark: '',
     });
     personDialog.formVisible = true;
 }
@@ -549,26 +643,57 @@ async function onPersonSave() {
     await personFormRef.value.validate();
     personDialog.saving = true;
     try {
-        const common = {
-            name: personForm.name, student_no: personForm.student_no, gender: personForm.gender,
+        // 安排入住全字段
+        const archive = {
             student_category: personForm.student_category || null,
-            college: personForm.college || null, major: personForm.major || null,
+            student_status: personForm.student_status || null,
+            grade: personForm.grade || null,
+            leave_year: personForm.leave_year ? Number(personForm.leave_year) : null,
+            nationality: personForm.nationality || null,
+            passport_no: personForm.passport_no || null,
+            contact: personForm.contact || null,
+            college: personForm.college || null,
+            major: personForm.major || null,
+            class_name: personForm.class_name || null,
+            bed_standard: personForm.bed_standard || null,
+            funding_source: personForm.funding_source || null,
+            room_type: personForm.room_type || null,
+            bed_no: personForm.bed_no ? Number(personForm.bed_no) : null,
             remark: personForm.remark || null,
         };
+        const common = {
+            name: personForm.name, student_no: personForm.student_no, gender: personForm.gender,
+            ...archive,
+        };
         if (personDialog.mode === 'checkin') {
-            await accommodationApi.store({ ...common, room_id: personForm.room_id, biz_type: 'checkin', check_in_at: personForm.check_date, is_procedure_done: false });
+            await accommodationApi.store({
+                ...common, room_id: personForm.room_id, biz_type: 'checkin',
+                check_in_at: personForm.check_in_at || null, check_out_at: personForm.check_out_at || null,
+                is_procedure_done: false,
+            });
         } else if (personDialog.mode === 'edit') {
-            await accommodationApi.update(personDialog.editId, { ...common, room_id: personForm.room_id, biz_type: 'checkin', check_in_at: personForm.check_date });
+            await accommodationApi.update(personDialog.editId, {
+                ...common, room_id: personForm.room_id, biz_type: personDialog.bizType,
+                check_in_at: personForm.check_in_at || null, check_out_at: personForm.check_out_at || null,
+            });
         } else if (personDialog.mode === 'transfer') {
-            await accommodationApi.transfer(personDialog.editId, { room_id: personForm.room_id, check_in_at: personForm.check_date });
+            await accommodationApi.transfer(personDialog.editId, { room_id: personForm.room_id, check_in_at: personForm.check_in_at });
         } else if (personDialog.mode === 'checkout') {
-            await accommodationApi.checkout(personDialog.editId, { check_out_at: personForm.check_date, access_action: personForm.access_action || null });
+            await accommodationApi.checkout(personDialog.editId, { check_out_at: personForm.check_out_at });
         }
         ElMessage.success('已保存');
         personDialog.formVisible = false;
         refreshBeds();
     } catch (e) {
-        ElMessage.error(e?.message || '保存失败');
+        if (e?.data?.errors) {
+            const errs = e.data.errors;
+            personFormRef.value.fields?.forEach((f) => {
+                const msg = errs[f.prop]?.[0];
+                if (msg) { f.validateMessage = msg; f.validateState = 'error'; }
+            });
+        } else {
+            ElMessage.error(e?.message || '保存失败');
+        }
     } finally {
         personDialog.saving = false;
     }

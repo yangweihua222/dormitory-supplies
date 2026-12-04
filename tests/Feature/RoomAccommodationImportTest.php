@@ -144,4 +144,42 @@ class RoomAccommodationImportTest extends TestCase
         $co->assertOk()->assertJsonPath('code', 0);
         $this->assertDatabaseHas('accommodations', ['id' => $newId, 'status' => 'moved_out', 'access_action' => 'cancel']);
     }
+
+    public function test_people_all_order_unfinished_first_and_stay_status(): void
+    {
+        $admin = $this->adminUser();
+        $room = $this->room('601');
+        // 已完成一条（入住时间更早），未完成一条（入住时间更晚）：不传 tab 时未完成应排在前面
+        Accommodation::create(['room_id' => $room->id, 'student_no' => 'D1', 'name' => '已办', 'gender' => 'male', 'biz_type' => 'checkin', 'status' => 'living', 'is_procedure_done' => true, 'check_in_at' => '2026-01-01']);
+        Accommodation::create(['room_id' => $room->id, 'student_no' => 'U1', 'name' => '未办', 'gender' => 'male', 'biz_type' => 'checkin', 'status' => 'living', 'is_procedure_done' => false, 'check_in_at' => '2026-06-01']);
+
+        $all = $this->actingAs($admin)->getJson('/api/accommodations/people');
+        $all->assertOk()->assertJsonPath('code', 0);
+        $this->assertCount(2, $all->json('data.list'));
+        $this->assertSame('未办', $all->json('data.list.0.name')); // 未完成优先
+        $this->assertSame('待入住', $all->json('data.list.0.stay_status_label'));
+        $this->assertSame('正常入住', $all->json('data.list.1.stay_status_label'));
+    }
+
+    public function test_store_persists_full_archive_fields(): void
+    {
+        $admin = $this->adminUser();
+        $room = $this->room('701');
+        $res = $this->actingAs($admin)->postJson('/api/accommodations', [
+            'room_id' => $room->id, 'student_no' => 'A1', 'name' => '全字段', 'gender' => 'female',
+            'biz_type' => 'checkin', 'check_in_at' => '2026-09-01',
+            'student_category' => '本科', 'student_status' => '在读', 'grade' => '2026',
+            'leave_year' => 2030, 'nationality' => '中国', 'passport_no' => 'P123',
+            'contact' => '13800000000', 'college' => '国际学院', 'major' => '临床医学',
+            'class_name' => '1班', 'bed_standard' => 1200, 'funding_source' => '自费',
+            'room_type' => '三人间', 'bed_no' => 3, 'remark' => '测试备注',
+        ]);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $id = $res->json('data.id');
+        $this->assertDatabaseHas('accommodations', [
+            'id' => $id, 'student_status' => '在读', 'nationality' => '中国',
+            'passport_no' => 'P123', 'class_name' => '1班', 'bed_no' => 3, 'room_type' => '三人间',
+        ]);
+        $this->assertSame('待入住', $res->json('data.stay_status_label')); // 默认待入住
+    }
 }
