@@ -144,6 +144,22 @@
           </div>
         </div>
         <div class="rg-beds-tip">床位号与学生信息取自住宿信息表；历史数据未登记床位号的按在住记录顺序占位。</div>
+
+        <div class="rg-room-info">
+          <div class="rg-sec-t">房源信息（房源信息.xlsx 字段）</div>
+          <el-descriptions :column="1" border size="small" class="rg-field-tbl">
+            <el-descriptions-item label="房间号">{{ bedsInfo.room?.room_no ?? '—' }}</el-descriptions-item>
+            <el-descriptions-item label="房间性别">{{ bedsInfo.room?.gender || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="床位数">{{ bedsInfo.room?.beds ?? '—' }}</el-descriptions-item>
+            <el-descriptions-item label="住宿标准">{{ bedsInfo.room?.lodging_standard ?? '—' }}</el-descriptions-item>
+            <el-descriptions-item label="宿舍类型名称">{{ bedsInfo.room?.dorm_type || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="楼层">{{ bedsInfo.room?.floor != null ? bedsInfo.room.floor + ' 层' : '—' }}</el-descriptions-item>
+            <el-descriptions-item label="房间面积(平米)">{{ bedsInfo.room?.area || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="是否加长床位">{{ bedsInfo.room?.extended_bed ? '是' : '否' }}</el-descriptions-item>
+            <el-descriptions-item label="修改人">{{ bedsInfo.room?.updated_by_name || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="修改时间">{{ bedsInfo.room?.updated_at || '—' }}</el-descriptions-item>
+          </el-descriptions>
+        </div>
       </div>
     </el-dialog>
   </div>
@@ -346,5 +362,10 @@ onMounted(async () => {
 .rg-bed-line{font-size:11px;color:var(--text-muted)}
 .rg-bed-free{font-size:12px;color:var(--text-muted)}
 .rg-beds-tip{font-size:12px;color:var(--text-muted);margin-top:14px;padding-top:12px;border-top:1px dashed var(--line,#ebeef5)}
+/* 房源信息表（xlsx 字段） */
+.rg-room-info{margin-top:18px}
+.rg-sec-t{font-size:14px;font-weight:700;padding-left:9px;border-left:3px solid var(--primary,#409eff);line-height:1.2;margin-bottom:12px}
+.rg-field-tbl :deep(.el-descriptions__label){width:150px;background:#f7f8fa;color:var(--text-muted);font-weight:500}
+.rg-field-tbl :deep(.el-descriptions__content){color:var(--text-primary,#303133)}
 @media(max-width:1000px){.rg-stats{grid-template-columns:repeat(3,1fr)}.rg-legend{margin-left:0}}
 </style>
