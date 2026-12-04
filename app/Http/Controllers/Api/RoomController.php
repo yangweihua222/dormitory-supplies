@@ -159,6 +159,7 @@ class RoomController extends Controller
             if (!$a && $fallbackIdx < count($noBed)) {
                 $a = $noBed[$fallbackIdx++];
             }
+            $stayInfo = $a?->stayStatusInfo();
             $beds[] = [
                 'bed_no' => $i,
                 'occupied' => (bool) $a,
@@ -174,6 +175,8 @@ class RoomController extends Controller
                     'major' => $a->major,
                     'check_in_at' => $a->check_in_at?->format('Y-m-d'),
                     'is_procedure_done' => (bool) $a->is_procedure_done,
+                    'stay_status' => $stayInfo['status'],
+                    'stay_status_label' => $stayInfo['label'],
                 ] : null,
             ];
         }

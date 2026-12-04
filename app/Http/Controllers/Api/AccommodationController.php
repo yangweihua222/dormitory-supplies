@@ -941,34 +941,10 @@ class AccommodationController extends Controller
 
     private function toRow(Accommodation $a): array
     {
-        // 住宿状态（优先按客观事实派生，退宿流程两阶段）：
-        //   ① 退宿时间已到期(<=今天) 或 status=moved_out → 已退宿（释放床位）
-        //   ② 填了退宿时间但未到期 → 待退宿（仍占床位）
-        //   ③ 否则取安排入住时手选的 stay_status
-        //   ④ 旧数据无手选值时按规则兜底：办完手续且有入住时间→正常入住，否则→待入住
-        $labelMap = [
-            'pending_checkin' => '待入住',
-            'normal' => '正常入住',
-            'pending_checkout' => '待退宿',
-            'moved_out' => '已退宿',
-        ];
-        $checkOutDue = $a->check_out_at && ! $a->check_out_at->gt(Carbon::today());
-        if ($a->status === AccommodationStatus::MOVED_OUT || $checkOutDue) {
-            $stayStatus = 'moved_out';
-            $stayStatusLabel = '已退宿';
-        } elseif ($a->check_out_at) {
-            $stayStatus = 'pending_checkout';
-            $stayStatusLabel = '待退宿';
-        } elseif ($a->stay_status && isset($labelMap[$a->stay_status]) && $a->stay_status !== 'moved_out') {
-            $stayStatus = $a->stay_status;
-            $stayStatusLabel = $labelMap[$a->stay_status];
-        } elseif ($a->is_procedure_done && $a->check_in_at) {
-            $stayStatus = 'normal';
-            $stayStatusLabel = '正常入住';
-        } else {
-            $stayStatus = 'pending_checkin';
-            $stayStatusLabel = '待入住';
-        }
+        // 住宿状态派生统一走模型方法（与房间床位窗 beds() 同口径）
+        $stayInfo = $a->stayStatusInfo();
+        $stayStatus = $stayInfo['status'];
+        $stayStatusLabel = $stayInfo['label'];
 
         return [
             'id' => $a->id,

@@ -65,6 +65,37 @@ class Accommodation extends Model
     }
 
     /**
+     * 住宿状态（派生）：返回 [status, label]。
+     * ① 退宿到期(<=今天) 或 status=moved_out → 已退宿；② 填了退宿时间未到期 → 待退宿；
+     * ③ 否则取安排入住时手选的 stay_status；④ 旧数据无手选值时按手续/入住时间兜底。
+     * 列表(toRow) 与 房间床位窗(beds) 共用此口径。
+     */
+    public function stayStatusInfo(): array
+    {
+        $labelMap = [
+            'pending_checkin' => '待入住',
+            'normal' => '正常入住',
+            'pending_checkout' => '待退宿',
+            'moved_out' => '已退宿',
+        ];
+        $checkOutDue = $this->check_out_at && ! $this->check_out_at->gt(Carbon::today());
+        if ($this->status === AccommodationStatus::MOVED_OUT || $checkOutDue) {
+            return ['status' => 'moved_out', 'label' => '已退宿'];
+        }
+        if ($this->check_out_at) {
+            return ['status' => 'pending_checkout', 'label' => '待退宿'];
+        }
+        if ($this->stay_status && isset($labelMap[$this->stay_status]) && $this->stay_status !== 'moved_out') {
+            return ['status' => $this->stay_status, 'label' => $labelMap[$this->stay_status]];
+        }
+        if ($this->is_procedure_done && $this->check_in_at) {
+            return ['status' => 'normal', 'label' => '正常入住'];
+        }
+
+        return ['status' => 'pending_checkin', 'label' => '待入住'];
+    }
+
+    /**
      * 是否可交接（需求 §5.2.4）
      * - 手续已完成 → 置灰
      * - 交接待办已被值班人员点「完成」→ 置灰

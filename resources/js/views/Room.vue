@@ -152,7 +152,7 @@
           <div v-for="b in bedsInfo.bed_list" :key="b.bed_no" class="rg-bed"
                :class="b.occupied ? 'used' : 'free'">
             <template v-if="b.occupied && b.student">
-              <div class="rg-bed-no">床位 {{ b.bed_no }} · {{ b.student.is_procedure_done ? '办理完成' : '未完成' }}</div>
+              <div class="rg-bed-no">床位 {{ b.bed_no }} · {{ b.student.stay_status_label || '待入住' }}</div>
               <div class="rg-bed-name">{{ b.student.name }}
                 <span class="rg-bed-sex">{{ b.student.gender_label || b.student.gender }}</span></div>
               <div class="rg-bed-line">{{ b.student.student_no }}</div>

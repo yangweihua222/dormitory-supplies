@@ -107,6 +107,7 @@ class RoomGridTest extends TestCase
         $this->assertCount(4, $list);
         $this->assertTrue($list[0]['occupied']);
         $this->assertSame('张三', $list[0]['student']['name']);
+        $this->assertSame('待入住', $list[0]['student']['stay_status_label']); // 床位窗显示住宿状态（派生默认待入住）
         $this->assertFalse($list[1]['occupied']);
         $this->assertSame('李四', $list[2]['student']['name']);
         $this->assertSame(2, $res->json('data.occupied'));
