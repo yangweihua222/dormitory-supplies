@@ -46,8 +46,8 @@ class RoomGridTest extends TestCase
         $full = $this->room(['room_no' => '303', 'beds' => 2]);
         $this->living($full, '学生乙');
         $this->living($full, '学生丙');
-        // 已取消禁用态：dorm_type=不可用 的房间按在住情况正常计算（0 入住 → 空房）
-        $this->room(['room_no' => '304', 'dorm_type' => '不可用', 'beds' => 4]);
+        // 宿舍类型不影响三态计算（任意类型、0 入住 → 空房）
+        $this->room(['room_no' => '304', 'dorm_type' => '晾衣室', 'beds' => 4]);
 
         $res = $this->actingAs($admin)->getJson('/api/rooms/grid');
         $res->assertOk()->assertJsonPath('code', 0);
