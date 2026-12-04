@@ -19,6 +19,8 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -248,24 +250,35 @@ class AccommodationController extends Controller
      */
     private function writeFlow(Accommodation $a, string $action, ?string $actionAt, array $extra = []): void
     {
-        $labelMap = ['checkin' => '入住', 'transfer' => '调宿', 'checkout' => '退宿'];
-        AccommodationFlow::create([
-            'accommodation_id' => $a->id,
-            'student_no' => $a->student_no,
-            'name' => $a->name,
-            'action' => $action,
-            'action_label' => $labelMap[$action] ?? $action,
-            'room_id' => $a->room_id,
-            'room_no' => $extra['room_no'] ?? $a->room?->room_no,
-            'from_room_no' => $extra['from_room_no'] ?? $a->original_room_no,
-            'action_at' => $actionAt,
-            'operator' => request()->user()?->username,
-            'is_belongings_cleared' => $extra['is_belongings_cleared'] ?? null,
-            'furniture_state' => $extra['furniture_state'] ?? null,
-            'has_transfer_application' => $extra['has_transfer_application'] ?? null,
-            'has_checkout_order' => $extra['has_checkout_order'] ?? null,
-            'remark' => $extra['remark'] ?? $a->remark,
-        ]);
+        // 流水是「只记录、暂不展示」的辅助功能，绝不能因它失败而阻断调宿/退宿主业务。
+        // 典型场景：线上尚未执行建表 SQL（accommodation_flows 不存在）。此时记日志跳过即可。
+        try {
+            if (! Schema::hasTable('accommodation_flows')) {
+                Log::warning('住宿流水表不存在，跳过流水记录：accommodation_flows');
+                return;
+            }
+            $labelMap = ['checkin' => '入住', 'transfer' => '调宿', 'checkout' => '退宿'];
+            AccommodationFlow::create([
+                'accommodation_id' => $a->id,
+                'student_no' => $a->student_no,
+                'name' => $a->name,
+                'action' => $action,
+                'action_label' => $labelMap[$action] ?? $action,
+                'room_id' => $a->room_id,
+                'room_no' => $extra['room_no'] ?? $a->room?->room_no,
+                'from_room_no' => $extra['from_room_no'] ?? $a->original_room_no,
+                'action_at' => $actionAt,
+                'operator' => request()->user()?->username,
+                'is_belongings_cleared' => $extra['is_belongings_cleared'] ?? null,
+                'furniture_state' => $extra['furniture_state'] ?? null,
+                'has_transfer_application' => $extra['has_transfer_application'] ?? null,
+                'has_checkout_order' => $extra['has_checkout_order'] ?? null,
+                'remark' => $extra['remark'] ?? $a->remark,
+            ]);
+        } catch (\Throwable $e) {
+            // 任何流水写入异常都只记录、不影响主流程
+            Log::warning('住宿流水写入失败（不影响主业务）：'.$e->getMessage());
+        }
     }
 
     /** GET /api/accommodations/rooms/{room}/detail 该房间当前在住学生 */

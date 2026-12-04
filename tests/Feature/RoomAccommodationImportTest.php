@@ -7,6 +7,7 @@ use App\Models\Room;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Schema;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -290,5 +291,36 @@ class RoomAccommodationImportTest extends TestCase
             'accommodation_id' => $res->json('data.id'), 'student_no' => 'I1',
             'action' => 'checkin', 'action_label' => '入住', 'operator' => $admin->username,
         ]);
+    }
+
+    public function test_transfer_and_checkout_succeed_even_if_flow_table_missing(): void
+    {
+        $admin = $this->adminUser();
+        $r1 = $this->room('911');
+        $r2 = $this->room('912');
+        $a = Accommodation::create([
+            'room_id' => $r1->id, 'student_no' => 'M1', 'name' => '无流水表', 'gender' => 'male',
+            'biz_type' => 'checkin', 'status' => 'living', 'check_in_at' => '2026-01-01',
+        ]);
+
+        // 模拟线上未执行建表 SQL：流水表不存在
+        Schema::dropIfExists('accommodation_flows');
+        $this->assertFalse(Schema::hasTable('accommodation_flows'));
+
+        // 调宿仍成功（流水写不进去只记日志，不阻断主业务）
+        $tr = $this->actingAs($admin)->postJson("/api/accommodations/{$a->id}/transfer", [
+            'room_id' => $r2->id, 'check_in_at' => Carbon::today()->toDateString(),
+        ]);
+        $tr->assertOk()->assertJsonPath('code', 0);
+        $this->assertDatabaseHas('accommodations', ['id' => $tr->json('data.id'), 'room_id' => $r2->id]);
+
+        // 退宿仍成功（用调宿生成的新在住记录）
+        $newId = $tr->json('data.id');
+        $co = $this->actingAs($admin)->postJson("/api/accommodations/{$newId}/checkout", [
+            'check_out_at' => Carbon::today()->addDays(2)->toDateString(),
+        ]);
+        $co->assertOk()->assertJsonPath('code', 0);
+        $this->assertDatabaseHas('accommodations', ['id' => $newId, 'status' => 'living']);
+        $this->assertNotNull(Accommodation::find($newId)->check_out_at); // 退宿时间已写入（底层 status 仍 living = 待退宿占床）
     }
 }
