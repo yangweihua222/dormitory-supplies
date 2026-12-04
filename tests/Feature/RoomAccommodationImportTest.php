@@ -1,0 +1,147 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Accommodation;
+use App\Models\Room;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Tests\TestCase;
+
+/**
+ * 房源/住宿导入导出 + 住宿按人列表 + 单人详情 + 调宿/退宿。
+ */
+class RoomAccommodationImportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function room(string $no, int $beds = 4): Room
+    {
+        return Room::create([
+            'room_code' => $no, 'room_no' => $no, 'type' => 'dorm', 'beds' => $beds,
+            'floor' => 3, 'gender' => '男', 'dorm_type' => '学生宿舍',
+        ]);
+    }
+
+    /** 造一个 xlsx UploadedFile：第一维为行，每个元素为单元格值数组 */
+    private function xlsx(array $rows, string $name = 'import.xlsx'): UploadedFile
+    {
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        foreach ($rows as $r => $row) {
+            foreach ($row as $c => $v) {
+                $sheet->setCellValue(Coordinate::stringFromColumnIndex($c + 1).($r + 1), $v);
+            }
+        }
+        $path = tempnam(sys_get_temp_dir(), 'xlsx').'.xlsx';
+        (new Xlsx($spreadsheet))->save($path);
+
+        return new UploadedFile($path, $name, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
+    }
+
+    public function test_room_import_creates_rooms_and_skips_duplicates(): void
+    {
+        $admin = $this->adminUser();
+        $rows = [
+            ['房间号', '房间性别', '床位数', '住宿标准', '宿舍类型名称', '楼层', '房间面积(平米)', '是否加长床位', '修改人', '修改时间'],
+            ['501', '男', 4, 1200, '学生宿舍', 5, 20, '否', '张杨', '2026-08-12 13:10:05'],
+            ['502', '女', 6, 7500, '留学生2人间', 5, 30, '是', '刘天骄', ''],
+            ['501', '男', 4, 1200, '学生宿舍', 5, 20, '否', '张杨', ''], // 重复
+        ];
+
+        $res = $this->actingAs($admin)->post('/api/rooms/import', ['file' => $this->xlsx($rows)]);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $this->assertSame(2, $res->json('data.imported'));
+        $this->assertSame(1, $res->json('data.skipped'));
+        $this->assertDatabaseHas('rooms', ['room_no' => '501', 'beds' => 4, 'extended_bed' => 0, 'updated_by_name' => '张杨']);
+        $this->assertDatabaseHas('rooms', ['room_no' => '502', 'beds' => 6, 'extended_bed' => 1]);
+    }
+
+    public function test_accommodation_import_defaults_procedure_done_false_and_maps_fields(): void
+    {
+        $admin = $this->adminUser();
+        $room = $this->room('302');
+        // 原始底稿：第1行枚举说明、第2行表头、第3行起数据
+        $rows = [
+            ['学号', '姓名', '性别', ...array_fill(0, 23, '')], // 枚举说明行（首列为"学号"会被当表头！改为说明文字）
+        ];
+        $rows[0] = ['说明', '本科、硕士、博士', ...array_fill(0, 23, '')];
+        $rows[1] = ['学号', '姓名', '性别', '学生类别', '学生状态', '年级', '离校年度', '国籍', '护照号',
+            '联系方式', '学院', '专业', '学制', '班级', '楼层', '房间编码', '房间号', '床位号',
+            '入/退时间', '住宿状态', '床位标准', '经费来源', '房间类型', '操作人', '录入日期', '备注'];
+        $rows[2] = ['112026040030', '朱慈航', '男', '博士', '', '2026', '2029', '', '', '',
+            '基础医学院', '生物化学与分子生物学', '', '', '3', 'bhil0302', '302', '1',
+            '2026-08-12 13:10:05', '正常', '1200', '', '', '刘天骄', '2026-08-12 13:10:05', '硕转博'];
+
+        $res = $this->actingAs($admin)->post('/api/accommodations/import', ['file' => $this->xlsx($rows)]);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $this->assertSame(1, $res->json('data.imported'));
+        $this->assertDatabaseHas('accommodations', [
+            'room_id' => $room->id,
+            'student_no' => '112026040030',
+            'name' => '朱慈航',
+            'gender' => 'male',
+            'bed_no' => 1,
+            'student_category' => '博士',
+            'college' => '基础医学院',
+            'major' => '生物化学与分子生物学',
+            'leave_year' => 2029,
+            'is_procedure_done' => 0,
+        ]);
+    }
+
+    public function test_people_list_filters_by_procedure_tab_and_keyword(): void
+    {
+        $admin = $this->adminUser();
+        $room = $this->room('401');
+        Accommodation::create(['room_id' => $room->id, 'student_no' => 'S1', 'name' => '张三', 'gender' => 'male', 'biz_type' => 'checkin', 'status' => 'living', 'is_procedure_done' => false]);
+        Accommodation::create(['room_id' => $room->id, 'student_no' => 'S2', 'name' => '李四', 'gender' => 'female', 'biz_type' => 'checkin', 'status' => 'living', 'is_procedure_done' => true]);
+
+        $todo = $this->actingAs($admin)->getJson('/api/accommodations/people?tab=todo');
+        $todo->assertOk()->assertJsonPath('code', 0);
+        $this->assertSame('张三', $todo->json('data.list.0.name'));
+        $this->assertCount(1, $todo->json('data.list'));
+
+        $done = $this->actingAs($admin)->getJson('/api/accommodations/people?tab=done');
+        $this->assertSame('李四', $done->json('data.list.0.name'));
+
+        $kw = $this->actingAs($admin)->getJson('/api/accommodations/people?tab=todo&keyword=张三');
+        $this->assertCount(1, $kw->json('data.list'));
+        $kw2 = $this->actingAs($admin)->getJson('/api/accommodations/people?tab=todo&keyword=S2');
+        $this->assertCount(0, $kw2->json('data.list')); // S2 是 done
+    }
+
+    public function test_show_detail_and_checkout_and_transfer(): void
+    {
+        $admin = $this->adminUser();
+        $r1 = $this->room('501', 4);
+        $r2 = $this->room('502', 4);
+        $a = Accommodation::create([
+            'room_id' => $r1->id, 'student_no' => 'S9', 'name' => '王五', 'gender' => 'male',
+            'biz_type' => 'checkin', 'status' => 'living', 'student_category' => '硕士', 'bed_no' => 2,
+        ]);
+
+        // 详情含档案字段
+        $detail = $this->actingAs($admin)->getJson("/api/accommodations/{$a->id}");
+        $detail->assertOk()->assertJsonPath('data.student_category', '硕士');
+
+        // 调宿：原记录 moved_out，新房间新增 living，无原房间号
+        $tr = $this->actingAs($admin)->postJson("/api/accommodations/{$a->id}/transfer", [
+            'room_id' => $r2->id, 'check_in_at' => '2026-09-01',
+        ]);
+        $tr->assertOk()->assertJsonPath('code', 0);
+        $this->assertDatabaseHas('accommodations', ['id' => $a->id, 'status' => 'moved_out']);
+        $this->assertDatabaseHas('accommodations', ['room_id' => $r2->id, 'student_no' => 'S9', 'status' => 'living', 'original_room_no' => null]);
+
+        // 退宿：对新的在住记录退宿
+        $newId = $tr->json('data.id');
+        $co = $this->actingAs($admin)->postJson("/api/accommodations/{$newId}/checkout", [
+            'check_out_at' => '2026-10-01', 'access_action' => 'cancel',
+        ]);
+        $co->assertOk()->assertJsonPath('code', 0);
+        $this->assertDatabaseHas('accommodations', ['id' => $newId, 'status' => 'moved_out', 'access_action' => 'cancel']);
+    }
+}

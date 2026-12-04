@@ -10,6 +10,10 @@ use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
  * 房源管理（需求 §5.1）
@@ -126,7 +130,7 @@ class RoomController extends Controller
             ->where('status', 'living')
             ->orderBy('bed_no')
             ->orderBy('id')
-            ->get(['id', 'name', 'student_no', 'gender', 'nationality', 'bed_no']);
+            ->get(); // 取全字段：床位窗需要 id + 完整档案以做详情/删人/调宿/退宿
 
         $byBed = [];
         $noBed = [];
@@ -149,10 +153,16 @@ class RoomController extends Controller
                 'bed_no' => $i,
                 'occupied' => (bool) $a,
                 'student' => $a ? [
+                    'id' => $a->id,
                     'name' => $a->name,
                     'student_no' => $a->student_no,
                     'gender' => $a->gender,
+                    'gender_label' => $a->gender === 'male' ? '男' : ($a->gender === 'female' ? '女' : null),
                     'nationality' => $a->nationality,
+                    'student_category' => $a->student_category,
+                    'college' => $a->college,
+                    'major' => $a->major,
+                    'check_in_at' => $a->check_in_at?->format('Y-m-d'),
                 ] : null,
             ];
         }
@@ -198,6 +208,227 @@ class RoomController extends Controller
             'dorm_types' => self::DORM_TYPES,
             'floors' => Room::whereNotNull('floor')->distinct()->orderBy('floor')->pluck('floor')->all(),
         ]);
+    }
+
+    /** 房源 xlsx 列顺序（与 新版-房源信息.xlsx 的 10 列一致，修改时间由系统记录不导入） */
+    private const ROOM_IMPORT_HEADERS = [
+        '房间号', '房间性别', '床位数', '住宿标准', '宿舍类型名称',
+        '楼层', '房间面积(平米)', '是否加长床位', '修改人', '修改时间',
+    ];
+
+    /** GET /api/rooms/template 下载房源导入模板 */
+    public function template()
+    {
+        $headers = self::ROOM_IMPORT_HEADERS;
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('房源导入');
+        foreach ($headers as $i => $h) {
+            $sheet->setCellValue($this->colLetter($i + 1).'1', $h);
+        }
+        $headerStyle = $sheet->getStyle('A1:'.$this->colLetter(count($headers)).'1');
+        $headerStyle->getFont()->setBold(true);
+        $headerStyle->getFill()->setFillType(Fill::FILL_SOLID)
+            ->getStartColor()->setARGB('FFD9E1F2');
+        foreach (range(1, count($headers)) as $c) {
+            $sheet->getColumnDimension($this->colLetter($c))->setWidth(18);
+        }
+
+        $notes = $spreadsheet->createSheet();
+        $notes->setTitle('导入说明');
+        $lines = [
+            '房源 Excel 导入说明',
+            '',
+            '1. 请按「房源导入」页的列顺序填写，不要增删列、不要改列名。',
+            '2. 表头（第 1 行）为字段名，请勿删除；数据从第 2 行开始填写。',
+            '3. 必填：房间号、床位数；房间号不可重复（重复的行会跳过）。',
+            '4. 房间性别填「男」或「女」；宿舍类型按页面下拉的 9 种之一填写。',
+            '5. 是否加长床位填「是」或「否」；楼层、面积、住宿标准填数字。',
+            '6. 修改人/修改时间可填，留空则系统自动记录当前操作人与导入时间。',
+        ];
+        foreach ($lines as $i => $line) {
+            $notes->setCellValue('A'.($i + 1), $line);
+        }
+        $notes->getStyle('A1')->getFont()->setBold(true);
+        $notes->getColumnDimension('A')->setWidth(90);
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            (new Xlsx($spreadsheet))->save('php://output');
+            $spreadsheet->disconnectWorksheets();
+        }, '房源导入模板.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    /** POST /api/rooms/import 导入房源（列序见 ROOM_IMPORT_HEADERS；按 room_no 判重跳过） */
+    public function import(Request $request): JsonResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,xls'],
+        ], [
+            'file.required' => '请选择要导入的 Excel 文件',
+            'file.mimes' => '仅支持 .xlsx / .xls 格式文件',
+        ]);
+
+        try {
+            $spreadsheet = IOFactory::load($request->file('file')->getRealPath());
+        } catch (\Throwable $e) {
+            return $this->fail(5002, '文件无法解析，请按模板列顺序填写后再上传');
+        }
+
+        $rows = $spreadsheet->getSheet(0)->toArray(null, true, true, true);
+
+        $imported = 0;
+        $skipped = 0;
+        $errors = [];
+        $userName = $request->user()?->username;
+
+        foreach ($rows as $line => $row) {
+            if ($line === 1) {
+                continue; // 表头
+            }
+            $roomNo = trim((string) ($row['A'] ?? ''));
+            $bedsRaw = $row['C'] ?? null;
+            if ($roomNo === '' && ($bedsRaw === null || $bedsRaw === '')) {
+                continue; // 空行
+            }
+            if ($roomNo === '') {
+                $errors[] = "第{$line}行：房间号为空";
+
+                continue;
+            }
+            if (! is_numeric($bedsRaw)) {
+                $errors[] = "第{$line}行：床位数不是数字";
+
+                continue;
+            }
+            if (Room::withTrashed()->where('room_no', $roomNo)->exists()) {
+                $skipped++;
+
+                continue; // 判重跳过
+            }
+
+            $gender = trim((string) ($row['B'] ?? ''));
+            $extRaw = $row['H'] ?? null;
+            $extended = in_array(trim((string) $extRaw), ['是', '1', 'true', 'TRUE'], true);
+
+            Room::create([
+                'room_code' => $roomNo,
+                'room_no' => $roomNo,
+                'type' => 'dorm',
+                'beds' => (int) $bedsRaw,
+                'gender' => $gender !== '' ? $gender : null,
+                'lodging_standard' => is_numeric($row['D'] ?? null) ? $row['D'] : null,
+                'dorm_type' => trim((string) ($row['E'] ?? '')) ?: null,
+                'floor' => is_numeric($row['F'] ?? null) ? (int) $row['F'] : null,
+                'area' => is_numeric($row['G'] ?? null) ? $row['G'] : null,
+                'extended_bed' => $extended,
+                'updated_by_name' => trim((string) ($row['I'] ?? '')) ?: $userName,
+                'created_at' => $this->normalizeDateTime($row['J'] ?? null) ?? now(),
+                'updated_at' => $this->normalizeDateTime($row['J'] ?? null) ?? now(),
+            ]);
+            $imported++;
+        }
+
+        $msg = "已导入 {$imported} 条";
+        if ($skipped) {
+            $msg .= "，跳过重复 {$skipped} 条";
+        }
+
+        return $this->ok(['imported' => $imported, 'skipped' => $skipped, 'errors' => $errors], $msg);
+    }
+
+    /** GET /api/rooms/export 导出房源（按当前筛选条件） */
+    public function export(Request $request)
+    {
+        $query = Room::query();
+        if ($floor = $request->input('floor')) {
+            $query->where('floor', $floor);
+        }
+        if ($gender = $request->input('gender')) {
+            $query->where('gender', $gender);
+        }
+        if ($dormType = $request->input('dorm_type')) {
+            $query->where('dorm_type', $dormType);
+        }
+        if ($kw = trim((string) $request->input('room_no', ''))) {
+            $query->where('room_no', 'like', "%{$kw}%");
+        }
+        $rows = $query->orderBy('floor')->orderBy('room_no')->get();
+
+        $headers = self::ROOM_IMPORT_HEADERS;
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        foreach ($headers as $i => $h) {
+            $sheet->setCellValue($this->colLetter($i + 1).'1', $h);
+        }
+        $headerStyle = $sheet->getStyle('A1:'.$this->colLetter(count($headers)).'1');
+        $headerStyle->getFont()->setBold(true);
+        $headerStyle->getFill()->setFillType(Fill::FILL_SOLID)
+            ->getStartColor()->setARGB('FFD9E1F2');
+
+        foreach ($rows as $r => $row) {
+            $values = [
+                $row->room_no,
+                $row->gender,
+                $row->beds,
+                $row->lodging_standard,
+                $row->dorm_type,
+                $row->floor,
+                $row->area,
+                $row->extended_bed ? '是' : '否',
+                $row->updated_by_name,
+                $row->updated_at?->format('Y-m-d H:i:s'),
+            ];
+            foreach ($values as $c => $v) {
+                $sheet->setCellValue($this->colLetter($c + 1).($r + 2), $v);
+            }
+        }
+        foreach (range(1, count($headers)) as $c) {
+            $sheet->getColumnDimension($this->colLetter($c))->setWidth(18);
+        }
+
+        $filename = '房源信息导出_'.now()->format('Ymd_His').'.xlsx';
+        ob_start();
+        (new Xlsx($spreadsheet))->save('php://output');
+        $content = ob_get_clean();
+
+        return response($content, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => "attachment; filename*=UTF-8''".rawurlencode($filename),
+        ]);
+    }
+
+    /** Excel 日期/时间归一化：支持日期单元格 / 序列号 / 字符串 */
+    private function normalizeDateTime(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('Y-m-d H:i:s');
+        }
+        if (is_numeric($value)) {
+            return gmdate('Y-m-d H:i:s', (int) (($value - 25569) * 86400));
+        }
+        try {
+            return (new \DateTimeImmutable(str_replace(['/', '.'], '-', trim((string) $value))))->format('Y-m-d H:i:s');
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /** 1 → A，27 → AA */
+    private function colLetter(int $column): string
+    {
+        $letter = '';
+        while ($column > 0) {
+            $mod = ($column - 1) % 26;
+            $letter = chr(65 + $mod).$letter;
+            $column = intdiv($column - $mod, 26);
+        }
+
+        return $letter;
     }
 
     /**

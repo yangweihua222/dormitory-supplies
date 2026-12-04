@@ -42,6 +42,25 @@
         <el-input v-model.trim="gq.room_no" placeholder="搜索" clearable style="width:130px" @keyup.enter="loadGrid" />
       </div>
       <el-button type="primary" @click="loadGrid"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
+      <el-dropdown @command="onImportCommand">
+        <el-button>导入<QtIcon name="chevron" :size="12" /></el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="room">导入房源（excel）</el-dropdown-item>
+            <el-dropdown-item command="person">导入住宿人（excel）</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+      <el-dropdown @command="onRoomExportCommand">
+        <el-button>导出<QtIcon name="chevron" :size="12" /></el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="room">导出房源</el-dropdown-item>
+            <el-dropdown-item command="person">导出住宿人</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+      <el-button type="primary" plain @click="openArrangeCheckin"><QtIcon name="plus" :size="13" />&nbsp;安排入住</el-button>
       <el-button type="primary" @click="openCreate"><QtIcon name="plus" :size="13" />&nbsp;添加房源</el-button>
       <div class="rg-legend">
         <span><i class="rg-dot s-partial"></i>未住满</span>
@@ -118,6 +137,7 @@
           <span>房间 {{ bedsInfo.room_no }}</span>
           <el-tag size="small" type="info">{{ bedsInfo.occupied }} / {{ bedsInfo.beds }} 已住</el-tag>
           <span class="rg-beds-ops">
+            <el-button size="small" type="success" plain @click="openArrangeCheckin(bedsInfo.room)">安排入住</el-button>
             <el-button size="small" type="primary" plain @click="openEdit(bedsInfo.room)">编辑房源</el-button>
             <el-button size="small" type="danger" plain @click="onDelete(bedsInfo.room)">删除房源</el-button>
           </span>
@@ -130,9 +150,16 @@
             <template v-if="b.occupied && b.student">
               <div class="rg-bed-no">床位 {{ b.bed_no }} · 已住</div>
               <div class="rg-bed-name">{{ b.student.name }}
-                <span class="rg-bed-sex">{{ b.student.gender }}</span></div>
+                <span class="rg-bed-sex">{{ b.student.gender_label || b.student.gender }}</span></div>
               <div class="rg-bed-line">{{ b.student.student_no }}</div>
               <div class="rg-bed-line" v-if="b.student.nationality">国籍：{{ b.student.nationality }}</div>
+              <div class="rg-bed-ops">
+                <a @click="openPersonShow(b.student)">详情</a>
+                <a @click="openPersonEdit(b.student)">编辑</a>
+                <a @click="openPersonTransfer(b.student, bedsInfo.room)">调宿</a>
+                <a @click="openPersonCheckout(b.student, bedsInfo.room)">退宿</a>
+                <a class="danger" @click="onPersonDelete(b.student)">删人</a>
+              </div>
             </template>
             <template v-else-if="b.occupied">
               <div class="rg-bed-no">床位 {{ b.bed_no }} · 已住</div>
@@ -160,6 +187,120 @@
         </div>
       </div>
     </el-dialog>
+
+    <!-- 人员详情弹窗（只读档案） -->
+    <el-dialog v-model="personDialog.showVisible" title="住宿人员详情" width="880px" destroy-on-close>
+      <el-descriptions :column="2" border class="acm-desc">
+        <el-descriptions-item label="姓名">{{ personDetail.name || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="学号">{{ personDetail.student_no || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="性别">{{ personDetail.gender_label || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="国籍">{{ personDetail.nationality || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="护照号">{{ personDetail.passport_no || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="学生类别">{{ personDetail.student_category || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="学生状态">{{ personDetail.student_status || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="年级">{{ personDetail.grade || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="离校年度">{{ personDetail.leave_year || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="联系方式">{{ personDetail.contact || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="学院">{{ personDetail.college || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="专业">{{ personDetail.major || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="学制">{{ personDetail.schooling || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="班级">{{ personDetail.class_name || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="房间号">{{ personDetail.room_no || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="床位号">{{ personDetail.bed_no ? personDetail.bed_no + '号床' : '—' }}</el-descriptions-item>
+        <el-descriptions-item label="入住时间">{{ personDetail.check_in_at || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="退宿时间">{{ personDetail.check_out_at || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="床位标准">{{ personDetail.bed_standard || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="经费来源">{{ personDetail.funding_source || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="房间类型">{{ personDetail.room_type || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="操作人">{{ personDetail.created_by_name || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="住宿协议">{{ personDetail.agreement_label || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="门禁系统">{{ personDetail.access_control_label || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="手续办理是否完成">{{ personDetail.is_procedure_done_label || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="备注" :span="2">{{ personDetail.remark || '—' }}</el-descriptions-item>
+      </el-descriptions>
+      <template #footer><el-button @click="personDialog.showVisible = false">关 闭</el-button></template>
+    </el-dialog>
+
+    <!-- 住宿登记弹窗（安排入住 / 编辑人 / 调宿 / 退宿复用） -->
+    <el-dialog v-model="personDialog.formVisible" :title="personDialog.formTitle" width="820px"
+      :close-on-click-modal="false" destroy-on-close>
+      <el-form ref="personFormRef" :model="personForm" :rules="personRules" label-width="130px">
+        <el-row :gutter="16">
+          <el-col :span="12">
+            <el-form-item label="姓名" prop="name"><el-input v-model.trim="personForm.name" placeholder="请输入" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="学号" prop="student_no"><el-input v-model.trim="personForm.student_no" placeholder="请输入" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="性别" prop="gender">
+              <el-radio-group v-model="personForm.gender"><el-radio value="male">男</el-radio><el-radio value="female">女</el-radio></el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="房间号" prop="room_id">
+              <el-select v-model="personForm.room_id" placeholder="请选择房间" style="width:100%" filterable :disabled="personDialog.mode === 'edit'">
+                <el-option v-for="r in allRooms" :key="r.id" :label="r.room_no + '（' + (r.living_count||0) + '/' + r.beds + ' 人）'" :value="r.id" :disabled="!r.beds || (r.living_count||0) >= r.beds" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item :label="personDialog.mode === 'checkout' ? '退宿时间' : (personDialog.mode === 'transfer' ? '调宿时间' : '入住时间')" prop="check_date">
+              <el-date-picker v-model="personForm.check_date" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+            </el-form-item>
+          </el-col>
+          <el-col v-if="personDialog.mode === 'checkout'" :span="12">
+            <el-form-item label="门禁是否取消">
+              <el-radio-group v-model="personForm.access_action">
+                <el-radio value="cancel">取消授权</el-radio><el-radio value="keep">保留授权</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="学生类别">
+              <el-select v-model="personForm.student_category" clearable placeholder="选填" style="width:100%">
+                <el-option v-for="v in ['本科','硕士','博士','非学历']" :key="v" :label="v" :value="v" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="学院"><el-input v-model.trim="personForm.college" placeholder="选填" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="专业"><el-input v-model.trim="personForm.major" placeholder="选填" /></el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="备注"><el-input v-model.trim="personForm.remark" type="textarea" :rows="2" placeholder="选填" /></el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
+      <template #footer>
+        <el-button @click="personDialog.formVisible = false">取 消</el-button>
+        <el-button type="primary" :loading="personDialog.saving" @click="onPersonSave">保 存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 导入弹窗 -->
+    <el-dialog v-model="importDialog.visible" :title="importDialog.title" width="520px" destroy-on-close>
+      <div class="acm-import">
+        <p class="acm-import-tip">上传 Excel 后系统自动解析入库，按判重规则跳过已存在记录。</p>
+        <el-button link type="primary" @click="onDownloadTemplate">下载导入模板</el-button>
+        <el-upload :auto-upload="false" :limit="1" accept=".xlsx,.xls" :on-change="onImportFileChange">
+          <el-button type="primary" plain>选择 Excel 文件</el-button>
+          <template #tip><div class="acm-upload-tip">支持 .xlsx / .xls，单次一个文件</div></template>
+        </el-upload>
+        <div v-if="importResult" class="acm-import-result">
+          <el-alert :title="importResult.message || '导入完成'" :type="importResult.errors?.length ? 'warning' : 'success'" :closable="false" show-icon />
+          <div v-if="importResult.errors?.length" class="acm-import-errors">
+            <div v-for="(e, i) in importResult.errors.slice(0, 10)" :key="i">{{ e }}</div>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="importDialog.visible = false">取 消</el-button>
+        <el-button type="primary" :loading="importDialog.saving" :disabled="!importFile" @click="onImportSubmit">确 定 导 入</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -167,6 +308,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { roomApi } from '../api/room';
+import { accommodationApi } from '../api/accommodation';
 import QtIcon from '../components/QtIcon.vue';
 
 // ---------- 网格视图 ----------
@@ -306,11 +448,218 @@ async function onDelete(row) {
     loadGrid();
 }
 
+// ---------- 人员操作：详情 / 删人 / 编辑 / 调宿 / 退宿 / 安排入住 ----------
+const allRooms = ref([]);
+async function ensureRooms() {
+    if (!allRooms.value.length) {
+        const opt = await roomApi.all({ type: 'dorm' });
+        allRooms.value = opt.data || [];
+    }
+}
+
+const personDialog = reactive({ showVisible: false, formVisible: false, saving: false, mode: 'checkin', editId: null, formTitle: '' });
+const personDetail = ref({});
+const personFormRef = ref();
+const personForm = reactive({
+    name: '', student_no: '', gender: '', room_id: null, check_date: '',
+    access_action: '', student_category: '', college: '', major: '', remark: '',
+});
+const personRules = {
+    name: [{ required: true, message: '请填写姓名', trigger: 'blur' }],
+    student_no: [{ required: true, message: '请填写学号', trigger: 'blur' }],
+    gender: [{ required: true, message: '请选择性别', trigger: 'change' }],
+    room_id: [{ required: true, message: '请选择房间', trigger: 'change' }],
+    check_date: [{ required: true, message: '请选择日期', trigger: 'change' }],
+};
+
+function resetPersonForm() {
+    Object.assign(personForm, {
+        name: '', student_no: '', gender: '', room_id: null, check_date: new Date().toISOString().slice(0, 10),
+        access_action: '', student_category: '', college: '', major: '', remark: '',
+    });
+}
+
+async function openPersonShow(student) {
+    const res = await accommodationApi.show(student.id);
+    personDetail.value = res.data || {};
+    personDialog.showVisible = true;
+}
+
+/** 安排入住：room 存在则带出房间号；mode=checkin 走 store */
+async function openArrangeCheckin(room = null) {
+    await ensureRooms();
+    personDialog.mode = 'checkin';
+    personDialog.editId = null;
+    personDialog.formTitle = '安排入住';
+    resetPersonForm();
+    if (room) personForm.room_id = room.id;
+    personDialog.formVisible = true;
+}
+
+/** 编辑人：复用 update 接口，带回档案字段 */
+async function openPersonEdit(student) {
+    await ensureRooms();
+    const res = await accommodationApi.show(student.id);
+    const d = res.data || {};
+    personDialog.mode = 'edit';
+    personDialog.editId = d.id;
+    personDialog.formTitle = '编辑住宿信息';
+    resetPersonForm();
+    Object.assign(personForm, {
+        name: d.name, student_no: d.student_no, gender: d.gender, room_id: d.room_id,
+        check_date: d.check_in_at || '', student_category: d.student_category || '',
+        college: d.college || '', major: d.major || '', remark: d.remark || '',
+    });
+    personDialog.formVisible = true;
+}
+
+/** 调宿：选新房间，走 transfer 接口 */
+async function openPersonTransfer(student, room) {
+    await ensureRooms();
+    personDialog.mode = 'transfer';
+    personDialog.editId = student.id;
+    personDialog.formTitle = '调宿';
+    resetPersonForm();
+    Object.assign(personForm, {
+        name: student.name, student_no: student.student_no, gender: student.gender,
+        room_id: null, remark: '',
+    });
+    personDialog.formVisible = true;
+}
+
+/** 退宿：走 checkout 接口 */
+async function openPersonCheckout(student, room) {
+    await ensureRooms();
+    personDialog.mode = 'checkout';
+    personDialog.editId = student.id;
+    personDialog.formTitle = '退宿';
+    resetPersonForm();
+    Object.assign(personForm, {
+        name: student.name, student_no: student.student_no, gender: student.gender,
+        room_id: room?.id || null, access_action: '', remark: '',
+    });
+    personDialog.formVisible = true;
+}
+
+async function onPersonSave() {
+    await personFormRef.value.validate();
+    personDialog.saving = true;
+    try {
+        const common = {
+            name: personForm.name, student_no: personForm.student_no, gender: personForm.gender,
+            student_category: personForm.student_category || null,
+            college: personForm.college || null, major: personForm.major || null,
+            remark: personForm.remark || null,
+        };
+        if (personDialog.mode === 'checkin') {
+            await accommodationApi.store({ ...common, room_id: personForm.room_id, biz_type: 'checkin', check_in_at: personForm.check_date, is_procedure_done: false });
+        } else if (personDialog.mode === 'edit') {
+            await accommodationApi.update(personDialog.editId, { ...common, room_id: personForm.room_id, biz_type: 'checkin', check_in_at: personForm.check_date });
+        } else if (personDialog.mode === 'transfer') {
+            await accommodationApi.transfer(personDialog.editId, { room_id: personForm.room_id, check_in_at: personForm.check_date });
+        } else if (personDialog.mode === 'checkout') {
+            await accommodationApi.checkout(personDialog.editId, { check_out_at: personForm.check_date, access_action: personForm.access_action || null });
+        }
+        ElMessage.success('已保存');
+        personDialog.formVisible = false;
+        refreshBeds();
+    } catch (e) {
+        ElMessage.error(e?.message || '保存失败');
+    } finally {
+        personDialog.saving = false;
+    }
+}
+
+/** 删人：软删该住宿记录，释放床位 */
+async function onPersonDelete(student) {
+    await ElMessageBox.confirm(
+        `确定将「${student.name}」从此房间移除吗？床位将立即释放。`,
+        '删除住宿记录', { type: 'warning' }
+    );
+    const res = await accommodationApi.destroy(student.id);
+    if (res?.code !== 0) {
+        ElMessage.error(res?.message || '删除失败');
+        return;
+    }
+    ElMessage.success('已移除');
+    refreshBeds();
+}
+
+function refreshBeds() {
+    if (bedsDialog.visible && bedsInfo.room_id) {
+        const r = bedsInfo.room;
+        openBeds(r);
+    }
+    loadGrid();
+}
+
+// ---------- 导入 / 导出 ----------
+const importDialog = reactive({ visible: false, title: '', saving: false, kind: 'room' });
+const importFile = ref(null);
+const importResult = ref(null);
+
+function onImportCommand(cmd) {
+    importDialog.kind = cmd;
+    importDialog.title = cmd === 'room' ? '导入房源（excel）' : '导入住宿人（excel）';
+    importFile.value = null;
+    importResult.value = null;
+    importDialog.visible = true;
+}
+function onImportFileChange(file) { importFile.value = file.raw; }
+
+async function onDownloadTemplate() {
+    try {
+        const res = importDialog.kind === 'room' ? await roomApi.template() : await accommodationApi.template();
+        const blob = res instanceof Blob ? res : new Blob([res]);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = importDialog.kind === 'room' ? '房源导入模板.xlsx' : '住宿导入模板.xlsx';
+        document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    } catch { ElMessage.error('模板下载失败'); }
+}
+
+async function onImportSubmit() {
+    if (!importFile.value) return;
+    importDialog.saving = true;
+    try {
+        const fd = new FormData();
+        fd.append('file', importFile.value);
+        const res = importDialog.kind === 'room'
+            ? await roomApi.import(fd)
+            : await accommodationApi.import(fd);
+        importResult.value = res.data || res;
+        ElMessage.success(res.message || '导入完成');
+        loadGrid();
+    } catch (e) {
+        importResult.value = e?.data ? { ...e.data } : null;
+        ElMessage.error(e?.message || '导入失败');
+    } finally {
+        importDialog.saving = false;
+    }
+}
+
+async function onRoomExportCommand(cmd) {
+    try {
+        const res = cmd === 'room' ? await roomApi.export({}) : await accommodationApi.export({});
+        const blob = res instanceof Blob ? res : new Blob([res]);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = cmd === 'room' ? '房源信息导出.xlsx' : '住宿信息导出.xlsx';
+        document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        ElMessage.success('导出成功');
+    } catch { ElMessage.error('导出失败，请重试'); }
+}
+
 onMounted(async () => {
     const opt = await roomApi.options();
     genders.value = opt.data.genders || ['男', '女'];
     dormTypes.value = opt.data.dorm_types || [];
     floors.value = opt.data.floors || [];
+    ensureRooms();
     loadGrid();
 });
 </script>
@@ -359,6 +708,17 @@ onMounted(async () => {
 .rg-bed-sex{font-size:11px;font-weight:400;color:#67c23a;margin-left:4px}
 .rg-bed-line{font-size:11px;color:var(--text-muted)}
 .rg-bed-free{font-size:12px;color:var(--text-muted)}
+.rg-bed-ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;padding-top:7px;border-top:1px dashed var(--line,#ebeef5)}
+.rg-bed-ops a{font-size:11px;color:var(--primary,#409eff);cursor:pointer}
+.rg-bed-ops a:hover{text-decoration:underline}
+.rg-bed-ops a.danger{color:#f56c6c}
+/* 人员详情 / 导入 */
+.acm-desc :deep(.el-descriptions__label){width:140px;font-weight:500}
+.acm-import{padding:4px 0}
+.acm-import-tip{font-size:13px;color:var(--text-muted);margin:0 0 8px}
+.acm-upload-tip{font-size:12px;color:var(--text-muted);margin-top:6px}
+.acm-import-result{margin-top:16px}
+.acm-import-errors{margin-top:8px;max-height:160px;overflow:auto;font-size:12px;color:var(--text-muted);line-height:1.8}
 /* 房源信息表 */
 .rg-room-info{margin-top:18px}
 .rg-sec-t{font-size:14px;font-weight:700;padding-left:9px;border-left:3px solid var(--primary,#409eff);line-height:1.2;margin-bottom:12px}

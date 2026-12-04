@@ -19,6 +19,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -90,6 +91,112 @@ class AccommodationController extends Controller
             'page' => $page,
             'pageSize' => $pageSize,
         ]);
+    }
+
+    /**
+     * GET /api/accommodations/people 按人列表（住宿管理主视图）。
+     * 参数：tab=todo(手续未完成,默认)|done(手续完成)、keyword=姓名/学号、page/pageSize。
+     * 一行一个人；status=living 优先只显示在住，历史(moved_out)归入已办结由 tab 决定。
+     */
+    public function people(Request $request): JsonResponse
+    {
+        $tab = $request->input('tab', 'todo');
+        $keyword = trim((string) $request->input('keyword', ''));
+
+        $query = Accommodation::with('room');
+        $query->where('is_procedure_done', $tab === 'done');
+        if ($keyword !== '') {
+            $query->where(function ($q) use ($keyword) {
+                $q->where('name', 'like', "%{$keyword}%")
+                    ->orWhere('student_no', 'like', "%{$keyword}%");
+            });
+        }
+
+        $paginator = $query->orderByDesc('check_in_at')->orderByDesc('id')
+            ->paginate((int) $request->input('pageSize', 10));
+
+        $paginator->setCollection($paginator->getCollection()->map(fn ($a) => $this->toRow($a)));
+
+        return $this->page($paginator);
+    }
+
+    /** GET /api/accommodations/{accommodation} 单人详情（xlsx 全字段 + 表单字段） */
+    public function show(Accommodation $accommodation): JsonResponse
+    {
+        return $this->ok($this->toRow($accommodation->load('room')));
+    }
+
+    /**
+     * POST /api/accommodations/{accommodation}/transfer 调宿（去掉原房间号，只选新房间）。
+     * 原记录置为已搬出留历史，新房间新增在住记录；受目标房间容量约束。
+     */
+    public function transfer(Request $request, Accommodation $accommodation): JsonResponse
+    {
+        $data = $request->validate([
+            'room_id' => ['required', 'exists:rooms,id'],
+            'check_in_at' => ['required', 'date'],
+        ], [
+            'room_id.required' => '请选择新房间',
+            'check_in_at.required' => '请选择调宿时间',
+        ]);
+
+        $result = DB::transaction(function () use ($accommodation, $data) {
+            $room = Room::findOrFail($data['room_id']);
+            $this->assertRoomNotFull($room, $accommodation->id);
+
+            // 原记录置为已搬出（历史）
+            $accommodation->update([
+                'status' => AccommodationStatus::MOVED_OUT,
+                'check_out_at' => $data['check_in_at'],
+                'biz_type' => 'transfer',
+            ]);
+
+            // 新房间新增在住记录，复制档案字段
+            $payload = $accommodation->only([
+                'student_no', 'name', 'passport_no', 'nationality', 'gender',
+                'student_category', 'student_status', 'grade', 'leave_year', 'contact',
+                'college', 'major', 'schooling', 'class_name', 'bed_standard',
+                'funding_source', 'room_type', 'created_by_name',
+                'agreement_status', 'safety_duty_status', 'furniture_confirm',
+                'foreigner_registration', 'mattress', 'bedding', 'access_control',
+                'is_procedure_done',
+            ]);
+            $payload['room_id'] = $data['room_id'];
+            $payload['bed_no'] = $accommodation->bed_no;
+            $payload['biz_type'] = 'transfer';
+            $payload['status'] = AccommodationStatus::LIVING;
+            $payload['check_in_at'] = $data['check_in_at'];
+            $payload['check_out_at'] = null;
+            $payload['original_room_no'] = null; // 用户确认去掉原房间号
+            $payload['remark'] = $accommodation->remark;
+
+            return Accommodation::create($payload);
+        });
+
+        return $this->ok($this->toRow($result), '调宿已保存');
+    }
+
+    /**
+     * POST /api/accommodations/{accommodation}/checkout 退宿。
+     * 置为已搬出，写退宿时间与门禁是否取消。
+     */
+    public function checkout(Request $request, Accommodation $accommodation): JsonResponse
+    {
+        $data = $request->validate([
+            'check_out_at' => ['required', 'date'],
+            'access_action' => ['nullable', 'in:cancel,keep'],
+        ], [
+            'check_out_at.required' => '请选择退宿时间',
+        ]);
+
+        $accommodation->fill([
+            'check_out_at' => $data['check_out_at'],
+            'access_action' => $data['access_action'] ?? null,
+            'status' => AccommodationStatus::MOVED_OUT,
+            'biz_type' => 'checkout',
+        ])->save();
+
+        return $this->ok($this->toRow($accommodation->refresh()), '退宿已保存');
     }
 
     /** GET /api/accommodations/rooms/{room}/detail 该房间当前在住学生 */
@@ -298,7 +405,8 @@ class AccommodationController extends Controller
         $rows = $query->orderBy('room_id')->orderBy('id')->get();
 
         $headers = [
-            '业务类型', '学号', '姓名', '护照号', '国籍', '性别', '房间号', '原房间号', '入住时间', '退宿时间',
+            '业务类型', '学号', '姓名', '护照号', '国籍', '性别', '房间号', '床位号', '原房间号', '入住时间', '退宿时间',
+            '学生类别', '学生状态', '年级', '离校年度', '联系方式', '学院', '专业', '学制', '班级', '床位标准', '经费来源', '房间类型', '操作人',
             '安全员责任书', '家具确认单', '外国人住宿登记', '床垫', '床品', '门禁系统',
             '住宿协议状态', '手续办理是否完成', '备注', '创建时间', '修改时间',
         ];
@@ -323,9 +431,23 @@ class AccommodationController extends Controller
                 $row->nationality,
                 $this->genderLabel($row->gender),
                 $row->room?->room_no,
+                $row->bed_no,
                 $row->original_room_no,
                 $row->check_in_at?->format('Y-m-d'),
                 $row->check_out_at?->format('Y-m-d'),
+                $row->student_category,
+                $row->student_status,
+                $row->grade,
+                $row->leave_year,
+                $row->contact,
+                $row->college,
+                $row->major,
+                $row->schooling,
+                $row->class_name,
+                $row->bed_standard,
+                $row->funding_source,
+                $row->room_type,
+                $row->created_by_name,
                 $this->enumLabel($row->safety_duty_status, ['signed' => '已签', 'unsigned' => '未签']),
                 $this->enumLabel($row->furniture_confirm, ['signed' => '已签', 'unsigned' => '未签']),
                 $this->enumLabel($row->foreigner_registration, ['registered' => '已登记', 'unregistered' => '未登记']),
@@ -358,6 +480,207 @@ class AccommodationController extends Controller
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Content-Disposition' => "attachment; filename*=UTF-8''".rawurlencode($filename),
         ]);
+    }
+
+    /** 住宿 xlsx 26 列（新版-住宿信息20261026.xlsx；第1行枚举说明、第2行表头、第3行起数据） */
+    private const ACCOM_IMPORT_HEADERS = [
+        '学号', '姓名', '性别', '学生类别', '学生状态', '年级', '离校年度', '国籍', '护照号',
+        '联系方式', '学院', '专业', '学制', '班级', '楼层', '房间编码', '房间号', '床位号',
+        '入/退时间', '住宿状态', '床位标准', '经费来源', '房间类型', '操作人', '录入日期', '备注',
+    ];
+
+    /** GET /api/accommodations/template 下载住宿导入模板 */
+    public function importTemplate()
+    {
+        $headers = self::ACCOM_IMPORT_HEADERS;
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('住宿导入');
+        foreach ($headers as $i => $h) {
+            $sheet->setCellValue($this->colLetter($i + 1).'1', $h);
+        }
+        $headerStyle = $sheet->getStyle('A1:'.$this->colLetter(count($headers)).'1');
+        $headerStyle->getFont()->setBold(true);
+        $headerStyle->getFill()->setFillType(Fill::FILL_SOLID)
+            ->getStartColor()->setARGB('FFD9E1F2');
+        foreach (range(1, count($headers)) as $c) {
+            $sheet->getColumnDimension($this->colLetter($c))->setWidth(16);
+        }
+
+        $notes = $spreadsheet->createSheet();
+        $notes->setTitle('导入说明');
+        $lines = [
+            '住宿 Excel 导入说明',
+            '',
+            '1. 请按「住宿导入」页的 26 列顺序填写，不要增删列、不要改列名。',
+            '2. 表头（第 1 行）为字段名；若直接上传原始底稿（含第 1 行枚举说明 + 第 2 行表头），系统会自动跳过前两行。',
+            '3. 必填：学号、姓名、房间号；房间号须先在「房源管理」中存在，否则该行跳过并提示。',
+            '4. 性别填「男」或「女」；入/退时间格式 YYYY-MM-DD HH:MM:SS。',
+            '5. 判重规则：学号 + 房间号 + 床位号 已存在则跳过，不覆盖历史数据。',
+            '6. 导入的记录「手续办理是否完成」一律默认为「否」，进入住宿管理待办列表。',
+            '7. 住宿状态填「正常」的导入为在住；其余状态也按在住处理（现有仅两态）。',
+        ];
+        foreach ($lines as $i => $line) {
+            $notes->setCellValue('A'.($i + 1), $line);
+        }
+        $notes->getStyle('A1')->getFont()->setBold(true);
+        $notes->getColumnDimension('A')->setWidth(100);
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            (new Xlsx($spreadsheet))->save('php://output');
+            $spreadsheet->disconnectWorksheets();
+        }, '住宿导入模板.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    /**
+     * POST /api/accommodations/import 导入住宿人（26 列）。
+     * 自动识别表头行（含"学号"的那一行），跳过其前的枚举说明行；按 学号+房间号+床位号 判重。
+     */
+    public function import(Request $request): JsonResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,xls'],
+        ], [
+            'file.required' => '请选择要导入的 Excel 文件',
+            'file.mimes' => '仅支持 .xlsx / .xls 格式文件',
+        ]);
+
+        try {
+            $spreadsheet = IOFactory::load($request->file('file')->getRealPath());
+        } catch (\Throwable $e) {
+            return $this->fail(5002, '文件无法解析，请按模板列顺序填写后再上传');
+        }
+
+        $rows = $spreadsheet->getSheet(0)->toArray(null, true, true, true);
+
+        // 定位表头行：第一列值为「学号」的行；表头之前（枚举说明）跳过
+        $headerLine = null;
+        foreach ($rows as $line => $row) {
+            if (trim((string) ($row['A'] ?? '')) === '学号') {
+                $headerLine = $line;
+
+                break;
+            }
+        }
+
+        $imported = 0;
+        $skipped = 0;
+        $errors = [];
+
+        // 房间号 → room_id 映射（一次查全，避免逐行查询）
+        $roomMap = Room::query()->get()->keyBy(fn ($r) => (string) $r->room_no);
+
+        foreach ($rows as $line => $row) {
+            if ($headerLine !== null && $line <= $headerLine) {
+                continue;
+            }
+            if ($headerLine === null && $line === 1) {
+                continue;
+            }
+
+            $studentNo = trim((string) ($row['A'] ?? ''));
+            $name = trim((string) ($row['B'] ?? ''));
+            $roomNo = trim((string) ($row['Q'] ?? '')); // col16 房间号
+            if ($studentNo === '' && $name === '' && $roomNo === '') {
+                continue;
+            }
+            if ($studentNo === '' || $name === '' || $roomNo === '') {
+                $errors[] = "第{$line}行：学号/姓名/房间号不完整";
+
+                continue;
+            }
+
+            $room = $roomMap->get($roomNo);
+            if (!$room) {
+                $errors[] = "第{$line}行：房间号 {$roomNo} 在房源管理中不存在";
+
+                continue;
+            }
+
+            $bedNo = is_numeric($row['R'] ?? null) ? (int) $row['R'] : null; // col17 床位号
+            // 判重：学号 + 房间号 + 床位号
+            $dupQuery = Accommodation::withTrashed()
+                ->where('student_no', $studentNo)
+                ->where('room_id', $room->id);
+            if ($bedNo !== null) {
+                $dupQuery->where('bed_no', $bedNo);
+            }
+            if ($dupQuery->exists()) {
+                $skipped++;
+
+                continue;
+            }
+
+            $gender = trim((string) ($row['C'] ?? ''));
+            $genderVal = match ($gender) { '男' => 'male', '女' => 'female', default => null };
+            if (!$genderVal) {
+                $errors[] = "第{$line}行：性别无效（{$gender}）";
+
+                continue;
+            }
+
+            $checkIn = $this->normalizeAccomDateTime($row['S'] ?? null); // col18 入/退时间
+            $inputAt = $this->normalizeAccomDateTime($row['Y'] ?? null); // col24 录入日期
+
+            Accommodation::create([
+                'room_id' => $room->id,
+                'student_no' => $studentNo,
+                'name' => $name,
+                'gender' => $genderVal,
+                'passport_no' => trim((string) ($row['I'] ?? '')) ?: null,   // col8
+                'nationality' => trim((string) ($row['H'] ?? '')) ?: null,   // col7
+                'bed_no' => $bedNo,
+                'biz_type' => 'checkin',
+                'status' => AccommodationStatus::LIVING,
+                'check_in_at' => $checkIn,
+                'student_category' => trim((string) ($row['D'] ?? '')) ?: null,  // col3
+                'student_status' => trim((string) ($row['E'] ?? '')) ?: null,    // col4
+                'grade' => trim((string) ($row['F'] ?? '')) ?: null,             // col5
+                'leave_year' => is_numeric($row['G'] ?? null) ? (int) $row['G'] : null, // col6
+                'contact' => trim((string) ($row['J'] ?? '')) ?: null,           // col9
+                'college' => trim((string) ($row['K'] ?? '')) ?: null,           // col10
+                'major' => trim((string) ($row['L'] ?? '')) ?: null,             // col11
+                'schooling' => trim((string) ($row['M'] ?? '')) ?: null,         // col12
+                'class_name' => trim((string) ($row['N'] ?? '')) ?: null,        // col13
+                'bed_standard' => is_numeric($row['U'] ?? null) ? $row['U'] : null, // col20
+                'funding_source' => trim((string) ($row['V'] ?? '')) ?: null,    // col21
+                'room_type' => trim((string) ($row['W'] ?? '')) ?: null,         // col22
+                'created_by_name' => trim((string) ($row['X'] ?? '')) ?: null,   // col23
+                'remark' => trim((string) ($row['Z'] ?? '')) ?: null,            // col25
+                'is_procedure_done' => false, // 用户拍板：导入一律默认未完成，进待办
+                'created_at' => $inputAt ?? now(),
+                'updated_at' => $inputAt ?? now(),
+            ]);
+            $imported++;
+        }
+
+        $msg = "已导入 {$imported} 条";
+        if ($skipped) {
+            $msg .= "，跳过重复 {$skipped} 条";
+        }
+
+        return $this->ok(['imported' => $imported, 'skipped' => $skipped, 'errors' => $errors], $msg);
+    }
+
+    /** 住宿导入日期归一化 */
+    private function normalizeAccomDateTime(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('Y-m-d H:i:s');
+        }
+        if (is_numeric($value)) {
+            return gmdate('Y-m-d H:i:s', (int) (($value - 25569) * 86400));
+        }
+        try {
+            return (new \DateTimeImmutable(str_replace(['/', '.'], '-', trim((string) $value))))->format('Y-m-d H:i:s');
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 
     private function rules(): array
@@ -567,6 +890,21 @@ class AccommodationController extends Controller
             'is_handed_over' => (bool) $a->is_handed_over,
             'can_hand_over' => $a->canHandOver(),
             'remark' => $a->remark,
+            // 住宿 xlsx 档案字段（2026-12-04 迁移）
+            'student_category' => $a->student_category,
+            'student_status' => $a->student_status,
+            'grade' => $a->grade,
+            'leave_year' => $a->leave_year,
+            'contact' => $a->contact,
+            'college' => $a->college,
+            'major' => $a->major,
+            'schooling' => $a->schooling,
+            'class_name' => $a->class_name,
+            'bed_standard' => $a->bed_standard,
+            'funding_source' => $a->funding_source,
+            'room_type' => $a->room_type,
+            'created_by_name' => $a->created_by_name,
+            'bed_no' => $a->bed_no,
             'created_at' => $a->created_at?->format('Y-m-d H:i'),
             'updated_at' => $a->updated_at?->format('Y-m-d H:i'),
         ];

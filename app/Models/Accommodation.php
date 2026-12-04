@@ -23,12 +23,18 @@ class Accommodation extends Model
         'has_checkout_order', 'is_belongings_cleared', 'furniture_state',
         'access_action', 'has_transfer_application',
         'is_procedure_done', 'is_handed_over', 'remark',
+        // 住宿 xlsx 档案字段（2026-12-04 迁移）
+        'student_category', 'student_status', 'grade', 'leave_year', 'contact',
+        'college', 'major', 'schooling', 'class_name', 'bed_standard',
+        'funding_source', 'room_type', 'created_by_name',
     ];
 
     protected $casts = [
         'biz_type' => AccommodationBizType::class,
         'status' => AccommodationStatus::class,
         'bed_no' => 'integer',
+        'leave_year' => 'integer',
+        'bed_standard' => 'decimal:2',
         'check_in_at' => 'datetime',
         'check_out_at' => 'datetime',
         'has_checkout_order' => 'boolean',

@@ -118,6 +118,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/rooms/options', [RoomController::class, 'options']);
     // 房源网格：楼层分组卡片 + 房间床位窗（需勾选「房源管理」权限）
     Route::get('/rooms/grid', [RoomController::class, 'grid'])->middleware('menu:room');
+    Route::get('/rooms/template', [RoomController::class, 'template'])->middleware('menu:room');
+    Route::get('/rooms/export', [RoomController::class, 'export'])->middleware('menu:room');
+    Route::post('/rooms/import', [RoomController::class, 'import'])->middleware('menu:room');
     Route::get('/rooms/{room}/beds', [RoomController::class, 'beds'])->middleware('menu:room');
     Route::post('/rooms', [RoomController::class, 'store'])->middleware('menu:room');
     Route::put('/rooms/{room}', [RoomController::class, 'update'])->middleware('menu:room');
@@ -125,12 +128,18 @@ Route::middleware('auth')->group(function () {
 
     // 住宿管理（需勾选「住宿管理」菜单权限；需求 §5.2）
     Route::get('/accommodations', [AccommodationController::class, 'index'])->middleware('menu:accommodation');
+    Route::get('/accommodations/people', [AccommodationController::class, 'people'])->middleware('menu:accommodation');
     Route::get('/accommodations/export', [AccommodationController::class, 'export'])->middleware('menu:accommodation');
+    Route::get('/accommodations/template', [AccommodationController::class, 'importTemplate'])->middleware('menu:accommodation');
+    Route::post('/accommodations/import', [AccommodationController::class, 'import'])->middleware('menu:accommodation');
     Route::get('/accommodations/rooms/{room}/detail', [AccommodationController::class, 'detail'])->middleware('menu:accommodation');
     Route::get('/accommodations/rooms/{room}/history', [AccommodationController::class, 'history'])->middleware('menu:accommodation');
     Route::post('/accommodations', [AccommodationController::class, 'store'])->middleware('menu:accommodation');
+    Route::get('/accommodations/{accommodation}', [AccommodationController::class, 'show'])->middleware('menu:accommodation');
     Route::put('/accommodations/{accommodation}', [AccommodationController::class, 'update'])->middleware('menu:accommodation');
     Route::delete('/accommodations/{accommodation}', [AccommodationController::class, 'destroy'])->middleware('menu:accommodation');
+    Route::post('/accommodations/{accommodation}/transfer', [AccommodationController::class, 'transfer'])->middleware('menu:accommodation');
+    Route::post('/accommodations/{accommodation}/checkout', [AccommodationController::class, 'checkout'])->middleware('menu:accommodation');
     Route::post('/accommodations/{accommodation}/handover', [AccommodationController::class, 'handover'])->middleware('menu:accommodation');
 
     // 房卡管理（需勾选「房卡管理」菜单权限；需求 §5.3）
