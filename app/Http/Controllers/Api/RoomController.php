@@ -203,8 +203,8 @@ class RoomController extends Controller
 
     /**
      * POST /api/rooms 添加房源
-     * 表单字段严格按 新版-房源信息.xlsx 的 10 列：房间号/房间性别/床位数/住宿标准/
-     * 宿舍类型名称/楼层/房间面积/是否加长床位/修改人（修改时间由系统记录）。
+     * 表单可填列按 新版-房源信息.xlsx：房间号/房间性别/床位数/住宿标准/宿舍类型名称/
+     * 楼层/房间面积/是否加长床位；修改人、修改时间由系统自动录入（不接收前端传值）。
      * room_code、type、room_furnitures、remark 为兼容字段，前端不再维护：
      * room_code 自动取 room_no；type 固定 dorm（住宿/房卡/物资校验依赖）；家具留空。
      */
@@ -219,7 +219,6 @@ class RoomController extends Controller
             'floor' => ['nullable', 'integer', 'min:0', 'max:200'],
             'area' => ['nullable', 'numeric', 'min:0'],
             'extended_bed' => ['nullable', 'boolean'],
-            'updated_by_name' => ['nullable', 'string', 'max:50'],
         ], [
             'room_no.required' => '请填写房间号',
             'room_no.unique' => '该房间号已存在',
@@ -237,7 +236,7 @@ class RoomController extends Controller
             'floor' => $data['floor'] ?? null,
             'area' => $data['area'] ?? null,
             'extended_bed' => $data['extended_bed'] ?? false,
-            'updated_by_name' => $data['updated_by_name'] ?? null,
+            'updated_by_name' => $request->user()?->username,
         ]);
 
         return $this->ok($this->toRow($room), '已添加');
@@ -255,7 +254,6 @@ class RoomController extends Controller
             'floor' => ['nullable', 'integer', 'min:0', 'max:200'],
             'area' => ['nullable', 'numeric', 'min:0'],
             'extended_bed' => ['nullable', 'boolean'],
-            'updated_by_name' => ['nullable', 'string', 'max:50'],
         ], [
             'room_no.required' => '请填写房间号',
             'room_no.unique' => '该房间号已存在',
@@ -272,7 +270,7 @@ class RoomController extends Controller
             'floor' => $data['floor'] ?? null,
             'area' => $data['area'] ?? null,
             'extended_bed' => $data['extended_bed'] ?? false,
-            'updated_by_name' => $data['updated_by_name'] ?? null,
+            'updated_by_name' => $request->user()?->username,
         ])->save();
 
         return $this->ok($this->toRow($room->refresh()), '已保存');

@@ -1,16 +1,6 @@
 <template>
   <div class="qt-page">
     <!-- 顶部：统计 -->
-    <div class="rg-head">
-      <div>
-        <div class="rg-title">房源管理</div>
-        <div class="rg-sub">按楼层查看房间占用 · 字段取自房源信息表 · 点击房间查看床位明细</div>
-      </div>
-      <div class="rg-head-ops">
-        <el-button type="primary" @click="openCreate"><QtIcon name="plus" :size="13" />&nbsp;添加房源</el-button>
-      </div>
-    </div>
-
     <div class="rg-stats">
       <div class="rg-stat"><div class="rg-stat-n">{{ gridStats.total }}</div><div class="rg-stat-l">房间总数</div></div>
       <div class="rg-stat s-full"><div class="rg-stat-n">{{ gridStats.full }}</div><div class="rg-stat-l">已住满</div></div>
@@ -52,6 +42,7 @@
         <el-input v-model.trim="gq.room_no" placeholder="搜索" clearable style="width:130px" @keyup.enter="loadGrid" />
       </div>
       <el-button type="primary" @click="loadGrid"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
+      <el-button type="primary" @click="openCreate"><QtIcon name="plus" :size="13" />&nbsp;添加房源</el-button>
       <div class="rg-legend">
         <span><i class="rg-dot s-partial"></i>未住满</span>
         <span><i class="rg-dot s-full"></i>已住满</span>
@@ -98,7 +89,7 @@
           <el-input-number v-model="form.beds" :min="0" :max="99" />
         </el-form-item>
         <el-form-item label="住宿标准" prop="lodging_standard">
-          <el-input-number v-model="form.lodging_standard" :min="0" :precision="2" controls-position="right" />
+          <el-input v-model="form.lodging_standard" placeholder="请输入住宿标准" />
         </el-form-item>
         <el-form-item label="宿舍类型名称" prop="dorm_type">
           <el-select v-model="form.dorm_type" placeholder="请选择或填写" filterable allow-create clearable style="width:100%">
@@ -113,12 +104,6 @@
         </el-form-item>
         <el-form-item label="是否加长床位" prop="extended_bed">
           <el-switch v-model="form.extended_bed" />
-        </el-form-item>
-        <el-form-item label="修改人" prop="updated_by_name">
-          <el-input v-model.trim="form.updated_by_name" placeholder="请输入修改人" />
-        </el-form-item>
-        <el-form-item label="修改时间">
-          <span class="readonly-text">{{ form.updated_at || '—' }}</span>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -220,12 +205,11 @@ async function openBeds(r) {
 const formRef = ref();
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
 
-/** 表单字段严格对齐 房源信息.xlsx 的 10 列（修改时间由系统记录，只读展示） */
+/** 表单字段严格对齐 房源信息.xlsx 的可填列；修改人/修改时间由系统自动录入，不在表单展示 */
 function emptyForm() {
     return {
-        room_no: '', gender: '', beds: 4, lodging_standard: null,
+        room_no: '', gender: '', beds: 4, lodging_standard: '',
         dorm_type: '', floor: null, area: null, extended_bed: false,
-        updated_by_name: '', updated_at: '',
     };
 }
 const form = reactive(emptyForm());
@@ -251,13 +235,11 @@ function openEdit(row) {
         room_no: row.room_no,
         gender: row.gender || '',
         beds: row.beds ?? 4,
-        lodging_standard: row.lodging_standard ?? null,
+        lodging_standard: row.lodging_standard ?? '',
         dorm_type: row.dorm_type || '',
         floor: row.floor ?? null,
         area: row.area ?? null,
         extended_bed: !!row.extended_bed,
-        updated_by_name: row.updated_by_name || '',
-        updated_at: row.updated_at || '',
     });
     dialog.visible = true;
 }
@@ -268,12 +250,11 @@ async function onSave() {
         room_no: form.room_no,
         gender: form.gender || null,
         beds: form.beds,
-        lodging_standard: form.lodging_standard ?? null,
+        lodging_standard: form.lodging_standard === '' ? null : form.lodging_standard,
         dorm_type: form.dorm_type || null,
         floor: form.floor ?? null,
         area: form.area ?? null,
         extended_bed: !!form.extended_bed,
-        updated_by_name: form.updated_by_name || null,
     };
     dialog.saving = true;
     try {
@@ -318,13 +299,7 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.readonly-text{color:var(--text-muted,#909399)}
-
 /* ===== 网格视图 ===== */
-.rg-head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:12px}
-.rg-title{font-size:20px;font-weight:700}
-.rg-sub{font-size:12px;color:var(--text-muted);margin-top:4px}
-.rg-head-ops{display:flex;align-items:center;gap:12px}
 .rg-stats{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px}
 .rg-stat{background:#fff;border:1px solid var(--line,#ebeef5);border-radius:10px;padding:14px 16px}
 .rg-stat-n{font-size:24px;font-weight:700;line-height:1.1}

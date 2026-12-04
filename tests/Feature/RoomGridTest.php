@@ -125,22 +125,22 @@ class RoomGridTest extends TestCase
     public function test_room_store_and_update_persist_grid_fields(): void
     {
         $admin = $this->adminUser();
-        // 表单字段严格按 xlsx：不传 room_code / type / 家具 / 备注
+        // 表单可填列按 xlsx；修改人/修改时间不传，由系统自动录入；room_code/type/家具/备注前端不维护
         $payload = [
             'room_no' => '999', 'beds' => 6,
             'gender' => '女', 'dorm_type' => '留学生2人间', 'floor' => 9,
             'lodging_standard' => 15000, 'area' => 32.5, 'extended_bed' => true,
-            'updated_by_name' => '张杨',
+            'updated_by_name' => '伪造修改人', // 后端应忽略，强制取登录用户
         ];
         $res = $this->actingAs($admin)->postJson('/api/rooms', $payload);
         $res->assertOk()->assertJsonPath('code', 0);
         $id = $res->json('data.id');
 
-        // room_code 自动取 room_no，type 固定 dorm（兼容住宿/房卡/物资校验）
+        // room_code 自动取 room_no，type 固定 dorm，修改人=登录用户 username
         $this->assertDatabaseHas('rooms', [
             'id' => $id, 'room_code' => '999', 'room_no' => '999', 'type' => 'dorm',
             'gender' => '女', 'dorm_type' => '留学生2人间',
-            'floor' => 9, 'extended_bed' => 1, 'updated_by_name' => '张杨',
+            'floor' => 9, 'extended_bed' => 1, 'updated_by_name' => $admin->username,
         ]);
 
         $this->actingAs($admin)->putJson("/api/rooms/{$id}", array_merge($payload, ['floor' => 10, 'dorm_type' => '奖学金宿舍']))
