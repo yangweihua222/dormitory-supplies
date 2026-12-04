@@ -281,8 +281,13 @@ async function onSave() {
 async function onDelete(row) {
     if (!row) return;
     await ElMessageBox.confirm(`确定删除房间「${row.room_no}」吗？`, '提示', { type: 'warning' });
+    const res = await roomApi.destroy(row.id);
+    // 后端删除保护（如房间有在住学生）返回 HTTP 200 + code!=0，拦截器不会抛错，需在此按业务码处理
+    if (res?.code !== 0) {
+        ElMessage.error(res?.message || '删除失败');
+        return;
+    }
     bedsDialog.visible = false;
-    await roomApi.destroy(row.id);
     ElMessage.success('已删除');
     loadGrid();
 }
