@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * 住宿流水账单：入住 / 调宿 / 退宿操作留痕。
+ * 暂不展示，只做数据记录。
+ */
+class AccommodationFlow extends Model
+{
+    protected $fillable = [
+        'accommodation_id', 'student_no', 'name', 'action', 'action_label',
+        'room_id', 'room_no', 'from_room_no', 'action_at', 'operator',
+        'is_belongings_cleared', 'furniture_state', 'has_transfer_application',
+        'has_checkout_order', 'remark',
+    ];
+
+    protected $casts = [
+        'action_at' => 'datetime',
+        'is_belongings_cleared' => 'boolean',
+        'has_transfer_application' => 'boolean',
+        'has_checkout_order' => 'boolean',
+    ];
+
+    public function accommodation(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Accommodation::class);
+    }
+}

@@ -225,11 +225,13 @@
       <template #footer><el-button @click="personDialog.showVisible = false">关 闭</el-button></template>
     </el-dialog>
 
-    <!-- 住宿登记弹窗（安排入住 / 编辑人 / 调宿 / 退宿复用）：字段按住宿 xlsx 全清单 -->
-    <el-dialog v-model="personDialog.formVisible" :title="personDialog.formTitle" width="960px"
+    <!-- 住宿登记弹窗（安排入住 / 编辑人 / 调宿 / 退宿复用） -->
+    <el-dialog v-model="personDialog.formVisible" :title="personDialog.formTitle"
+      :width="(personDialog.mode === 'checkin' || personDialog.mode === 'edit') ? '960px' : '640px'"
       :close-on-click-modal="false" destroy-on-close>
       <el-form ref="personFormRef" :model="personForm" :rules="personRules" label-width="110px">
-        <el-row :gutter="16">
+        <!-- 安排入住 / 编辑：全字段 -->
+        <el-row v-if="personDialog.mode === 'checkin' || personDialog.mode === 'edit'" :gutter="16">
           <el-col :span="12">
             <el-form-item label="学号" prop="student_no"><el-input v-model.trim="personForm.student_no" placeholder="请输入" /></el-form-item>
           </el-col>
@@ -327,6 +329,97 @@
           <el-col :span="12">
             <el-form-item label="退宿时间" prop="check_out_at">
               <el-date-picker v-model="personForm.check_out_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="备注"><el-input v-model.trim="personForm.remark" type="textarea" :rows="2" placeholder="选填" /></el-form-item>
+          </el-col>
+        </el-row>
+
+        <!-- 调宿：精简字段 -->
+        <el-row v-else-if="personDialog.mode === 'transfer'" :gutter="16">
+          <el-col :span="12">
+            <el-form-item label="学号"><el-input :model-value="personForm.student_no" disabled /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="姓名"><el-input :model-value="personForm.name" disabled /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="原房间号"><el-input :model-value="personForm.from_room_no || '—'" disabled /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="目标房间" prop="room_id">
+              <el-select v-model="personForm.room_id" placeholder="请选择新房间" style="width:100%" filterable>
+                <el-option v-for="r in allRooms" :key="r.id" :label="r.room_no + '（' + (r.living_count||0) + '/' + r.beds + ' 人）'" :value="r.id" :disabled="!r.beds || (r.living_count||0) >= r.beds" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="调宿时间" prop="check_in_at">
+              <el-date-picker v-model="personForm.check_in_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="调整申请">
+              <el-radio-group v-model="personForm.has_transfer_application">
+                <el-radio :value="true">有</el-radio><el-radio :value="false">无</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="物品清理完成">
+              <el-radio-group v-model="personForm.is_belongings_cleared">
+                <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="家具">
+              <el-radio-group v-model="personForm.furniture_state">
+                <el-radio value="complete">齐全完好</el-radio><el-radio value="missing">家具缺失</el-radio><el-radio value="damaged">家具破损</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="备注"><el-input v-model.trim="personForm.remark" type="textarea" :rows="2" placeholder="选填" /></el-form-item>
+          </el-col>
+        </el-row>
+
+        <!-- 退宿：精简字段 -->
+        <el-row v-else-if="personDialog.mode === 'checkout'" :gutter="16">
+          <el-col :span="12">
+            <el-form-item label="学号"><el-input :model-value="personForm.student_no" disabled /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="姓名"><el-input :model-value="personForm.name" disabled /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="房间号"><el-input :model-value="personForm.room_no || '—'" disabled /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="退宿时间" prop="check_out_at">
+              <el-date-picker v-model="personForm.check_out_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="退宿转单">
+              <el-radio-group v-model="personForm.has_checkout_order">
+                <el-radio :value="true">有</el-radio><el-radio :value="false">无</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="物品清理完成">
+              <el-radio-group v-model="personForm.is_belongings_cleared">
+                <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="家具">
+              <el-radio-group v-model="personForm.furniture_state">
+                <el-radio value="complete">齐全完好</el-radio><el-radio value="missing">家具缺失</el-radio><el-radio value="damaged">家具破损</el-radio>
+              </el-radio-group>
             </el-form-item>
           </el-col>
           <el-col :span="24">
@@ -534,6 +627,10 @@ const personForm = reactive({
     bed_standard: '', funding_source: '', room_type: '', bed_no: '',
     stay_status: 'pending_checkin',
     check_in_at: '', check_out_at: '', remark: '',
+    // 调宿/退宿精简弹窗字段
+    from_room_no: '', room_no: '',
+    has_transfer_application: null, has_checkout_order: null,
+    is_belongings_cleared: null, furniture_state: '',
 });
 // 选房间后带出楼层 / 房间编码
 const selectedRoom = computed(() => allRooms.value.find((r) => r.id === personForm.room_id) || {});
@@ -547,6 +644,7 @@ const personRules = computed(() => {
     if (personDialog.mode === 'transfer') {
         rules.check_in_at = [{ required: true, message: '请选择调宿时间', trigger: 'change' }];
     } else if (personDialog.mode === 'checkout') {
+        delete rules.room_id; // 退宿不选房间，房间号仅只读展示
         rules.check_out_at = [{ required: true, message: '请选择退宿时间', trigger: 'change' }];
     }
     return rules;
@@ -560,6 +658,9 @@ function resetPersonForm() {
         bed_standard: '', funding_source: '', room_type: '', bed_no: '',
         stay_status: 'pending_checkin',
         check_in_at: '', check_out_at: '', remark: '',
+        from_room_no: '', room_no: '',
+        has_transfer_application: null, has_checkout_order: null,
+        is_belongings_cleared: null, furniture_state: '',
     });
 }
 
@@ -581,6 +682,11 @@ function fillPersonForm(d) {
         bed_no: d.bed_no ?? '',
         stay_status: d.stay_status || 'pending_checkin',
         check_in_at: d.check_in_at || '', check_out_at: d.check_out_at || '', remark: d.remark || '',
+        from_room_no: d.original_room_no || '', room_no: d.room_no || '',
+        has_transfer_application: d.has_transfer_application ?? null,
+        has_checkout_order: d.has_checkout_order ?? null,
+        is_belongings_cleared: d.is_belongings_cleared ?? null,
+        furniture_state: d.furniture_state || '',
     });
 }
 
@@ -621,7 +727,8 @@ async function openPersonTransfer(student, room) {
     resetPersonForm();
     Object.assign(personForm, {
         name: student.name, student_no: student.student_no, gender: student.gender,
-        room_id: null, remark: '',
+        room_id: null, from_room_no: room?.room_no || student.room_no || '', remark: '',
+        check_in_at: new Date().toISOString().slice(0, 10),
     });
     personDialog.formVisible = true;
 }
@@ -636,7 +743,8 @@ async function openPersonCheckout(student, room) {
     resetPersonForm();
     Object.assign(personForm, {
         name: student.name, student_no: student.student_no, gender: student.gender,
-        room_id: room?.id || null, remark: '',
+        room_id: room?.id || null, room_no: room?.room_no || student.room_no || '',
+        check_out_at: new Date().toISOString().slice(0, 10), remark: '',
     });
     personDialog.formVisible = true;
 }
@@ -680,9 +788,21 @@ async function onPersonSave() {
                 check_in_at: personForm.check_in_at || null, check_out_at: personForm.check_out_at || null,
             });
         } else if (personDialog.mode === 'transfer') {
-            await accommodationApi.transfer(personDialog.editId, { room_id: personForm.room_id, check_in_at: personForm.check_in_at });
+            await accommodationApi.transfer(personDialog.editId, {
+                room_id: personForm.room_id, check_in_at: personForm.check_in_at,
+                has_transfer_application: personForm.has_transfer_application,
+                is_belongings_cleared: personForm.is_belongings_cleared,
+                furniture_state: personForm.furniture_state || null,
+                remark: personForm.remark || null,
+            });
         } else if (personDialog.mode === 'checkout') {
-            await accommodationApi.checkout(personDialog.editId, { check_out_at: personForm.check_out_at });
+            await accommodationApi.checkout(personDialog.editId, {
+                check_out_at: personForm.check_out_at,
+                has_checkout_order: personForm.has_checkout_order,
+                is_belongings_cleared: personForm.is_belongings_cleared,
+                furniture_state: personForm.furniture_state || null,
+                remark: personForm.remark || null,
+            });
         }
         ElMessage.success('已保存');
         personDialog.formVisible = false;

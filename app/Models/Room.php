@@ -37,10 +37,10 @@ class Room extends Model
         return $this->hasMany(Accommodation::class);
     }
 
-    /** 当前在住人数 */
+    /** 当前有效在住人数（退宿到期的待退宿记录不再占床） */
     public function livingCount(): int
     {
-        return $this->accommodations()->where('status', 'living')->count();
+        return $this->accommodations()->effectiveLiving()->count();
     }
 
     /** 网格三态：full / partial / empty（按在住人数与床位实时计算） */

@@ -8,6 +8,7 @@ use App\Enums\TodoStatus;
 use App\Enums\TodoType;
 use App\Http\Controllers\Controller;
 use App\Models\Accommodation;
+use App\Models\AccommodationFlow;
 use App\Models\Room;
 use App\Models\Schedule;
 use App\Models\Todo;
@@ -41,7 +42,7 @@ class AccommodationController extends Controller
         $bizType = $request->input('biz_type');       // checkin / checkout / transfer
 
         $rooms = Room::withCount([
-            'accommodations as living_count' => fn ($q) => $q->where('status', AccommodationStatus::LIVING),
+            'accommodations as living_count' => fn ($q) => $this->applyEffectiveLiving($q),
         ])
             // 住宿业务只面向宿舍（需求 §5.2）：库房/厨房/晾衣间/办公室等房源不出现在住宿管理
             ->where('type', RoomType::DORM)
@@ -138,6 +139,10 @@ class AccommodationController extends Controller
         $data = $request->validate([
             'room_id' => ['required', 'exists:rooms,id'],
             'check_in_at' => ['required', 'date'],
+            'has_transfer_application' => ['nullable', 'boolean'],
+            'is_belongings_cleared' => ['nullable', 'boolean'],
+            'furniture_state' => ['nullable', 'in:complete,missing,damaged'],
+            'remark' => ['nullable', 'string', 'max:500'],
         ], [
             'room_id.required' => '请选择新房间',
             'check_in_at.required' => '请选择调宿时间',
@@ -171,23 +176,41 @@ class AccommodationController extends Controller
             $payload['check_in_at'] = $data['check_in_at'];
             $payload['check_out_at'] = null;
             $payload['original_room_no'] = null; // 用户确认去掉原房间号
-            $payload['remark'] = $accommodation->remark;
+            $payload['remark'] = $data['remark'] ?? $accommodation->remark;
+            // 调宿办理字段（精简弹窗）
+            $payload['has_transfer_application'] = $data['has_transfer_application'] ?? null;
+            $payload['is_belongings_cleared'] = $data['is_belongings_cleared'] ?? null;
+            $payload['furniture_state'] = $data['furniture_state'] ?? null;
 
             return Accommodation::create($payload);
         });
+
+        $fromRoomNo = $accommodation->room?->room_no;
+        $this->writeFlow($result, 'transfer', $data['check_in_at'], [
+            'from_room_no' => $fromRoomNo,
+            'has_transfer_application' => $data['has_transfer_application'] ?? null,
+            'is_belongings_cleared' => $data['is_belongings_cleared'] ?? null,
+            'furniture_state' => $data['furniture_state'] ?? null,
+            'remark' => $data['remark'] ?? null,
+        ]);
 
         return $this->ok($this->toRow($result), '调宿已保存');
     }
 
     /**
-     * POST /api/accommodations/{accommodation}/checkout 退宿。
-     * 置为已搬出，写退宿时间与门禁是否取消。
+     * POST /api/accommodations/{accommodation}/checkout 退宿（两段式第一段）。
+     * 写退宿时间与退宿办理字段；status 仍保持 living（待退宿仍占床位），
+     * 到期(<=今天)后由 effectiveLiving/toRow 自动判定为已退宿并释放床位。
      */
     public function checkout(Request $request, Accommodation $accommodation): JsonResponse
     {
         $data = $request->validate([
             'check_out_at' => ['required', 'date'],
             'access_action' => ['nullable', 'in:cancel,keep'],
+            'has_checkout_order' => ['nullable', 'boolean'],
+            'is_belongings_cleared' => ['nullable', 'boolean'],
+            'furniture_state' => ['nullable', 'in:complete,missing,damaged'],
+            'remark' => ['nullable', 'string', 'max:500'],
         ], [
             'check_out_at.required' => '请选择退宿时间',
         ]);
@@ -195,11 +218,54 @@ class AccommodationController extends Controller
         $accommodation->fill([
             'check_out_at' => $data['check_out_at'],
             'access_action' => $data['access_action'] ?? null,
-            'status' => AccommodationStatus::MOVED_OUT,
+            'has_checkout_order' => $data['has_checkout_order'] ?? null,
+            'is_belongings_cleared' => $data['is_belongings_cleared'] ?? null,
+            'furniture_state' => $data['furniture_state'] ?? null,
+            'remark' => $data['remark'] ?? $accommodation->remark,
             'biz_type' => 'checkout',
+            // status 保持 living：待退宿未到期仍占床位
         ])->save();
 
+        $this->writeFlow($accommodation->refresh(), 'checkout', $data['check_out_at'], $data);
+
         return $this->ok($this->toRow($accommodation->refresh()), '退宿已保存');
+    }
+
+    /**
+     * 有效在住条件：status=living 且退宿时间未到期。
+     * 用于床位占用统计、在住列表，与 Accommodation::scopeEffectiveLiving 口径一致。
+     */
+    private function applyEffectiveLiving($query)
+    {
+        return $query->where('status', AccommodationStatus::LIVING)
+            ->where(function ($q) {
+                $q->whereNull('check_out_at')->orWhere('check_out_at', '>', Carbon::today());
+            });
+    }
+
+    /**
+     * 写一条住宿流水账单（入住/调宿/退宿）。只记录，暂不展示。
+     */
+    private function writeFlow(Accommodation $a, string $action, ?string $actionAt, array $extra = []): void
+    {
+        $labelMap = ['checkin' => '入住', 'transfer' => '调宿', 'checkout' => '退宿'];
+        AccommodationFlow::create([
+            'accommodation_id' => $a->id,
+            'student_no' => $a->student_no,
+            'name' => $a->name,
+            'action' => $action,
+            'action_label' => $labelMap[$action] ?? $action,
+            'room_id' => $a->room_id,
+            'room_no' => $extra['room_no'] ?? $a->room?->room_no,
+            'from_room_no' => $extra['from_room_no'] ?? $a->original_room_no,
+            'action_at' => $actionAt,
+            'operator' => request()->user()?->username,
+            'is_belongings_cleared' => $extra['is_belongings_cleared'] ?? null,
+            'furniture_state' => $extra['furniture_state'] ?? null,
+            'has_transfer_application' => $extra['has_transfer_application'] ?? null,
+            'has_checkout_order' => $extra['has_checkout_order'] ?? null,
+            'remark' => $extra['remark'] ?? $a->remark,
+        ]);
     }
 
     /** GET /api/accommodations/rooms/{room}/detail 该房间当前在住学生 */
@@ -207,7 +273,7 @@ class AccommodationController extends Controller
     {
         $list = Accommodation::with('room')
             ->where('room_id', $room->id)
-            ->where('status', AccommodationStatus::LIVING)
+            ->effectiveLiving()
             ->orderByDesc('check_in_at')
             ->orderBy('id')
             ->get()
@@ -293,6 +359,11 @@ class AccommodationController extends Controller
 
             return Accommodation::create($payload)->refresh();
         });
+
+        // 入住流水（退宿/调宿走各自接口写流水，避免重复）
+        if ($data['biz_type'] === 'checkin') {
+            $this->writeFlow($result, 'checkin', $data['check_in_at'] ?? null, $data);
+        }
 
         $label = match ($data['biz_type']) {
             'checkin' => '入住登记已保存',
@@ -398,7 +469,7 @@ class AccommodationController extends Controller
 
         if ($fullStatus) {
             $roomIds = Room::withCount([
-                'accommodations as living_count' => fn ($q) => $q->where('status', AccommodationStatus::LIVING),
+                'accommodations as living_count' => fn ($q) => $this->applyEffectiveLiving($q),
             ])->get()
                 ->filter(fn ($r) => $fullStatus === 'full'
                     ? $r->living_count >= (int) $r->beds
@@ -764,7 +835,7 @@ class AccommodationController extends Controller
 
         $living = $room->accommodations()
             ->when($excludeId, fn ($q) => $q->whereKeyNot($excludeId))
-            ->where('status', AccommodationStatus::LIVING)
+            ->effectiveLiving()
             ->count();
 
         if ($living >= $beds) {
@@ -870,23 +941,27 @@ class AccommodationController extends Controller
 
     private function toRow(Accommodation $a): array
     {
-        // 住宿状态：优先取落库的可选值；旧数据无值时按规则派生兜底
-        // 派生规则：已搬离→已退宿；提交退宿时间未搬离→待退宿；办完手续并填入住时间→正常入住；否则→待入住
+        // 住宿状态（优先按客观事实派生，退宿流程两阶段）：
+        //   ① 退宿时间已到期(<=今天) 或 status=moved_out → 已退宿（释放床位）
+        //   ② 填了退宿时间但未到期 → 待退宿（仍占床位）
+        //   ③ 否则取安排入住时手选的 stay_status
+        //   ④ 旧数据无手选值时按规则兜底：办完手续且有入住时间→正常入住，否则→待入住
         $labelMap = [
             'pending_checkin' => '待入住',
             'normal' => '正常入住',
             'pending_checkout' => '待退宿',
             'moved_out' => '已退宿',
         ];
-        if ($a->stay_status && isset($labelMap[$a->stay_status])) {
-            $stayStatus = $a->stay_status;
-            $stayStatusLabel = $labelMap[$a->stay_status];
-        } elseif ($a->status === AccommodationStatus::MOVED_OUT) {
+        $checkOutDue = $a->check_out_at && ! $a->check_out_at->gt(Carbon::today());
+        if ($a->status === AccommodationStatus::MOVED_OUT || $checkOutDue) {
             $stayStatus = 'moved_out';
             $stayStatusLabel = '已退宿';
         } elseif ($a->check_out_at) {
             $stayStatus = 'pending_checkout';
             $stayStatusLabel = '待退宿';
+        } elseif ($a->stay_status && isset($labelMap[$a->stay_status]) && $a->stay_status !== 'moved_out') {
+            $stayStatus = $a->stay_status;
+            $stayStatusLabel = $labelMap[$a->stay_status];
         } elseif ($a->is_procedure_done && $a->check_in_at) {
             $stayStatus = 'normal';
             $stayStatusLabel = '正常入住';

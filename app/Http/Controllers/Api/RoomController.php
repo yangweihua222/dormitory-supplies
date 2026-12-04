@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Room;
 use App\Models\RoomFurniture;
 use App\Support\ApiResponse;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +26,15 @@ class RoomController extends Controller
 
     /** 家具种类（兼容历史物资数据；房源表单已不维护家具） */
     public const FURNITURE_KINDS = ['床类', '桌椅类', '柜类', '其他'];
+
+    /** 有效在住：status=living 且退宿时间未到期（与 Accommodation::scopeEffectiveLiving 口径一致） */
+    private function applyEffectiveLiving($query)
+    {
+        return $query->where('status', 'living')
+            ->where(function ($q) {
+                $q->whereNull('check_out_at')->orWhere('check_out_at', '>', Carbon::today());
+            });
+    }
 
     /** 宿舍类型名称（严格取自 新版-房源信息.xlsx 的枚举列） */
     public const DORM_TYPES = [
@@ -62,7 +72,7 @@ class RoomController extends Controller
      */
     public function grid(Request $request): JsonResponse
     {
-        $query = Room::withCount(['accommodations as occupied' => fn ($q) => $q->where('status', 'living')]);
+        $query = Room::withCount(['accommodations as occupied' => fn ($q) => $this->applyEffectiveLiving($q)]);
 
         if ($floor = $request->input('floor')) {
             $query->where('floor', $floor);
@@ -127,7 +137,7 @@ class RoomController extends Controller
     public function beds(Room $room): JsonResponse
     {
         $living = $room->accommodations()
-            ->where('status', 'living')
+            ->effectiveLiving()
             ->orderBy('bed_no')
             ->orderBy('id')
             ->get(); // 取全字段：床位窗需要 id + 完整档案以做详情/删人/调宿/退宿
@@ -184,7 +194,7 @@ class RoomController extends Controller
 
         return $this->ok(
             Room::when($type, fn ($q) => $q->where('type', $type))
-                ->withCount(['accommodations as living_count' => fn ($q) => $q->where('status', 'living')])
+                ->withCount(['accommodations as living_count' => fn ($q) => $this->applyEffectiveLiving($q)])
                 ->orderBy('room_code')
                 ->get()
                 ->map(fn ($r) => [
@@ -514,7 +524,7 @@ class RoomController extends Controller
     /** DELETE /api/rooms/{room} 删除（有在住学生的不能删） */
     public function destroy(Room $room): JsonResponse
     {
-        $living = $room->accommodations()->where('status', 'living')->count();
+        $living = $room->accommodations()->effectiveLiving()->count();
         if ($living > 0) {
             return $this->fail(3001, "该房间还有 {$living} 名在住学生，不能删除");
         }

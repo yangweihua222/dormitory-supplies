@@ -6,6 +6,7 @@ use App\Enums\AccommodationBizType;
 use App\Enums\AccommodationStatus;
 use App\Enums\TodoStatus;
 use App\Enums\TodoType;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -47,6 +48,20 @@ class Accommodation extends Model
     public function room(): BelongsTo
     {
         return $this->belongsTo(Room::class);
+    }
+
+    /**
+     * 有效在住：status=living 且退宿时间未到期。
+     * 退宿提交后 status 仍 living（待退宿占床位），退宿时间到期(<=今天)才视为搬离、释放床位。
+     * 查询时判定，不改底层数据、无需定时任务。
+     */
+    public function scopeEffectiveLiving($query)
+    {
+        return $query->where('status', AccommodationStatus::LIVING)
+            ->where(function ($q) {
+                $q->whereNull('check_out_at')
+                    ->orWhere('check_out_at', '>', Carbon::today());
+            });
     }
 
     /**

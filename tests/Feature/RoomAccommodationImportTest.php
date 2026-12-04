@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Accommodation;
 use App\Models\Room;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
@@ -142,7 +143,13 @@ class RoomAccommodationImportTest extends TestCase
             'check_out_at' => '2026-10-01', 'access_action' => 'cancel',
         ]);
         $co->assertOk()->assertJsonPath('code', 0);
-        $this->assertDatabaseHas('accommodations', ['id' => $newId, 'status' => 'moved_out', 'access_action' => 'cancel']);
+        // 新口径：退宿提交后底层 status 仍 living（查询时按退宿时间判定搬离），派生状态=已退宿（日期已过）
+        $this->assertDatabaseHas('accommodations', ['id' => $newId, 'status' => 'living', 'access_action' => 'cancel']);
+        $co->assertJsonPath('data.stay_status', 'moved_out');
+        $co->assertJsonPath('data.stay_status_label', '已退宿');
+        // 调宿+退宿各写一条流水
+        $this->assertDatabaseHas('accommodation_flows', ['student_no' => 'S9', 'action' => 'transfer']);
+        $this->assertDatabaseHas('accommodation_flows', ['student_no' => 'S9', 'action' => 'checkout']);
     }
 
     public function test_people_all_order_unfinished_first_and_stay_status(): void
@@ -205,5 +212,83 @@ class RoomAccommodationImportTest extends TestCase
         $up->assertOk()->assertJsonPath('code', 0);
         $this->assertDatabaseHas('accommodations', ['id' => $id, 'stay_status' => 'pending_checkout']);
         $this->assertSame('待退宿', $up->json('data.stay_status_label'));
+    }
+
+    public function test_transfer_persists_simple_fields_and_writes_flow(): void
+    {
+        $admin = $this->adminUser();
+        $r1 = $this->room('901');
+        $r2 = $this->room('902');
+        $src = Accommodation::create([
+            'room_id' => $r1->id, 'student_no' => 'T1', 'name' => '调宿测试', 'gender' => 'male',
+            'biz_type' => 'checkin', 'status' => 'living', 'check_in_at' => '2026-01-01',
+        ]);
+
+        $res = $this->actingAs($admin)->postJson("/api/accommodations/{$src->id}/transfer", [
+            'room_id' => $r2->id, 'check_in_at' => '2026-09-10',
+            'has_transfer_application' => true, 'is_belongings_cleared' => false,
+            'furniture_state' => 'missing', 'remark' => '调宿备注',
+        ]);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $newId = $res->json('data.id');
+
+        // 精简字段真正落库到新记录
+        $this->assertDatabaseHas('accommodations', [
+            'id' => $newId, 'has_transfer_application' => 1,
+            'is_belongings_cleared' => 0, 'furniture_state' => 'missing', 'remark' => '调宿备注',
+        ]);
+        // 调宿流水：目标房间 902、原房间 901
+        $this->assertDatabaseHas('accommodation_flows', [
+            'accommodation_id' => $newId, 'student_no' => 'T1', 'action' => 'transfer',
+            'room_no' => '902', 'from_room_no' => '901', 'furniture_state' => 'missing',
+        ]);
+    }
+
+    public function test_checkout_two_stage_pending_then_due_releases_bed(): void
+    {
+        $admin = $this->adminUser();
+        $room = $this->room('903', 2);
+        $a = Accommodation::create([
+            'room_id' => $room->id, 'student_no' => 'C1', 'name' => '退宿测试', 'gender' => 'male',
+            'biz_type' => 'checkin', 'status' => 'living', 'check_in_at' => '2026-01-01',
+        ]);
+
+        // 第一段：退宿时间=未来 → 待退宿，底层仍 living 且仍占床位
+        $future = Carbon::today()->addDays(3)->toDateString();
+        $co = $this->actingAs($admin)->postJson("/api/accommodations/{$a->id}/checkout", [
+            'check_out_at' => $future, 'has_checkout_order' => true,
+            'is_belongings_cleared' => false, 'furniture_state' => 'damaged',
+        ]);
+        $co->assertOk()->assertJsonPath('code', 0);
+        $co->assertJsonPath('data.stay_status', 'pending_checkout');
+        $co->assertJsonPath('data.stay_status_label', '待退宿');
+        $this->assertDatabaseHas('accommodations', ['id' => $a->id, 'status' => 'living', 'furniture_state' => 'damaged']);
+        $this->assertSame(1, $room->fresh()->livingCount()); // 待退宿仍占床
+        $this->assertDatabaseHas('accommodation_flows', [
+            'accommodation_id' => $a->id, 'action' => 'checkout',
+            'has_checkout_order' => 1, 'furniture_state' => 'damaged',
+        ]);
+
+        // 第二段：退宿时间改到今天(到期) → 派生已退宿，释放床位（底层 status 仍 living）
+        $this->actingAs($admin)->postJson("/api/accommodations/{$a->id}/checkout", [
+            'check_out_at' => Carbon::today()->toDateString(),
+        ])->assertOk()->assertJsonPath('data.stay_status', 'moved_out');
+        $this->assertSame(0, $room->fresh()->livingCount()); // 到期释放床位
+        $this->assertDatabaseHas('accommodations', ['id' => $a->id, 'status' => 'living']); // 底层数据未改
+    }
+
+    public function test_checkin_writes_flow(): void
+    {
+        $admin = $this->adminUser();
+        $room = $this->room('904');
+        $res = $this->actingAs($admin)->postJson('/api/accommodations', [
+            'room_id' => $room->id, 'student_no' => 'I1', 'name' => '入住流水', 'gender' => 'female',
+            'biz_type' => 'checkin', 'check_in_at' => '2026-09-01',
+        ]);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $this->assertDatabaseHas('accommodation_flows', [
+            'accommodation_id' => $res->json('data.id'), 'student_no' => 'I1',
+            'action' => 'checkin', 'action_label' => '入住', 'operator' => $admin->username,
+        ]);
     }
 }
