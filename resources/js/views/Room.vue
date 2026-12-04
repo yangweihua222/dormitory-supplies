@@ -313,13 +313,10 @@
             <el-form-item label="床位号"><el-input v-model.trim="personForm.bed_no" placeholder="选填，如 1" /></el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="录入时间"><el-input :model-value="personForm.created_at_display" disabled /></el-form-item>
-          </el-col>
-          <el-col :span="12">
             <el-form-item label="住宿状态">
-              <el-tag :type="personForm.stay_status === 'normal' ? 'success' : (personForm.stay_status === 'pending_checkout' ? 'warning' : 'info')" size="small" disableTransitions>
-                {{ personForm.stay_status_label || '待入住' }}
-              </el-tag>
+              <el-select v-model="personForm.stay_status" placeholder="请选择" style="width:100%">
+                <el-option v-for="s in stayStatusOptions" :key="s.value" :label="s.label" :value="s.value" />
+              </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -523,12 +520,19 @@ async function ensureRooms() {
 const personDialog = reactive({ showVisible: false, formVisible: false, saving: false, mode: 'checkin', editId: null, bizType: 'checkin', formTitle: '' });
 const personDetail = ref({});
 const personFormRef = ref();
+// 住宿状态可选项（与后端 stay_status 值域一致）
+const stayStatusOptions = [
+    { value: 'pending_checkin', label: '待入住' },
+    { value: 'normal', label: '正常入住' },
+    { value: 'pending_checkout', label: '待退宿' },
+    { value: 'moved_out', label: '已退宿' },
+];
 const personForm = reactive({
     name: '', student_no: '', gender: '', room_id: null,
     student_category: '', student_status: '', grade: '', leave_year: '', nationality: '',
     passport_no: '', contact: '', college: '', major: '', class_name: '',
     bed_standard: '', funding_source: '', room_type: '', bed_no: '',
-    created_at_display: '', stay_status: 'pending_checkin', stay_status_label: '待入住',
+    stay_status: 'pending_checkin',
     check_in_at: '', check_out_at: '', remark: '',
 });
 // 选房间后带出楼层 / 房间编码
@@ -554,10 +558,9 @@ function resetPersonForm() {
         student_category: '', student_status: '', grade: '', leave_year: '', nationality: '',
         passport_no: '', contact: '', college: '', major: '', class_name: '',
         bed_standard: '', funding_source: '', room_type: '', bed_no: '',
-        created_at_display: '', stay_status: 'pending_checkin', stay_status_label: '待入住',
+        stay_status: 'pending_checkin',
         check_in_at: '', check_out_at: '', remark: '',
     });
-    personForm.created_at_display = new Date().toLocaleString('zh-CN', { hour12: false }).replace(/\//g, '-');
 }
 
 async function openPersonShow(student) {
@@ -576,8 +579,7 @@ function fillPersonForm(d) {
         major: d.major || '', class_name: d.class_name || '',
         bed_standard: d.bed_standard ?? '', funding_source: d.funding_source || '', room_type: d.room_type || '',
         bed_no: d.bed_no ?? '',
-        created_at_display: d.created_at || personForm.created_at_display,
-        stay_status: d.stay_status || 'pending_checkin', stay_status_label: d.stay_status_label || '待入住',
+        stay_status: d.stay_status || 'pending_checkin',
         check_in_at: d.check_in_at || '', check_out_at: d.check_out_at || '', remark: d.remark || '',
     });
 }
@@ -659,6 +661,7 @@ async function onPersonSave() {
             funding_source: personForm.funding_source || null,
             room_type: personForm.room_type || null,
             bed_no: personForm.bed_no ? Number(personForm.bed_no) : null,
+            stay_status: personForm.stay_status || null,
             remark: personForm.remark || null,
         };
         const common = {

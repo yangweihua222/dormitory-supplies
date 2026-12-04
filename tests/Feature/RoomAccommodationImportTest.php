@@ -182,4 +182,28 @@ class RoomAccommodationImportTest extends TestCase
         ]);
         $this->assertSame('待入住', $res->json('data.stay_status_label')); // 默认待入住
     }
+
+    public function test_stay_status_is_selectable_and_persisted(): void
+    {
+        $admin = $this->adminUser();
+        $room = $this->room('801');
+        // 安排入住时手动选择「正常入住」应落库并按所选展示
+        $res = $this->actingAs($admin)->postJson('/api/accommodations', [
+            'room_id' => $room->id, 'student_no' => 'S1', 'name' => '手选状态', 'gender' => 'male',
+            'biz_type' => 'checkin', 'check_in_at' => '2026-09-01', 'stay_status' => 'normal',
+        ]);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $id = $res->json('data.id');
+        $this->assertDatabaseHas('accommodations', ['id' => $id, 'stay_status' => 'normal']);
+        $this->assertSame('正常入住', $res->json('data.stay_status_label'));
+
+        // 编辑改为「待退宿」应覆盖
+        $up = $this->actingAs($admin)->putJson("/api/accommodations/{$id}", [
+            'room_id' => $room->id, 'student_no' => 'S1', 'name' => '手选状态', 'gender' => 'male',
+            'biz_type' => 'checkin', 'check_in_at' => '2026-09-01', 'stay_status' => 'pending_checkout',
+        ]);
+        $up->assertOk()->assertJsonPath('code', 0);
+        $this->assertDatabaseHas('accommodations', ['id' => $id, 'stay_status' => 'pending_checkout']);
+        $this->assertSame('待退宿', $up->json('data.stay_status_label'));
+    }
 }

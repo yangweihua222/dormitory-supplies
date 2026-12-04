@@ -17,7 +17,7 @@ class Accommodation extends Model
 
     protected $fillable = [
         'room_id', 'student_no', 'name', 'passport_no', 'nationality', 'gender', 'biz_type', 'status', 'bed_no',
-        'check_in_at', 'check_out_at', 'original_room_no',
+        'check_in_at', 'check_out_at', 'original_room_no', 'stay_status',
         'agreement_status', 'safety_duty_status', 'furniture_confirm',
         'foreigner_registration', 'mattress', 'bedding', 'access_control',
         'has_checkout_order', 'is_belongings_cleared', 'furniture_state',

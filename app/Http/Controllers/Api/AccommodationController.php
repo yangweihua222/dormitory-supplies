@@ -702,6 +702,7 @@ class AccommodationController extends Controller
             'original_room_no' => ['nullable', 'string', 'max:50'],
             'check_in_at' => ['nullable', 'date'],
             'check_out_at' => ['nullable', 'date'],
+            'stay_status' => ['nullable', 'in:pending_checkin,normal,pending_checkout,moved_out'],
             'agreement_status' => ['nullable', 'in:signed,unsigned'],
             'safety_duty_status' => ['nullable', 'in:signed,unsigned'],
             'furniture_confirm' => ['nullable', 'in:signed,unsigned'],
@@ -828,7 +829,7 @@ class AccommodationController extends Controller
         $keys = [
             'student_category', 'student_status', 'grade', 'leave_year', 'contact',
             'college', 'major', 'schooling', 'class_name', 'bed_standard',
-            'funding_source', 'room_type', 'bed_no',
+            'funding_source', 'room_type', 'bed_no', 'stay_status',
         ];
         $fields = [];
         foreach ($keys as $key) {
@@ -869,8 +870,18 @@ class AccommodationController extends Controller
 
     private function toRow(Accommodation $a): array
     {
-        // 住宿状态（派生展示，不落库）：默认待入住；办完手续并填入住时间→正常入住；提交退宿时间未搬离→待退宿；已搬离→已退宿
-        if ($a->status === AccommodationStatus::MOVED_OUT) {
+        // 住宿状态：优先取落库的可选值；旧数据无值时按规则派生兜底
+        // 派生规则：已搬离→已退宿；提交退宿时间未搬离→待退宿；办完手续并填入住时间→正常入住；否则→待入住
+        $labelMap = [
+            'pending_checkin' => '待入住',
+            'normal' => '正常入住',
+            'pending_checkout' => '待退宿',
+            'moved_out' => '已退宿',
+        ];
+        if ($a->stay_status && isset($labelMap[$a->stay_status])) {
+            $stayStatus = $a->stay_status;
+            $stayStatusLabel = $labelMap[$a->stay_status];
+        } elseif ($a->status === AccommodationStatus::MOVED_OUT) {
             $stayStatus = 'moved_out';
             $stayStatusLabel = '已退宿';
         } elseif ($a->check_out_at) {
