@@ -1,4 +1,20 @@
 /**
+ * 暂不开放的模块开关（2026-12-03）。
+ * 这些模块的代码 / 路由 / 数据库权限均保留，仅在展示层隐藏；
+ * 将来要重新开放时，把对应 key 从数组里删掉（或清空数组）即可，无需改其它文件。
+ * 直接输入 URL 仍可访问（不封死路由）。
+ */
+export const DISABLED_MENU_KEYS = [
+    'repair',                                    // 报修管理
+    'safety', 'volunteer', 'training',           // 安全管理（检查列表 / 消防志愿 / 消防培训）
+    'material', 'inbound', 'outbound',           // 物资管理（物资列表 / 入库 / 出库）
+    'assess', 'assess-appeal', 'peer-review',    // 考核管理（月度考核 / 考核申诉 / 同行评议）
+];
+
+/** 某菜单 key 是否处于「暂不开放」状态 */
+export const isMenuDisabled = (key) => DISABLED_MENU_KEYS.includes(key);
+
+/**
  * 侧边栏菜单结构（与原型 app.js MENU 一致）。
  * key = 后端 menus.key；分组仅作展示，可见性按子项权限过滤，空组隐藏。
  */
@@ -13,7 +29,7 @@ export const MENU_TREE = [
     },
     {
         label: '值班管理', icon: 'duty', children: [
-            { key: 'schedule', label: '排班管理', icon: 'schedule' },
+            { key: 'schedule', label: '排班日历', icon: 'schedule' },
             { key: 'dutylog', label: '值班日志', icon: 'duty' },
             { key: 'dutyrecord', label: '值班记录', icon: 'list' },
         ],
@@ -65,7 +81,7 @@ export const PERMISSION_OPTIONS = [
     { label: '用户管理', keys: ['user'] },
     { label: '考勤统计', keys: ['attendance'] },
     { label: '班次管理', keys: ['shift'] },
-    { label: '排班管理', keys: ['schedule'] },
+    { label: '排班日历', keys: ['schedule'] },
     { label: '值班日志', keys: ['dutylog'] },
     { label: '值班记录', keys: ['dutyrecord'] },
     { label: '请假列表', keys: ['leave'] },
@@ -86,9 +102,20 @@ export const PERMISSION_OPTIONS = [
     { label: '工作管理', keys: ['work'] },
 ];
 
-/** 用户的 key 列表 → 勾选项 label 列表（列表页 chips 展示用） */
+/** 用户的 key 列表 → 勾选项 label 列表（列表页 chips 展示用）；暂不开放的模块不展示 */
 export function keysToPermissionLabels(keys) {
     return PERMISSION_OPTIONS
         .filter((o) => o.keys.every((k) => keys.includes(k)))
+        .filter((o) => !o.keys.some(isMenuDisabled))
         .map((o) => o.label);
+}
+
+/** 权限勾选框的可见项（隐藏暂不开放的模块） */
+export const VISIBLE_PERMISSION_OPTIONS = PERMISSION_OPTIONS.filter(
+    (o) => !o.keys.some(isMenuDisabled)
+);
+
+/** 新增用户时默认全选的 key：排除暂不开放的模块，避免默认带上隐藏权限 */
+export function visibleAllKeys() {
+    return VISIBLE_PERMISSION_OPTIONS.flatMap((o) => o.keys);
 }

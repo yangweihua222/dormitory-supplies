@@ -16,7 +16,7 @@ class Accommodation extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
-        'room_id', 'student_no', 'name', 'gender', 'biz_type', 'status',
+        'room_id', 'student_no', 'name', 'passport_no', 'nationality', 'gender', 'biz_type', 'status', 'bed_no',
         'check_in_at', 'check_out_at', 'original_room_no',
         'agreement_status', 'safety_duty_status', 'furniture_confirm',
         'foreigner_registration', 'mattress', 'bedding', 'access_control',
@@ -28,6 +28,7 @@ class Accommodation extends Model
     protected $casts = [
         'biz_type' => AccommodationBizType::class,
         'status' => AccommodationStatus::class,
+        'bed_no' => 'integer',
         'check_in_at' => 'datetime',
         'check_out_at' => 'datetime',
         'has_checkout_order' => 'boolean',

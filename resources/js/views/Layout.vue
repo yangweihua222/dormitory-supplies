@@ -79,7 +79,7 @@ import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessageBox } from 'element-plus';
 import { useAuthStore } from '../stores/auth';
-import { MENU_TREE } from '../config/menus';
+import { MENU_TREE, isMenuDisabled } from '../config/menus';
 import { menuPath } from '../router';
 import QtIcon from '../components/QtIcon.vue';
 
@@ -113,13 +113,23 @@ function toggleGroup(label) {
     localStorage.setItem('qt.sidebar.closedGroups', JSON.stringify([...next]));
 }
 
-/** 按权限过滤菜单：单项看自身 key，分组过滤子项、空组隐藏（需求 §3.1） */
+/** 菜单展示信息以 menus 表为唯一真源：按 key 取表下发的 label/icon，表里没有则回退写死值 */
+function metaOf(item) {
+    const key = item.perm || item.key;
+    const m = auth.menuMap[key];
+    return { ...item, label: m?.label || item.label, icon: m?.icon || item.icon };
+}
+
+/** 按权限过滤菜单：单项看自身 key，分组过滤子项、空组隐藏（需求 §3.1）；暂不开放的模块一并隐藏 */
 const visibleMenu = computed(() =>
     MENU_TREE
+        .filter((item) => !item.children ? !isMenuDisabled(item.perm || item.key) : true)
         .map((item) => {
-            if (!item.children) return auth.hasMenu(item.perm || item.key) ? item : null;
-            const children = item.children.filter((c) => auth.hasMenu(c.perm || c.key));
-            return children.length ? { ...item, children } : null;
+            if (!item.children) return auth.hasMenu(item.perm || item.key) ? metaOf(item) : null;
+            const children = item.children
+                .filter((c) => !isMenuDisabled(c.perm || c.key) && auth.hasMenu(c.perm || c.key))
+                .map(metaOf);
+            return children.length ? { ...metaOf(item), children } : null;
         })
         .filter(Boolean)
 );

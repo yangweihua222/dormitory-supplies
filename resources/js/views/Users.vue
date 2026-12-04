@@ -22,6 +22,7 @@
     <!-- 用户列表 -->
     <div class="qt-table-wrap">
       <el-table :data="rows" v-loading="loading" style="width:100%">
+        <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
         <el-table-column label="用户名" min-width="140">
           <template #default="{ row }">
             <div class="qt-flex">
@@ -95,7 +96,7 @@
           <el-col :span="24">
             <el-form-item label="权限" prop="menu_keys">
               <div class="qt-perm-grid">
-                <el-checkbox v-for="opt in PERMISSION_OPTIONS" :key="opt.label"
+                <el-checkbox v-for="opt in permOptions" :key="opt.label"
                   :model-value="isPermChecked(opt)" @change="(v) => togglePerm(opt, v)">
                   {{ opt.label }}
                 </el-checkbox>
@@ -123,14 +124,28 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import http from '../api';
 import { useAuthStore } from '../stores/auth';
-import { PERMISSION_OPTIONS, keysToPermissionLabels } from '../config/menus';
+import { VISIBLE_PERMISSION_OPTIONS, visibleAllKeys } from '../config/menus';
 import QtIcon from '../components/QtIcon.vue';
 
 const auth = useAuthStore();
+
+// 菜单表全量字典（用户管理要给所有菜单勾选，不能只用当前用户可见的）：label 以表为唯一真源
+const allMenuMap = ref({});
+// 勾选项：结构/分组/暂不开放过滤仍用写死配置，label 用菜单表覆盖
+const permOptions = computed(() => VISIBLE_PERMISSION_OPTIONS.map((o) => ({
+    ...o,
+    label: allMenuMap.value[o.keys[0]]?.label || o.label,
+})));
+// 列表权限 chips：用菜单表 label，暂不开放的模块不展示
+function permsToLabels(keys) {
+    return permOptions.value
+        .filter((o) => o.keys.every((k) => keys.includes(k)))
+        .map((o) => o.label);
+}
 
 // ---------- 列表 ----------
 const rows = ref([]);
@@ -146,7 +161,7 @@ async function load(page = 1) {
         const res = await http.get('/users', { params: query });
         rows.value = res.data.list.map((u) => ({
             ...u,
-            permLabels: keysToPermissionLabels(u.menu_keys),
+            permLabels: permsToLabels(u.menu_keys),
         }));
         total.value = res.data.total;
     } finally {
@@ -205,9 +220,9 @@ function togglePerm(opt, checked) {
     formRef.value?.validateField('menu_keys');
 }
 
-/** 全部菜单 key（新增默认全选——需求 §3.4 管理员新建用户时默认全部权限） */
+/** 全部菜单 key（新增默认全选——需求 §3.4 管理员新建用户时默认全部权限；排除暂不开放的模块） */
 function allKeys() {
-    return PERMISSION_OPTIONS.flatMap((o) => o.keys);
+    return visibleAllKeys();
 }
 
 /** 身份切到「管理员」时自动补全全部权限 */
@@ -287,7 +302,13 @@ async function onDelete(row) {
 
 onMounted(async () => {
     load();
-    const res = await http.get('/dicts');
-    dicts.identity = res.data.identity;
+    const [dictRes, menuRes] = await Promise.all([
+        http.get('/dicts'),
+        http.get('/menus').catch(() => null), // 菜单表全量字典：失败则回退写死 label
+    ]);
+    dicts.identity = dictRes.data.identity;
+    if (menuRes?.data) {
+        allMenuMap.value = Object.fromEntries(menuRes.data.map((m) => [m.key, m]));
+    }
 });
 </script>

@@ -31,6 +31,7 @@
 
       <div class="qt-table-wrap">
         <el-table :data="rows" v-loading="loading" style="width:100%">
+          <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
           <el-table-column label="房间号" min-width="150">
             <template #default="{ row }">
               <a class="qt-link" style="font-weight:500;" @click="openCreate('checkin', row)">{{ row.room_no }}</a>
@@ -84,6 +85,7 @@
         <div class="room-tip">展示该房间当前在住学生；每行操作列均为 编辑 / 调宿 / 退宿 / 交接。</div>
 
         <el-table :data="detailRows" v-loading="loading" style="width:100%">
+          <el-table-column type="index" label="序号" width="70" />
           <el-table-column label="业务类型" width="100">
             <template #default="{ row }">
               <el-tag :type="row.biz_type_tag" disable-transitions>{{ row.biz_type_label }}</el-tag>
@@ -91,6 +93,8 @@
           </el-table-column>
           <el-table-column prop="student_no" label="学号" width="110" />
           <el-table-column prop="name" label="姓名" width="100" />
+          <el-table-column prop="passport_no" label="护照号" width="130" />
+          <el-table-column prop="nationality" label="国籍" width="90" />
           <el-table-column prop="gender_label" label="性别" width="70" />
           <el-table-column prop="room_no" label="房间号" width="120" />
           <el-table-column label="原房间号" width="120">
@@ -121,7 +125,7 @@
             <template #default="{ row }"><ValueTag :value="row.bedding_label" good="已购" /></template>
           </el-table-column>
           <el-table-column label="门禁系统" width="100">
-            <template #default="{ row }"><ValueTag :value="row.access_control_label" good="已授权" /></template>
+            <template #default="{ row }"><ValueTag :value="row.access_control_label" :good="row.biz_type === 'checkout' ? '已取消' : '已授权'" /></template>
           </el-table-column>
           <el-table-column label="住宿协议状态" width="120">
             <template #default="{ row }"><ValueTag :value="row.agreement_label" good="已签" /></template>
@@ -162,6 +166,7 @@
         <div class="room-tip">展示曾在该房间住宿、已退宿或调宿离开的学生。</div>
 
         <el-table :data="historyRows" v-loading="loading" style="width:100%">
+          <el-table-column type="index" label="序号" width="70" />
           <el-table-column label="业务类型" width="100">
             <template #default="{ row }">
               <el-tag :type="row.biz_type_tag" disable-transitions>{{ row.biz_type_label }}</el-tag>
@@ -169,6 +174,8 @@
           </el-table-column>
           <el-table-column prop="student_no" label="学号" width="110" />
           <el-table-column prop="name" label="姓名" width="100" />
+          <el-table-column prop="passport_no" label="护照号" width="130" />
+          <el-table-column prop="nationality" label="国籍" width="90" />
           <el-table-column prop="gender_label" label="性别" width="70" />
           <el-table-column label="原房间号" width="120">
             <template #default="{ row }"><span>{{ row.original_room_no || '—' }}</span></template>
@@ -201,7 +208,7 @@
             <template #default="{ row }"><ValueTag :value="row.is_belongings_cleared_label" good="是" /></template>
           </el-table-column>
           <el-table-column label="门禁系统" width="100">
-            <template #default="{ row }"><ValueTag :value="row.access_control_label" good="已授权" /></template>
+            <template #default="{ row }"><ValueTag :value="row.access_control_label" :good="row.biz_type === 'checkout' ? '已取消' : '已授权'" /></template>
           </el-table-column>
           <el-table-column label="住宿协议状态" width="120">
             <template #default="{ row }"><ValueTag :value="row.agreement_label" good="已签" /></template>
@@ -217,7 +224,7 @@
     </template>
 
     <!-- ================= 登记弹窗（入住 / 调宿 / 退宿） ================= -->
-    <el-dialog v-model="dialog.visible" :title="dialogTitle" width="720px"
+    <el-dialog v-model="dialog.visible" :title="dialogTitle" width="900px"
       :close-on-click-modal="false" destroy-on-close>
       <el-tabs v-if="dialog.showTabs" v-model="form.biz_type">
         <el-tab-pane label="入住" name="checkin" />
@@ -225,127 +232,168 @@
         <el-tab-pane label="退宿" name="checkout" />
       </el-tabs>
 
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="130px">
-        <el-form-item label="学号" prop="student_no">
-          <el-input v-model.trim="form.student_no" placeholder="请输入学号" />
-        </el-form-item>
-        <el-form-item label="姓名" prop="name">
-          <el-input v-model.trim="form.name" placeholder="请输入姓名" />
-        </el-form-item>
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="140px" class="acm-form">
+        <el-row :gutter="16">
+          <!-- 身份信息：学号 / 姓名 / 护照号 / 国籍 -->
+          <el-col :span="12">
+            <el-form-item label="学号" prop="student_no">
+              <el-input v-model.trim="form.student_no" placeholder="请输入学号" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="姓名" prop="name">
+              <el-input v-model.trim="form.name" placeholder="请输入姓名" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="护照号" prop="passport_no">
+              <el-input v-model.trim="form.passport_no" placeholder="选填" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="国籍" prop="nationality">
+              <el-input v-model.trim="form.nationality" placeholder="选填" />
+            </el-form-item>
+          </el-col>
 
-        <!-- 入住 / 退宿：房间号 -->
-        <el-form-item v-if="form.biz_type !== 'transfer'" label="房间号" prop="room_id">
-          <el-select v-model="form.room_id" placeholder="请选择房间号" :disabled="form.lockRoom" style="width:100%">
-            <el-option v-for="r in rooms" :key="r.id" :label="r.room_no" :value="r.id" />
-          </el-select>
-        </el-form-item>
+          <!-- 房间号 -->
+          <el-col v-if="form.biz_type !== 'transfer'" :span="12">
+            <el-form-item label="房间号" prop="room_id">
+              <el-select v-model="form.room_id" placeholder="请选择房间号" :disabled="form.lockRoom" style="width:100%">
+                <el-option v-for="r in rooms" :key="r.id" :label="roomLabel(r)" :value="r.id" :disabled="roomFull(r)" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <template v-else>
+            <el-col :span="12">
+              <el-form-item label="原房间号">
+                <el-select v-model="form.original_room_id" disabled style="width:100%">
+                  <el-option v-for="r in rooms" :key="r.id" :label="roomLabel(r)" :value="r.id" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="新房间号" prop="room_id">
+                <el-select v-model="form.room_id" placeholder="请选择新房间号" style="width:100%">
+                  <el-option v-for="r in rooms" :key="r.id" :label="roomLabel(r)" :value="r.id" :disabled="roomFull(r)" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+          </template>
 
-        <!-- 调宿：原房间号 + 新房间号 -->
-        <template v-else>
-          <el-form-item label="原房间号">
-            <el-select v-model="form.original_room_id" disabled style="width:100%">
-              <el-option v-for="r in rooms" :key="r.id" :label="r.room_no" :value="r.id" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="新房间号" prop="room_id">
-            <el-select v-model="form.room_id" placeholder="请选择新房间号" style="width:100%">
-              <el-option v-for="r in rooms" :key="r.id" :label="r.room_no" :value="r.id" />
-            </el-select>
-          </el-form-item>
-        </template>
+          <!-- 时间 -->
+          <el-col v-if="form.biz_type === 'checkout'" :span="12">
+            <el-form-item label="入住时间">
+              <el-date-picker v-model="form.check_in_at" type="date" value-format="YYYY-MM-DD" placeholder="可选" style="width:100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item v-if="form.biz_type === 'checkout'" label="退宿时间" prop="check_out_at">
+              <el-date-picker v-model="form.check_out_at" type="date" value-format="YYYY-MM-DD" placeholder="请选择退宿时间" style="width:100%" />
+            </el-form-item>
+            <el-form-item v-else :label="form.biz_type === 'transfer' ? '调宿时间' : '入住时间'" prop="check_in_at">
+              <el-date-picker v-model="form.check_in_at" type="date" value-format="YYYY-MM-DD"
+                :placeholder="form.biz_type === 'transfer' ? '请选择调宿时间' : '请选择入住时间'" style="width:100%" />
+            </el-form-item>
+          </el-col>
 
-        <!-- 时间字段 -->
-        <el-form-item v-if="form.biz_type === 'checkout'" label="入住时间">
-          <el-date-picker v-model="form.check_in_at" type="date" value-format="YYYY-MM-DD" placeholder="可选" style="width:100%" />
-        </el-form-item>
-        <el-form-item v-if="form.biz_type === 'checkout'" label="退宿时间" prop="check_out_at">
-          <el-date-picker v-model="form.check_out_at" type="date" value-format="YYYY-MM-DD" placeholder="请选择退宿时间" style="width:100%" />
-        </el-form-item>
-        <el-form-item v-else :label="form.biz_type === 'transfer' ? '调宿时间' : '入住时间'" prop="check_in_at">
-          <el-date-picker v-model="form.check_in_at" type="date" value-format="YYYY-MM-DD"
-            :placeholder="form.biz_type === 'transfer' ? '请选择调宿时间' : '请选择入住时间'" style="width:100%" />
-        </el-form-item>
+          <!-- 入住专属字段 -->
+          <template v-if="form.biz_type === 'checkin'">
+            <el-col :span="12">
+              <el-form-item label="外国人住宿登记" prop="foreigner_registration">
+                <el-radio-group v-model="form.foreigner_registration">
+                  <el-radio value="registered">已登记</el-radio><el-radio value="unregistered">未登记</el-radio>
+                </el-radio-group>
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="床垫" prop="mattress">
+                <el-radio-group v-model="form.mattress">
+                  <el-radio value="issued">已发</el-radio><el-radio value="unissued">未发</el-radio>
+                </el-radio-group>
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="床品" prop="bedding">
+                <el-radio-group v-model="form.bedding">
+                  <el-radio value="purchased">已购</el-radio><el-radio value="unpurchased">未购</el-radio>
+                </el-radio-group>
+              </el-form-item>
+            </el-col>
+          </template>
 
-        <el-form-item label="性别" prop="gender">
-          <el-radio-group v-model="form.gender">
-            <el-radio value="male">男</el-radio>
-            <el-radio value="female">女</el-radio>
-          </el-radio-group>
-        </el-form-item>
+          <!-- 退宿 / 调宿专属字段 -->
+          <template v-else>
+            <el-col :span="12">
+              <el-form-item v-if="form.biz_type === 'checkout'" label="退宿转单" prop="has_checkout_order">
+                <el-radio-group v-model="form.has_checkout_order">
+                  <el-radio :value="true">有</el-radio><el-radio :value="false">无</el-radio>
+                </el-radio-group>
+              </el-form-item>
+              <el-form-item v-else label="调整申请" prop="has_transfer_application">
+                <el-radio-group v-model="form.has_transfer_application">
+                  <el-radio :value="true">有</el-radio><el-radio :value="false">无</el-radio>
+                </el-radio-group>
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="物品清理完成" prop="is_belongings_cleared">
+                <el-radio-group v-model="form.is_belongings_cleared">
+                  <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
+                </el-radio-group>
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="家具" prop="furniture_state">
+                <el-radio-group v-model="form.furniture_state">
+                  <el-radio value="complete">齐全完好</el-radio>
+                  <el-radio value="missing">家具缺失</el-radio>
+                  <el-radio value="damaged">家具破损</el-radio>
+                </el-radio-group>
+              </el-form-item>
+            </el-col>
+          </template>
 
-        <!-- 入住专属字段 -->
-        <template v-if="form.biz_type === 'checkin'">
-          <el-form-item label="安全员责任书" prop="safety_duty_status">
-            <el-radio-group v-model="form.safety_duty_status">
-              <el-radio value="signed">已签</el-radio><el-radio value="unsigned">未签</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item label="家具确认单" prop="furniture_confirm">
-            <el-radio-group v-model="form.furniture_confirm">
-              <el-radio value="signed">已签</el-radio><el-radio value="unsigned">未签</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item label="外国人住宿登记" prop="foreigner_registration">
-            <el-radio-group v-model="form.foreigner_registration">
-              <el-radio value="registered">已登记</el-radio><el-radio value="unregistered">未登记</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item label="床垫" prop="mattress">
-            <el-radio-group v-model="form.mattress">
-              <el-radio value="issued">已发</el-radio><el-radio value="unissued">未发</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item label="床品" prop="bedding">
-            <el-radio-group v-model="form.bedding">
-              <el-radio value="purchased">已购</el-radio><el-radio value="unpurchased">未购</el-radio>
-            </el-radio-group>
-          </el-form-item>
-        </template>
+          <!-- 性别 / 门禁 / 协议 / 手续（通用） -->
+          <el-col :span="12">
+            <el-form-item label="性别" prop="gender">
+              <el-radio-group v-model="form.gender">
+                <el-radio value="male">男</el-radio>
+                <el-radio value="female">女</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="门禁系统" prop="access_control">
+              <el-radio-group v-model="form.access_control">
+                <el-radio value="authorized">{{ form.biz_type === 'checkout' ? '已取消' : '已授权' }}</el-radio>
+                <el-radio value="unauthorized">{{ form.biz_type === 'checkout' ? '未取消' : '未授权' }}</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="协议签署">
+              <el-checkbox-group v-model="agreementItems">
+                <el-checkbox value="safety">安全员责任书</el-checkbox>
+                <el-checkbox value="furniture">家具确认单</el-checkbox>
+                <el-checkbox value="agreement">住宿协议状态</el-checkbox>
+              </el-checkbox-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="手续办理是否完成" prop="is_procedure_done">
+              <el-radio-group v-model="form.is_procedure_done">
+                <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
 
-        <!-- 退宿 / 调宿专属字段 -->
-        <template v-else>
-          <el-form-item v-if="form.biz_type === 'checkout'" label="退宿转单" prop="has_checkout_order">
-            <el-radio-group v-model="form.has_checkout_order">
-              <el-radio :value="true">有</el-radio><el-radio :value="false">无</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item v-else label="调整申请" prop="has_transfer_application">
-            <el-radio-group v-model="form.has_transfer_application">
-              <el-radio :value="true">有</el-radio><el-radio :value="false">无</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item label="个人物品是否清理完成" prop="is_belongings_cleared">
-            <el-radio-group v-model="form.is_belongings_cleared">
-              <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item label="家具" prop="furniture_state">
-            <el-radio-group v-model="form.furniture_state">
-              <el-radio value="complete">齐全完好</el-radio>
-              <el-radio value="missing">家具缺失</el-radio>
-              <el-radio value="damaged">家具破损</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item label="门禁系统" prop="access_control">
-            <el-radio-group v-model="form.access_control">
-              <el-radio value="authorized">已授权</el-radio><el-radio value="unauthorized">未授权</el-radio>
-            </el-radio-group>
-          </el-form-item>
-        </template>
-
-        <el-form-item label="住宿协议状态" prop="agreement_status">
-          <el-radio-group v-model="form.agreement_status">
-            <el-radio value="signed">已签</el-radio><el-radio value="unsigned">未签</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="手续办理是否完成" prop="is_procedure_done">
-          <el-radio-group v-model="form.is_procedure_done">
-            <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="备注">
-          <el-input v-model.trim="form.remark" type="textarea" :rows="2" placeholder="选填" />
-        </el-form-item>
+          <el-col :span="24">
+            <el-form-item label="备注">
+              <el-input v-model.trim="form.remark" type="textarea" :rows="2" placeholder="选填" />
+            </el-form-item>
+          </el-col>
+        </el-row>
       </el-form>
 
       <template #footer>
@@ -382,6 +430,15 @@ const total = ref(0);
 const loading = ref(false);
 const rooms = ref([]);
 const currentRoom = ref({ id: null, room_no: '', beds: 0 });
+
+/** 下拉显示剩余床位，如「101（3/4 人）」 */
+const roomLabel = (r) => (r.beds ? `${r.room_no}（${r.living_count ?? 0}/${r.beds} 人）` : r.room_no);
+
+/** 满房（或无床位）的房间不允许作为入住 / 调宿目标；编辑换房交由后端校验，前端不置灰 */
+const roomFull = (r) => {
+    if (dialog.isEdit) return false;
+    return !r.beds || (r.living_count ?? 0) >= r.beds;
+};
 
 const query = reactive({ room_no: '', full_status: '', biz_type: '', page: 1, pageSize: 10 });
 
@@ -446,6 +503,8 @@ const form = reactive({
     lockRoom: false,
     student_no: '',
     name: '',
+    passport_no: '',
+    nationality: '',
     gender: '',
     check_in_at: '',
     check_out_at: '',
@@ -472,6 +531,22 @@ const dialogTitle = computed(() => {
     return { checkin: '新增住宿登记', transfer: '新增调宿登记', checkout: '新增退宿登记' }[form.biz_type] || '新增住宿登记';
 });
 
+// 协议签署：一个复选框组映射到底层三个字段（勾选=已签），不改表结构
+const agreementItems = computed({
+    get() {
+        return [
+            ...(form.safety_duty_status === 'signed' ? ['safety'] : []),
+            ...(form.furniture_confirm === 'signed' ? ['furniture'] : []),
+            ...(form.agreement_status === 'signed' ? ['agreement'] : []),
+        ];
+    },
+    set(val) {
+        form.safety_duty_status = val.includes('safety') ? 'signed' : 'unsigned';
+        form.furniture_confirm = val.includes('furniture') ? 'signed' : 'unsigned';
+        form.agreement_status = val.includes('agreement') ? 'signed' : 'unsigned';
+    },
+});
+
 const rules = {
     student_no: [{ required: true, message: '请填写学号', trigger: 'blur' }],
     name: [{ required: true, message: '请填写姓名', trigger: 'blur' }],
@@ -484,7 +559,7 @@ const rules = {
 function resetForm() {
     Object.assign(form, {
         room_id: null, original_room_id: null, original_room_no: '', source_id: null, lockRoom: false,
-        student_no: '', name: '', gender: '', check_in_at: '', check_out_at: '',
+        student_no: '', name: '', passport_no: '', nationality: '', gender: '', check_in_at: '', check_out_at: '',
         safety_duty_status: '', furniture_confirm: '', foreigner_registration: '',
         mattress: '', bedding: '', access_control: '', agreement_status: '',
         has_checkout_order: null, is_belongings_cleared: null, furniture_state: '',
@@ -519,8 +594,14 @@ function openTransfer(row) {
     form.original_room_no = row.room_no;
     form.student_no = row.student_no;
     form.name = row.name;
+    form.passport_no = row.passport_no || '';
+    form.nationality = row.nationality || '';
     form.gender = row.gender;
     form.check_in_at = row.check_in_at;
+    form.safety_duty_status = row.safety_duty_status || '';
+    form.furniture_confirm = row.furniture_confirm || '';
+    form.agreement_status = row.agreement_status || '';
+    form.access_control = row.access_control || '';
     form.room_id = null;
     dialog.visible = true;
 }
@@ -537,9 +618,15 @@ function openCheckout(row) {
     form.lockRoom = true;
     form.student_no = row.student_no;
     form.name = row.name;
+    form.passport_no = row.passport_no || '';
+    form.nationality = row.nationality || '';
     form.gender = row.gender;
     form.check_in_at = row.check_in_at;
     form.check_out_at = row.check_out_at || '';
+    form.safety_duty_status = row.safety_duty_status || '';
+    form.furniture_confirm = row.furniture_confirm || '';
+    form.agreement_status = row.agreement_status || '';
+    form.access_control = row.access_control || '';
     dialog.visible = true;
 }
 
@@ -555,6 +642,8 @@ function openEdit(row) {
         source_id: row.id,
         student_no: row.student_no,
         name: row.name,
+        passport_no: row.passport_no || '',
+        nationality: row.nationality || '',
         gender: row.gender,
         check_in_at: row.check_in_at || '',
         check_out_at: row.check_out_at || '',
@@ -584,6 +673,8 @@ function buildPayload() {
         original_room_no: form.biz_type === 'transfer' ? form.original_room_no : null,
         student_no: form.student_no,
         name: form.name,
+        passport_no: form.passport_no || null,
+        nationality: form.nationality || null,
         gender: form.gender,
         check_in_at: form.check_in_at || null,
         check_out_at: form.check_out_at || null,

@@ -192,6 +192,18 @@ class Todo extends Model
                 return;
             }
 
+            // 咨询移交待办 → 前台接待日志「是否完成」置是、状态置已完成
+            if ($todo->type === TodoType::CONSULT_TRANSFER && $todo->source_type === DutyLog::class) {
+                $log = DutyLog::find($todo->source_id);
+                if ($log && empty($log->detail['done'])) {
+                    $detail = $log->detail ?? [];
+                    $detail['done'] = true;
+                    $log->update(['detail' => $detail, 'status' => 'done']);
+                }
+
+                return;
+            }
+
             // 房卡归还提醒 → 房卡交回情况置「已还」
             if ($todo->type === TodoType::CARD_RETURN && $todo->source_type === RoomCard::class) {
                 RoomCard::whereKey($todo->source_id)

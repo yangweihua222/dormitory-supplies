@@ -38,6 +38,7 @@
     <!-- 列表 -->
     <div class="qt-table-wrap">
       <el-table :data="filteredRows" v-loading="loading" style="width:100%">
+        <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
         <el-table-column prop="date" label="日期" min-width="110" />
         <el-table-column prop="username" label="签到人" min-width="110" />
         <el-table-column prop="shift_name" label="班次名称" min-width="130" />

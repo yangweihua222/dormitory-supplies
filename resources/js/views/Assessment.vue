@@ -5,7 +5,10 @@
       <div class="qt-filter-bar">
         <div class="qt-filter">
           <span class="qt-filter-label">员工姓名</span>
-          <el-input v-model.trim="query.name" placeholder="请输入" clearable style="width:150px" @keyup.enter="search" />
+          <el-select v-model="query.name" placeholder="全部" clearable filterable style="width:150px"
+            v-if="auth.isAdmin">
+            <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.username" />
+          </el-select>
         </div>
         <div class="qt-filter">
           <span class="qt-filter-label">考核月份</span>
@@ -73,7 +76,8 @@
         <div class="info-grid">
           <div class="info-item">
             <div class="info-label">员工姓名</div>
-            <el-select v-if="formMode === 'create'" v-model="form.user_id" placeholder="请选择" style="width:100%" @change="onUserChange">
+            <el-select v-if="formMode === 'create'" v-model="form.user_id" placeholder="请选择" filterable
+              style="width:100%" @change="onUserChange">
               <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.id" />
             </el-select>
             <div v-else class="info-value">{{ form.name }}</div>
@@ -88,7 +92,8 @@
           </div>
           <div class="info-item">
             <div class="info-label">直属主管</div>
-            <el-select v-if="editable" v-model="form.supervisor_id" placeholder="请选择" clearable style="width:100%">
+            <el-select v-if="editable" v-model="form.supervisor_id" placeholder="请选择" clearable filterable
+              style="width:100%">
               <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.id" />
             </el-select>
             <div v-else class="info-value">{{ form.supervisor || '—' }}</div>
@@ -225,6 +230,13 @@ const form = reactive({
     items: [], remark: '',
 });
 
+/** 选中员工后自动带出岗位与工号 */
+function onUserChange(uid) {
+    const u = users.value.find((x) => x.id === uid);
+    form.post = u ? (u.identity === 'staff' ? '前台值班人员' : '综合事务管理岗') : '';
+    form.job_no = u?.employee_no || '';
+}
+
 function gradeTagType(g) {
     return { '优秀': 'success', '合格': 'primary', '基本合格': 'warning', '不合格': 'danger' }[g] || 'info';
 }
@@ -281,12 +293,6 @@ async function onExport() {
     }
 }
 
-function onUserChange(uid) {
-    const u = users.value.find((x) => x.id === uid);
-    form.post = u ? (u.identity === 'staff' ? '前台值班人员' : '综合事务管理岗') : '';
-    form.job_no = u?.employee_no || '';
-}
-
 function openCreate() {
     formMode.value = 'create';
     Object.assign(form, {
@@ -317,7 +323,9 @@ function openEdit(row) { formMode.value = 'edit'; fillForm(row); }
 function backToList() { mode.value = 'list'; }
 
 async function onSave() {
-    if (formMode.value === 'create' && !form.user_id) { ElMessage.warning('请选择被考核员工'); return; }
+    if (formMode.value === 'create' && !form.user_id) {
+        ElMessage.warning('请选择被考核员工'); return;
+    }
     if (!form.month) { ElMessage.warning('请选择考核月份'); return; }
     if (!form.assess_date) { ElMessage.warning('请选择考核日期'); return; }
     saving.value = true;

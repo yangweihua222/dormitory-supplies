@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Menu;
 use App\Models\Schedule;
 use App\Models\Shift;
 use App\Models\User;
@@ -67,6 +68,21 @@ class DashboardTest extends TestCase
         $res->assertOk();
         $keys = collect($res->json('data.quick_entries'))->pluck('key');
         $this->assertSame(['attendance'], $keys->values()->all());
+    }
+
+    public function test_quick_entries_label_comes_from_menu_table(): void
+    {
+        // 唯一真源=menus 表：改表 label 后快捷入口同步变化；calendar 残留不再出现
+        $user = $this->grantMenus(User::factory()->create(), ['attendance', 'schedule', 'calendar']);
+        Menu::where('key', 'attendance')->update(['label' => '考勤统计-改', 'icon' => 'clock-new']);
+        Menu::where('key', 'schedule')->update(['label' => '排班日历']);
+
+        $entries = collect($this->actingAs($user)->getJson('/api/dashboard')->json('data.quick_entries'));
+
+        $this->assertSame('考勤统计-改', $entries->firstWhere('key', 'attendance')['label']);
+        $this->assertSame('clock-new', $entries->firstWhere('key', 'attendance')['icon']);
+        $this->assertNull($entries->firstWhere('key', 'calendar')); // 残留 key 已下架
+        $this->assertSame(1, $entries->where('label', '排班日历')->count()); // 只有一个排班日历
     }
 
     public function test_duty_users_lists_today_duty_shift_members(): void

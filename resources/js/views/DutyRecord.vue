@@ -26,6 +26,7 @@
     <!-- 全量列表 -->
     <div class="qt-table-wrap">
       <el-table :data="rows" v-loading="loading" style="width:100%" :row-class-name="rowClass">
+        <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
         <el-table-column prop="log_date" label="日期" width="110" />
         <el-table-column label="分类" width="100">
           <template #default="{ row }">
@@ -34,19 +35,24 @@
         </el-table-column>
         <el-table-column label="分类字段详情" min-width="480">
           <template #default="{ row }">
-            <div class="dl-fields">
-              <span v-for="f in row.fields" :key="f.label" class="dl-kv" :class="fieldBlockClass(f)">
-                <span class="dl-k">{{ f.label }}</span>
-                <span class="dl-v-wrap">
-                  <template v-if="f.images && f.images.length">
-                    <el-image v-for="(u, i) in f.images" :key="u" :src="u"
-                      :preview-src-list="f.images" :initial-index="i"
-                      fit="cover" class="dl-thumb" hide-on-click-modal preview-teleported />
-                  </template>
-                  <span v-else class="dl-v" :class="{ 'dl-v-empty': !f.value }">{{ f.value || '—' }}</span>
+            <el-popover placement="top-start" :width="560" trigger="hover" popper-class="dl-detail-pop">
+              <template #reference>
+                <div class="dl-summary">{{ detailSummary(row) }}</div>
+              </template>
+              <div class="dl-fields">
+                <span v-for="f in row.fields" :key="f.label" class="dl-kv" :class="fieldBlockClass(f)">
+                  <span class="dl-k">{{ f.label }}</span>
+                  <span class="dl-v-wrap">
+                    <template v-if="f.images && f.images.length">
+                      <el-image v-for="(u, i) in f.images" :key="u" :src="u"
+                        :preview-src-list="f.images" :initial-index="i"
+                        fit="cover" class="dl-thumb" hide-on-click-modal preview-teleported />
+                    </template>
+                    <span v-else class="dl-v" :class="{ 'dl-v-empty': !f.value }">{{ f.value || '—' }}</span>
+                  </span>
                 </span>
-              </span>
-            </div>
+              </div>
+            </el-popover>
           </template>
         </el-table-column>
         <el-table-column prop="creator" label="创建人" width="100" />
@@ -223,6 +229,14 @@ function statusTagType(label) {
     return 'warning';
 }
 
+/** 列表详情压成一行摘要：只取有值的字段，用 · 连接，悬停看完整 */
+function detailSummary(row) {
+    const parts = (row.fields || [])
+        .filter((f) => f.value)
+        .map((f) => `${f.label}：${f.value}`);
+    return parts.length ? parts.join(' · ') : '—';
+}
+
 /** 长文本与图片整行展示，短字段两列对齐 */
 function fieldBlockClass(f) {
     if (f.images && f.images.length) return 'dl-kv-wide';
@@ -327,6 +341,15 @@ onMounted(() => {
     margin-right: 0;
 }
 
+/* 列表详情单行摘要：超出列宽省略，悬停浮层看完整，行高保持正常 */
+.dl-summary {
+    font-size: 12px;
+    color: #606266;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: help;
+}
 /* 字段排布：固定两列网格，标签右对齐成列，长文本/图片整行 —— 避免标签与值混在一起 */
 .dl-fields {
     display: grid;

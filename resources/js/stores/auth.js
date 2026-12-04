@@ -11,6 +11,8 @@ export const useAuthStore = defineStore('auth', {
         isLoggedIn: (s) => !!s.user,
         isAdmin: (s) => !!s.user?.is_admin,
         menuKeys: (s) => (s.user?.menus || []).map((m) => m.key),
+        // 菜单表下发的 key → { label, icon }，供侧边栏按 key 覆盖写死名称（唯一真源=menus 表）
+        menuMap: (s) => Object.fromEntries((s.user?.menus || []).map((m) => [m.key, m])),
     },
     actions: {
         async fetchMe() {

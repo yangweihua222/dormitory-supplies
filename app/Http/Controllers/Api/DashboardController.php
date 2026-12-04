@@ -6,6 +6,7 @@ use App\Enums\TodoStatus;
 use App\Enums\TodoType;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
+use App\Models\Menu;
 use App\Models\Schedule;
 use App\Models\Todo;
 use App\Models\User;
@@ -49,34 +50,41 @@ class DashboardController extends Controller
         ]);
     }
 
+    /**
+     * 快捷入口：显示哪些、什么顺序由本白名单决定（菜单表无「是否快捷入口」字段）；
+     * 但 label / icon 一律从 menus 表读（唯一真源）——改表名后三处自动同步。
+     * 已移除 calendar 残留项：早期「排班日历」已并入 schedule，避免重复出现。
+     */
+    private const QUICK_ENTRY_KEYS = [
+        'attendance', 'shift', 'schedule', 'dutylog',
+        'leave', 'leavebalance', 'safety', 'volunteer', 'training',
+        'accommodation', 'card', 'repair', 'material', 'inbound', 'outbound',
+        'assess', 'assess-appeal', 'peer-review', 'user',
+    ];
+
     private function quickEntries(User $user): array
     {
-        $entries = [
-            ['key' => 'attendance', 'label' => '考勤统计', 'icon' => 'clock'],
-            ['key' => 'shift', 'label' => '班次管理', 'icon' => 'shift'],
-            ['key' => 'schedule', 'label' => '排班管理', 'icon' => 'schedule'],
-            ['key' => 'dutylog', 'label' => '值班日志', 'icon' => 'duty'],
-            ['key' => 'calendar', 'label' => '排班日历', 'icon' => 'calendar'],
-            ['key' => 'leave', 'label' => '请假列表', 'icon' => 'leave'],
-            ['key' => 'leavebalance', 'label' => '假期管理', 'icon' => 'calendar'],
-            ['key' => 'safety', 'label' => '检查列表', 'icon' => 'shield'],
-            ['key' => 'volunteer', 'label' => '消防志愿服务', 'icon' => 'users'],
-            ['key' => 'training', 'label' => '消防培训', 'icon' => 'list'],
-            ['key' => 'accommodation', 'label' => '住宿管理', 'icon' => 'home'],
-            ['key' => 'card', 'label' => '房卡管理', 'icon' => 'card'],
-            ['key' => 'repair', 'label' => '报修管理', 'icon' => 'tool'],
-            ['key' => 'material', 'label' => '物资列表', 'icon' => 'box'],
-            ['key' => 'inbound', 'label' => '入库管理', 'icon' => 'download'],
-            ['key' => 'outbound', 'label' => '出库管理', 'icon' => 'upload'],
-            ['key' => 'assess', 'label' => '月度考核', 'icon' => 'list'],
-            ['key' => 'assess-appeal', 'label' => '考核申诉', 'icon' => 'edit'],
-            ['key' => 'peer-review', 'label' => '同行评议', 'icon' => 'users'],
-            ['key' => 'user', 'label' => '用户管理', 'icon' => 'user'],
-        ];
-
         $keys = $user->menuKeys();
+        // 从菜单表一次性取回 label/icon，按 key 建索引；白名单里但表里没有的跳过（防脏数据）
+        $menuMap = Menu::query()
+            ->whereIn('key', self::QUICK_ENTRY_KEYS)
+            ->get(['key', 'label', 'icon'])
+            ->keyBy('key');
 
-        return array_values(array_filter($entries, fn ($e) => in_array($e['key'], $keys, true)));
+        $entries = [];
+        foreach (self::QUICK_ENTRY_KEYS as $key) {
+            if (! in_array($key, $keys, true) || ! $menuMap->has($key)) {
+                continue;
+            }
+            $menu = $menuMap->get($key);
+            $entries[] = [
+                'key' => $key,
+                'label' => $menu->label,
+                'icon' => $menu->icon,
+            ];
+        }
+
+        return $entries;
     }
 
     private function todaySignInfo(User $user, Carbon $today): array

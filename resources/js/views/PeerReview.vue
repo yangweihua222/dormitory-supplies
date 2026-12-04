@@ -5,7 +5,9 @@
       <div class="qt-filter-bar">
         <div class="qt-filter">
           <span class="qt-filter-label">被评议人</span>
-          <el-input v-model.trim="query.name" placeholder="请输入" clearable style="width:150px" @keyup.enter="search" />
+          <el-select v-model="query.name" placeholder="全部" clearable filterable style="width:150px">
+            <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.username" />
+          </el-select>
         </div>
         <div class="qt-filter">
           <span class="qt-filter-label">考核月份</span>
@@ -70,7 +72,7 @@
           </div>
           <div class="info-item">
             <div class="info-label">被评议人</div>
-            <el-select v-model="form.reviewee_id" placeholder="请选择" style="width:100%">
+            <el-select v-model="form.reviewee_id" placeholder="请选择" filterable style="width:100%">
               <el-option v-for="u in candidates" :key="u.id" :label="u.username" :value="u.id" />
             </el-select>
           </div>

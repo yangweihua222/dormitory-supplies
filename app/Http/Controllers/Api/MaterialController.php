@@ -45,8 +45,9 @@ class MaterialController extends Controller
         if ($use = $request->input('use_type')) {
             $query->where('use_type', $use);
         }
+        // 前端以查询串传布尔（'true'/'false'），(bool) 'false' 会得到 true，必须用 filter_var 解析
         if ($request->filled('scrapped')) {
-            $query->where('scrapped', (bool) $request->input('scrapped'));
+            $query->where('scrapped', filter_var($request->input('scrapped'), FILTER_VALIDATE_BOOLEAN));
         }
         if ($year = $request->input('scrap_year')) {
             $query->where('scrap_year', $year);
@@ -94,8 +95,9 @@ class MaterialController extends Controller
         if ($use = $request->input('use_type')) {
             $query->where('use_type', $use);
         }
+        // 前端以查询串传布尔（'true'/'false'），(bool) 'false' 会得到 true，必须用 filter_var 解析
         if ($request->filled('scrapped')) {
-            $query->where('scrapped', (bool) $request->input('scrapped'));
+            $query->where('scrapped', filter_var($request->input('scrapped'), FILTER_VALIDATE_BOOLEAN));
         }
         if ($year = $request->input('scrap_year')) {
             $query->where('scrap_year', $year);

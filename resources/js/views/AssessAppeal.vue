@@ -3,7 +3,10 @@
     <div class="qt-filter-bar">
       <div class="qt-filter">
         <span class="qt-filter-label">员工姓名</span>
-        <el-input v-model.trim="query.name" placeholder="请输入" clearable style="width:150px" @keyup.enter="search" />
+        <el-select v-model="query.name" placeholder="全部" clearable filterable style="width:150px"
+          v-if="auth.isAdmin">
+          <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.username" />
+        </el-select>
       </div>
       <div class="qt-filter">
         <span class="qt-filter-label">考核月份</span>
@@ -56,7 +59,7 @@
       <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
         <div class="form-grid-2">
           <el-form-item label="员工姓名" prop="user_id">
-            <el-select v-model="form.user_id" placeholder="请选择" style="width:100%">
+            <el-select v-model="form.user_id" placeholder="请选择" filterable style="width:100%">
               <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.id" />
             </el-select>
           </el-form-item>

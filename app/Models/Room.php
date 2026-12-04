@@ -12,11 +12,19 @@ class Room extends Model
 {
     use HasFactory, SoftDeletes;
 
-    protected $fillable = ['room_code', 'room_no', 'type', 'beds', 'remark'];
+    protected $fillable = [
+        'room_code', 'room_no', 'type', 'beds', 'remark',
+        'gender', 'lodging_standard', 'dorm_type', 'floor', 'area',
+        'extended_bed', 'updated_by_name',
+    ];
 
     protected $casts = [
         'type' => RoomType::class,
         'beds' => 'integer',
+        'floor' => 'integer',
+        'extended_bed' => 'boolean',
+        'lodging_standard' => 'decimal:2',
+        'area' => 'decimal:2',
     ];
 
     public function furnitures(): HasMany
@@ -33,6 +41,19 @@ class Room extends Model
     public function livingCount(): int
     {
         return $this->accommodations()->where('status', 'living')->count();
+    }
+
+    /** 网格四态：disabled（dorm_type=不可用 或 0 床）/ full / partial / empty */
+    public function gridState(?int $occupied = null): string
+    {
+        if ($this->dorm_type === '不可用' || (int) $this->beds <= 0) {
+            return 'disabled';
+        }
+        $occupied ??= $this->livingCount();
+        if ($occupied >= (int) $this->beds) {
+            return 'full';
+        }
+        return $occupied > 0 ? 'partial' : 'empty';
     }
 
     public function isFull(): bool

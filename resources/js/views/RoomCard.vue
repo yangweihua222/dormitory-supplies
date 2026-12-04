@@ -25,6 +25,7 @@
 
       <div class="qt-table-wrap">
         <el-table :data="rows" v-loading="loading" style="width:100%">
+          <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
           <el-table-column prop="happened_at" label="日期" min-width="120" />
           <el-table-column prop="total_card" label="房间总卡" min-width="120" />
           <el-table-column prop="room_no" label="房间号" min-width="140" />
@@ -75,6 +76,7 @@
 
       <div class="qt-table-wrap">
         <el-table :data="rows" v-loading="loading" style="width:100%">
+          <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
           <el-table-column prop="happened_at" label="日期" min-width="120" />
           <el-table-column prop="room_no" label="房间号" min-width="160" />
           <el-table-column prop="student_no" label="学号" min-width="160" />
@@ -117,6 +119,7 @@
 
       <div class="qt-table-wrap">
         <el-table :data="rows" v-loading="loading" style="width:100%">
+          <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
           <el-table-column prop="happened_at" label="日期" min-width="120" />
           <el-table-column prop="room_no" label="房间号" min-width="150" />
           <el-table-column prop="student_no" label="学号" min-width="150" />

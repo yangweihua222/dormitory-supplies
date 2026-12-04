@@ -1,24 +1,26 @@
 <template>
   <div class="qt-page dl-split-page">
-    <!-- 左栏：常驻新增表单卡片 -->
-    <div class="qt-card dl-create-card">
-      <div class="dl-card-head">
-        <span class="dl-card-title">新增日志</span>
+    <!-- 左栏：常驻新增表单卡片（标题在白底框外，与右栏对称） -->
+    <div class="dl-left">
+      <div class="dl-list-head">
+        <span class="dl-card-title">新增</span>
         <span class="dl-card-tip">记录今天的接待 / 异常 / 保障情况</span>
       </div>
-      <DutyLogForm ref="createFormRef" v-model="createForm" :categories="categories" :users="users" />
-      <div class="dl-create-actions">
-        <el-button type="primary" :loading="createSaving" @click="onCreate">
-          <QtIcon name="plus" :size="13" />&nbsp;保存日志
-        </el-button>
-        <el-button @click="resetCreateForm">重 置</el-button>
+      <div class="qt-card dl-create-card">
+        <DutyLogForm ref="createFormRef" v-model="createForm" :categories="categories" :users="users" />
+        <div class="dl-create-actions">
+          <el-button type="primary" :loading="createSaving" @click="onCreate">
+            <QtIcon name="plus" :size="13" />&nbsp;保存日志
+          </el-button>
+          <el-button @click="resetCreateForm">重 置</el-button>
+        </div>
       </div>
     </div>
 
     <!-- 右栏：今日创建的 + 活跃交接（未完成 / 今天刚完成） -->
     <div class="dl-right">
     <div class="dl-list-head">
-      <span class="dl-card-title">值班日志</span>
+      <span class="dl-card-title">值班列表</span>
       <span class="dl-card-tip">{{ today }} · 共 {{ total }} 条</span>
       <el-tooltip placement="bottom" effect="light"
         content="自首次交接起 5 天内未完成，系统将提醒值班日志主管与管理员">
@@ -35,6 +37,7 @@
 
     <div class="qt-table-wrap" ref="tableWrapRef">
       <el-table :data="rows" v-loading="loading" style="width:100%" :row-class-name="rowClass" :row-style="rowStyle">
+        <el-table-column type="index" label="序号" width="60" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
         <el-table-column prop="log_date" label="日期" width="92" />
         <el-table-column label="分类" width="80">
           <template #default="{ row }">
@@ -481,27 +484,30 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* ===== 左右分栏：左表单 / 右今日列表，一屏并排 ===== */
+/* ===== 左右分栏：左表单 / 右今日列表，一屏并排、两框对齐 ===== */
 .dl-split-page {
     flex-direction: row;
     align-items: stretch;
     gap: 14px;
 }
-/* 覆盖全局 .qt-page > * { flex-shrink:0 }，让两栏各自占宽 */
-.dl-split-page > .dl-create-card {
+/* 覆盖全局 .qt-page > * { flex-shrink:0 }：两栏都是纵向 flex，标题在上、内容框撑满 */
+.dl-split-page > .dl-left,
+.dl-split-page > .dl-right {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    margin-bottom: 0;
+}
+.dl-split-page > .dl-left {
     flex: 0 0 40%;
     width: 40%;
     min-width: 400px;
-    margin-bottom: 0;
-    align-self: flex-start;
 }
 .dl-split-page > .dl-right {
     flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
 }
-/* 卡片固定高度撑满到底部：行已紧凑，10 条一屏放得下无滚动条；分页钉在底部，翻页不抖动 */
+/* 两个白底框都撑满剩余高度 → 顶部对齐、底部齐平，一高一低消失；分页钉底不抖动 */
+.dl-left .dl-create-card,
 .dl-right .qt-table-wrap {
     flex: 1 1 auto;
     min-height: 0;
@@ -530,14 +536,9 @@ onBeforeUnmount(() => {
 
 .dl-create-card {
     padding: 16px 20px 8px;
-}
-.dl-card-head {
-    display: flex;
-    align-items: baseline;
-    gap: 12px;
-    padding-bottom: 10px;
-    margin-bottom: 6px;
-    border-bottom: 1px solid #ebeef5;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 6px;
 }
 .dl-card-title {
     font-size: 15px;
@@ -558,6 +559,7 @@ onBeforeUnmount(() => {
     display: flex;
     align-items: center;
     gap: 12px;
+    min-height: 32px; /* 左右标题行等高 → 下方两个白底框顶边严格对齐 */
     margin-bottom: 10px;
 }
 /* 左栏表单改单列，适配半宽；长标签允许折行 */

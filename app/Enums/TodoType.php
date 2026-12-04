@@ -10,6 +10,7 @@ enum TodoType: string
     case HANDOVER_OVERDUE = 'handover_overdue';
     case QTY_MISMATCH = 'qty_mismatch';
     case CARD_RETURN = 'card_return';
+    case CONSULT_TRANSFER = 'consult_transfer';
 
     public function label(): string
     {
@@ -20,6 +21,7 @@ enum TodoType: string
             self::HANDOVER_OVERDUE => '交接超时提醒',
             self::QTY_MISMATCH => '数量不符',
             self::CARD_RETURN => '房卡归还',
+            self::CONSULT_TRANSFER => '咨询移交',
         };
     }
 }

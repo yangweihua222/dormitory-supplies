@@ -142,38 +142,66 @@
         </div>
       </div>
 
-      <!-- 到岗率 / 准点率 -->
+      <!-- 报修统计 / 房卡统计（所选年度） -->
       <div class="work-row">
         <div class="work-card">
-          <div class="work-card-header"><QtIcon name="check" :size="17" /> 当月到岗率（{{ d.duty.month }}）</div>
-          <div class="donut-wrap">
-            <svg viewBox="0 0 120 120" class="donut">
-              <circle cx="60" cy="60" r="48" fill="none" stroke="#dcdfe6" stroke-width="16" />
-              <circle cx="60" cy="60" r="48" fill="none" stroke="#409eff" stroke-width="16"
-                :stroke-dasharray="`${d.duty.duty_rate / 100 * 2 * Math.PI * 48} ${2 * Math.PI * 48}`"
-                transform="rotate(-90 60 60)" />
-              <text x="60" y="66" text-anchor="middle" font-size="20" font-weight="600" fill="#303133">{{ d.duty.duty_rate }}%</text>
-            </svg>
-            <div class="work-legend col">
-              <span><i style="background:#409eff"></i>到岗 {{ d.duty.on_duty }} 人次</span>
-              <span><i style="background:#dcdfe6"></i>应到 {{ d.duty.total }} 人次（含请假 {{ d.duty.leave }}）</span>
+          <div class="work-card-header"><QtIcon name="list" :size="17" /> 报修统计（{{ year }} 年）· 合计 {{ repairTotal }} 次</div>
+          <div class="hbar-list">
+            <div v-for="(r, i) in d.repair_by_category" :key="r.category" class="hbar-row">
+              <span class="hbar-label">{{ r.label }}</span>
+              <div class="hbar-track"><div class="hbar-fill" :style="{ width: hbarW(r.count, maxRepair), background: repairColors[i] }"></div></div>
+              <span class="hbar-val">{{ r.count }} 次</span>
             </div>
+          </div>
+          <div class="work-legend"><span>统计口径：按报修大类，取报修日期在 {{ year }} 年的记录数</span></div>
+        </div>
+        <div class="work-card">
+          <div class="work-card-header"><QtIcon name="box" :size="17" /> 房卡统计（{{ year }} 年）</div>
+          <div class="work-stats">
+            <div class="stat-card"><div class="stat-num primary">{{ d.room_cards.borrow_count }}</div><div class="stat-label">借卡次数</div></div>
+            <div class="stat-card"><div class="stat-num ok">{{ d.room_cards.resell_qty }}</div><div class="stat-label">售卡张数（代售）</div></div>
+            <div class="stat-card"><div class="stat-num warn">{{ d.room_cards.checkout_qty }}</div><div class="stat-label">退卡张数（退宿）</div></div>
+          </div>
+          <div class="work-legend"><span>借卡按登记次数，售卡 / 退卡按登记张数汇总；按发生日期取 {{ year }} 年</span></div>
+        </div>
+      </div>
+
+      <!-- 到岗率 / 准点率（按人垂直柱状图，柱高即百分比，满格 100%） -->
+      <div class="work-row">
+        <div class="work-card">
+          <div class="work-card-header"><QtIcon name="check" :size="17" /> 当月到岗率（{{ d.duty.month }}）· 合计 {{ d.duty.duty_rate }}%</div>
+          <div v-if="d.duty.by_user.length" class="rate-bars">
+            <div v-for="u in d.duty.by_user" :key="'duty-' + u.user_id" class="rate-col">
+              <div class="rate-pct">{{ u.duty_rate }}%</div>
+              <div class="rate-track">
+                <div class="rate-fill" style="background:#409eff" :style="{ height: Math.max(u.duty_rate, 2) + '%' }"></div>
+              </div>
+              <div class="rate-name">{{ u.name }}</div>
+              <div class="rate-num">{{ u.on_duty }}/{{ u.total }}</div>
+            </div>
+          </div>
+          <div v-else style="padding:24px;color:#909399;text-align:center;">暂无考勤数据</div>
+          <div class="work-legend">
+            <span><i style="background:#409eff"></i>到岗率 = 到岗 ÷ 应到（含请假人次）</span>
+            <span>当月应到 {{ d.duty.total }} 人次 · 到岗 {{ d.duty.on_duty }} 人次 · 请假 {{ d.duty.leave }} 人次</span>
           </div>
         </div>
         <div class="work-card">
-          <div class="work-card-header"><QtIcon name="clock" :size="17" /> 当月准点率（{{ d.duty.month }}）</div>
-          <div class="donut-wrap">
-            <svg viewBox="0 0 120 120" class="donut">
-              <circle cx="60" cy="60" r="48" fill="none" stroke="#dcdfe6" stroke-width="16" />
-              <circle cx="60" cy="60" r="48" fill="none" stroke="#67c23a" stroke-width="16"
-                :stroke-dasharray="`${d.duty.time_rate / 100 * 2 * Math.PI * 48} ${2 * Math.PI * 48}`"
-                transform="rotate(-90 60 60)" />
-              <text x="60" y="66" text-anchor="middle" font-size="20" font-weight="600" fill="#303133">{{ d.duty.time_rate }}%</text>
-            </svg>
-            <div class="work-legend col">
-              <span><i style="background:#67c23a"></i>准点 {{ d.duty.on_time }} 人次</span>
-              <span><i style="background:#dcdfe6"></i>迟到 / 早退 {{ d.duty.on_duty - d.duty.on_time }} 人次 · 请假不计</span>
+          <div class="work-card-header"><QtIcon name="clock" :size="17" /> 当月准点率（{{ d.duty.month }}）· 合计 {{ d.duty.time_rate }}%</div>
+          <div v-if="d.duty.by_user.length" class="rate-bars">
+            <div v-for="u in d.duty.by_user" :key="'time-' + u.user_id" class="rate-col">
+              <div class="rate-pct">{{ u.time_rate }}%</div>
+              <div class="rate-track">
+                <div class="rate-fill" style="background:#67c23a" :style="{ height: Math.max(u.time_rate, 2) + '%' }"></div>
+              </div>
+              <div class="rate-name">{{ u.name }}</div>
+              <div class="rate-num">{{ u.on_time }}/{{ u.total }}</div>
             </div>
+          </div>
+          <div v-else style="padding:24px;color:#909399;text-align:center;">暂无考勤数据</div>
+          <div class="work-legend">
+            <span><i style="background:#67c23a"></i>准点率 = 准点 ÷ 应到（含请假人次，迟到 / 早退算未准点）</span>
+            <span>当月准点 {{ d.duty.on_time }} 人次 · 迟到 / 早退 {{ d.duty.on_duty - d.duty.on_time }} 人次</span>
           </div>
         </div>
       </div>
@@ -256,14 +284,20 @@ const d = reactive({
     svc_by_month: new Array(12).fill(0),
     train_by_month: new Array(12).fill(0),
     materials: { buy_fixed: 0, buy_cons: 0, scrap_fixed: 0, scrap_cons: 0, in_use: {}, in_use_total: 0 },
-    duty: { month: '', total: 0, on_duty: 0, on_time: 0, leave: 0, duty_rate: 0, time_rate: 0 },
+    duty: { month: '', total: 0, on_duty: 0, on_time: 0, leave: 0, duty_rate: 0, time_rate: 0, by_user: [] },
     handover_days: [],
+    repair_by_category: [],
+    room_cards: { borrow_count: 0, resell_qty: 0, checkout_qty: 0 },
 });
+
+const repairColors = ['#409eff', '#67c23a', '#e6a23c', '#f56c6c', '#909399'];
 
 const maxMonthly = computed(() => Math.max(1, ...d.svc_by_month, ...d.train_by_month));
 const maxHours = computed(() => Math.max(1, d.volunteer.hours, d.training.hours));
 const maxBuyScrap = computed(() => Math.max(1, d.materials.buy_fixed, d.materials.buy_cons, d.materials.scrap_fixed, d.materials.scrap_cons));
 const maxInUse = computed(() => Math.max(1, ...Object.values(d.materials.in_use)));
+const repairTotal = computed(() => d.repair_by_category.reduce((s, r) => s + r.count, 0));
+const maxRepair = computed(() => Math.max(1, ...d.repair_by_category.map((r) => r.count)));
 const rectPct = computed(() => {
     const t = d.safety.rect_done + d.safety.rect_undone;
     return t ? Math.round(d.safety.rect_done / t * 100) : 0;
@@ -599,5 +633,54 @@ onMounted(() => {
     font-size: 11px;
     color: #909399;
     margin-top: 4px;
+}
+/* 到岗率 / 准点率：按人垂直柱状图（柱顶百分比 + 柱身 + 姓名 + 分子分母） */
+.rate-bars {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 10px;
+    height: 220px;
+    padding: 0 6px;
+}
+.rate-col {
+    width: 60px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100%;
+    justify-content: flex-end;
+}
+.rate-pct {
+    font-size: 12px;
+    font-weight: 600;
+    color: #606266;
+    margin-bottom: 4px;
+    white-space: nowrap;
+}
+.rate-track {
+    width: 30px;
+    height: calc(100% - 60px);
+    background: #f2f3f5;
+    border-radius: 3px;
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+}
+.rate-fill {
+    width: 100%;
+    border-radius: 3px;
+}
+.rate-name {
+    font-size: 12px;
+    color: #606266;
+    margin-top: 6px;
+    white-space: nowrap;
+}
+.rate-num {
+    font-size: 11px;
+    color: #909399;
+    margin-top: 2px;
 }
 </style>

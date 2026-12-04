@@ -15,6 +15,7 @@
     <!-- 列表 -->
     <div class="qt-table-wrap">
       <el-table :data="rows" v-loading="loading" style="width:100%">
+        <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
         <el-table-column prop="name" label="班次名称" min-width="160" />
         <el-table-column prop="check_in_time" label="签到时间" min-width="100" />
         <el-table-column prop="check_out_time" label="签退时间" min-width="100" />

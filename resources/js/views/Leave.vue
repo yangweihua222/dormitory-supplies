@@ -30,6 +30,7 @@
     <!-- 列表（原型：请假人 | 类型 | 申请时间 | 理由 | 请假时间范围 | 图片 | 替班人员 | 审批人 | 状态 | 审批时间 | 创建/修改时间 | 操作） -->
     <div class="qt-table-wrap">
       <el-table :data="rows" v-loading="loading" style="width:100%">
+        <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
         <el-table-column prop="username" label="请假人" min-width="90" />
         <el-table-column label="类型" min-width="80">
           <template #default="{ row }">

@@ -1,0 +1,177 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Accommodation;
+use App\Models\Room;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * 房源网格化：grid 接口（楼层分组 + 四态 + 统计）、beds 接口（床位住谁）、新字段 CRUD。
+ */
+class RoomGridTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function room(array $attrs = []): Room
+    {
+        return Room::create(array_merge([
+            'room_code' => 'R'.fake()->unique()->numerify('####'),
+            'room_no' => fake()->unique()->numerify('###'),
+            'type' => 'dorm', 'beds' => 4,
+            'floor' => 3, 'gender' => '男', 'dorm_type' => '学生宿舍',
+        ], $attrs));
+    }
+
+    private function living(Room $room, string $name, ?int $bedNo = null): Accommodation
+    {
+        return Accommodation::create([
+            'room_id' => $room->id,
+            'student_no' => fake()->unique()->numerify('######'),
+            'name' => $name,
+            'gender' => 'male',
+            'biz_type' => 'checkin',
+            'status' => 'living',
+            'bed_no' => $bedNo,
+        ]);
+    }
+
+    public function test_grid_groups_by_floor_and_computes_four_states(): void
+    {
+        $admin = $this->adminUser();
+        $empty = $this->room(['room_no' => '301', 'beds' => 4]);
+        $partial = $this->room(['room_no' => '302', 'beds' => 4]);
+        $this->living($partial, '学生甲');
+        $full = $this->room(['room_no' => '303', 'beds' => 2]);
+        $this->living($full, '学生乙');
+        $this->living($full, '学生丙');
+        $disabled = $this->room(['room_no' => '304', 'dorm_type' => '不可用']);
+
+        $res = $this->actingAs($admin)->getJson('/api/rooms/grid');
+        $res->assertOk()->assertJsonPath('code', 0);
+
+        $rooms = collect($res->json('data.rooms'))->keyBy('room_no');
+        $this->assertSame('empty', $rooms['301']['state']);
+        $this->assertSame('partial', $rooms['302']['state']);
+        $this->assertSame(1, $rooms['302']['occupied']);
+        $this->assertSame('full', $rooms['303']['state']);
+        $this->assertSame('disabled', $rooms['304']['state']);
+
+        // 楼层分组：都在 3 层
+        $floors = $res->json('data.floors');
+        $this->assertCount(1, $floors);
+        $this->assertSame(3, $floors[0]['floor']);
+        $this->assertCount(4, $floors[0]['rooms']);
+
+        // 统计
+        $stats = $res->json('data.stats');
+        $this->assertSame(4, $stats['total']);
+        $this->assertSame(1, $stats['empty']);
+        $this->assertSame(1, $stats['partial']);
+        $this->assertSame(1, $stats['full']);
+        $this->assertSame(1, $stats['disabled']);
+    }
+
+    public function test_grid_filter_by_state_and_floor(): void
+    {
+        $admin = $this->adminUser();
+        $this->room(['room_no' => '301', 'floor' => 3]);
+        $this->room(['room_no' => '401', 'floor' => 4, 'beds' => 2]);
+        $r = $this->room(['room_no' => '402', 'floor' => 4]);
+        $this->living($r, '学生丁'); // partial
+
+        $byState = $this->actingAs($admin)->getJson('/api/rooms/grid?state=partial');
+        $byState->assertOk();
+        $this->assertCount(1, $byState->json('data.rooms'));
+        $this->assertSame('402', $byState->json('data.rooms.0.room_no'));
+
+        $byFloor = $this->actingAs($admin)->getJson('/api/rooms/grid?floor=4');
+        $byFloor->assertOk();
+        $this->assertCount(2, $byFloor->json('data.rooms'));
+    }
+
+    public function test_beds_endpoint_lists_students_by_bed_no(): void
+    {
+        $admin = $this->adminUser();
+        $room = $this->room(['room_no' => '302', 'beds' => 4]);
+        $this->living($room, '张三', 1);
+        $this->living($room, '李四', 3);
+
+        $res = $this->actingAs($admin)->getJson("/api/rooms/{$room->id}/beds");
+        $res->assertOk()->assertJsonPath('code', 0);
+        $list = $res->json('data.bed_list');
+
+        $this->assertCount(4, $list);
+        $this->assertTrue($list[0]['occupied']);
+        $this->assertSame('张三', $list[0]['student']['name']);
+        $this->assertFalse($list[1]['occupied']);
+        $this->assertSame('李四', $list[2]['student']['name']);
+        $this->assertSame(2, $res->json('data.occupied'));
+    }
+
+    public function test_beds_endpoint_fallback_when_bed_no_missing(): void
+    {
+        $admin = $this->adminUser();
+        $room = $this->room(['room_no' => '305', 'beds' => 2]);
+        $this->living($room, '王五'); // bed_no 为空（历史数据）
+
+        $res = $this->actingAs($admin)->getJson("/api/rooms/{$room->id}/beds");
+        $res->assertOk();
+        $list = $res->json('data.bed_list');
+        $this->assertSame('王五', $list[0]['student']['name']); // 顺序占位到 1 号床
+    }
+
+    public function test_room_store_and_update_persist_grid_fields(): void
+    {
+        $admin = $this->adminUser();
+        // 表单字段严格按 xlsx：不传 room_code / type / 家具 / 备注
+        $payload = [
+            'room_no' => '999', 'beds' => 6,
+            'gender' => '女', 'dorm_type' => '留学生2人间', 'floor' => 9,
+            'lodging_standard' => 15000, 'area' => 32.5, 'extended_bed' => true,
+            'updated_by_name' => '张杨',
+        ];
+        $res = $this->actingAs($admin)->postJson('/api/rooms', $payload);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $id = $res->json('data.id');
+
+        // room_code 自动取 room_no，type 固定 dorm（兼容住宿/房卡/物资校验）
+        $this->assertDatabaseHas('rooms', [
+            'id' => $id, 'room_code' => '999', 'room_no' => '999', 'type' => 'dorm',
+            'gender' => '女', 'dorm_type' => '留学生2人间',
+            'floor' => 9, 'extended_bed' => 1, 'updated_by_name' => '张杨',
+        ]);
+
+        $this->actingAs($admin)->putJson("/api/rooms/{$id}", array_merge($payload, ['floor' => 10, 'dorm_type' => '奖学金宿舍']))
+            ->assertOk()->assertJsonPath('code', 0);
+        $this->assertDatabaseHas('rooms', ['id' => $id, 'floor' => 10, 'dorm_type' => '奖学金宿舍']);
+    }
+
+    public function test_room_no_is_required_and_unique(): void
+    {
+        $admin = $this->adminUser();
+        $this->room(['room_no' => '888']);
+
+        $r1 = $this->actingAs($admin)->postJson('/api/rooms', ['beds' => 4]);
+        $r1->assertStatus(422);
+        $this->assertArrayHasKey('room_no', $r1->json('data.errors'));
+
+        $r2 = $this->actingAs($admin)->postJson('/api/rooms', ['room_no' => '888', 'beds' => 4]);
+        $r2->assertStatus(422);
+        $this->assertArrayHasKey('room_no', $r2->json('data.errors'));
+    }
+
+    public function test_options_expose_grid_filters(): void
+    {
+        $admin = $this->adminUser();
+        $this->room(['dorm_type' => '学生宿舍', 'floor' => 3]);
+        $this->room(['dorm_type' => '留学生2人间', 'floor' => 5]);
+
+        $res = $this->actingAs($admin)->getJson('/api/rooms/options');
+        $res->assertOk();
+        $this->assertContains('男', $res->json('data.genders'));
+        $this->assertContains('学生宿舍', $res->json('data.dorm_types'));
+        $this->assertContains(3, $res->json('data.floors'));
+    }
+}

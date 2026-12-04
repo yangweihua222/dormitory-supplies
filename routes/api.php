@@ -116,6 +116,9 @@ Route::middleware('auth')->group(function () {
     // 房间字典：住宿管理 / 房卡管理的下拉依赖，登录即可访问
     Route::get('/rooms/all', [RoomController::class, 'all']);
     Route::get('/rooms/options', [RoomController::class, 'options']);
+    // 房源网格：楼层分组卡片 + 房间床位窗（需勾选「房源管理」权限）
+    Route::get('/rooms/grid', [RoomController::class, 'grid'])->middleware('menu:room');
+    Route::get('/rooms/{room}/beds', [RoomController::class, 'beds'])->middleware('menu:room');
     Route::post('/rooms', [RoomController::class, 'store'])->middleware('menu:room');
     Route::put('/rooms/{room}', [RoomController::class, 'update'])->middleware('menu:room');
     Route::delete('/rooms/{room}', [RoomController::class, 'destroy'])->middleware('menu:room');

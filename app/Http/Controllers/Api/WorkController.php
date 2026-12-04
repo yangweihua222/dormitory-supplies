@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\MaterialKind;
+use App\Enums\RepairCategory;
+use App\Enums\RoomCardType;
 use App\Enums\RoomType;
 use App\Enums\SafetyCategory;
 use App\Enums\ScheduleStatus;
@@ -15,10 +17,13 @@ use App\Models\FireTraining;
 use App\Models\FireVolunteer;
 use App\Models\Material;
 use App\Models\MaterialStock;
+use App\Models\Repair;
 use App\Models\Room;
+use App\Models\RoomCard;
 use App\Models\SafetyCheck;
 use App\Models\Schedule;
 use App\Models\Todo;
+use App\Models\User;
 use App\Support\ApiResponse;
 use App\Support\ExportsExcel;
 use Illuminate\Http\JsonResponse;
@@ -48,8 +53,9 @@ class WorkController extends Controller
             'hours' => (float) (clone $vol)->sum('service_hours'),
         ];
         $svcByMonth = array_fill(0, 12, 0);
-        foreach ((clone $vol)->selectRaw('MONTH(service_date) m, COUNT(*) c')->groupBy('m')->pluck('c', 'm') as $m => $c) {
-            $svcByMonth[(int) $m - 1] = (int) $c;
+        foreach ((clone $vol)->pluck('service_date') as $date) {
+            // 按月分组放 PHP 端做，避免 MySQL 专属 MONTH() 函数（数据量小，性能无虞）
+            $svcByMonth[(int) $date->format('n') - 1]++;
         }
 
         // —— 消防培训（所选年度）——
@@ -60,8 +66,8 @@ class WorkController extends Controller
             'hours' => (float) (clone $tr)->sum('train_hours'),
         ];
         $trByMonth = array_fill(0, 12, 0);
-        foreach ((clone $tr)->selectRaw('MONTH(train_date) m, COUNT(*) c')->groupBy('m')->pluck('c', 'm') as $m => $c) {
-            $trByMonth[(int) $m - 1] = (int) $c;
+        foreach ((clone $tr)->pluck('train_date') as $date) {
+            $trByMonth[(int) $date->format('n') - 1]++;
         }
 
         // —— 安全管理（所选年度；异常口径对齐原型：事件类即异常，检查类看结果）——
@@ -104,23 +110,75 @@ class WorkController extends Controller
             '柜类' => (int) ($inUse['柜类'] ?? 0),
         ];
 
-        // —— §9.1-4/5 当月到岗率 / 准点率（真工程取当前自然月；分母含请假人次）——
+        // —— §9.1-4/5 当月到岗率 / 准点率（口径与「考勤统计」一致：以排班为应到基准）——
+        // 说明：此前以 attendance_records 记录数为分母，缺卡人员压根没有打卡记录 → 不计入应到，
+        // 导致到岗率虚高。改为统一以排班为准，缺卡/未签退都算应到但未到岗。
+        // 只统计到当天：未来排班尚未发生，计入分母会把在岗率压低失真。
         $monthStart = now()->startOfMonth()->toDateString();
         $monthEnd = now()->endOfMonth()->toDateString();
-        $attMonth = AttendanceRecord::query()->whereBetween('date', [$monthStart, $monthEnd])->get();
-        $leaveCnt = Schedule::query()->where('status', ScheduleStatus::LEAVE)
-            ->whereBetween('date', [$monthStart, $monthEnd])->count();
-        $onDuty = $attMonth->filter(fn ($r) => $r->check_in_at && $r->check_out_at);
-        $onTime = $onDuty->filter(fn ($r) => ! $r->late_minutes && ! $r->early_leave_minutes);
-        $attTotal = $attMonth->count() + $leaveCnt;
+        $statEnd = now()->toDateString() < $monthEnd ? now()->toDateString() : $monthEnd;
+
+        $monthSchedules = Schedule::query()
+            ->leftJoin('attendance_records', function ($join) {
+                $join->on('attendance_records.user_id', '=', 'schedules.user_id')
+                    ->on('attendance_records.date', '=', 'schedules.date')
+                    ->on('attendance_records.shift_id', '=', 'schedules.shift_id');
+            })
+            ->whereBetween('schedules.date', [$monthStart, $statEnd])
+            ->select([
+                'schedules.*',
+                'attendance_records.id as record_id',
+                'attendance_records.check_in_at',
+                'attendance_records.check_out_at',
+                'attendance_records.late_minutes',
+                'attendance_records.early_leave_minutes',
+            ])
+            ->get();
+
+        $isLeaveRow = fn ($s) => $s->status?->value === 'leave' || $s->leave_id;
+
+        $leaveCnt = $monthSchedules->filter($isLeaveRow)->count();
+        $attTotal = $monthSchedules->count();
+        $onDuty = $monthSchedules->filter(
+            fn ($s) => ! $isLeaveRow($s) && $s->record_id && $s->check_in_at && $s->check_out_at
+        );
+        $onTime = $onDuty->filter(fn ($s) => ! $s->late_minutes && ! $s->early_leave_minutes);
+        $absentCnt = $monthSchedules->filter(fn ($s) => ! $isLeaveRow($s))
+            ->filter(fn ($s) => ! $s->record_id || ! $s->check_in_at || ! $s->check_out_at)
+            ->count();
+
+        // 按人拆分（柱状图用）：口径与汇总完全一致——应到 = 当月截至今天的排班数（含请假）
+        $byUser = $monthSchedules->groupBy('user_id')->map(function ($rows) use ($isLeaveRow) {
+            $userId = (int) $rows->first()->user_id;
+            $leave = $rows->filter($isLeaveRow)->count();
+            $dutyRows = $rows->reject($isLeaveRow);
+            $duty = $dutyRows->filter(fn ($s) => $s->record_id && $s->check_in_at && $s->check_out_at);
+            $onTime = $duty->filter(fn ($s) => ! $s->late_minutes && ! $s->early_leave_minutes);
+            $total = $rows->count();
+
+            return [
+                'user_id' => $userId,
+                'name' => User::query()->whereKey($userId)->value('username') ?: '工号'.$userId,
+                'total' => $total,
+                'on_duty' => $duty->count(),
+                'on_time' => $onTime->count(),
+                'leave' => $leave,
+                'absent' => $dutyRows->count() - $duty->count(),
+                'duty_rate' => $total ? round($duty->count() / $total * 100) : 0,
+                'time_rate' => $total ? round($onTime->count() / $total * 100) : 0,
+            ];
+        })->sortByDesc('duty_rate')->values();
+
         $duty = [
             'month' => now()->format('Y-m'),
             'total' => $attTotal,
             'on_duty' => $onDuty->count(),
             'on_time' => $onTime->count(),
             'leave' => $leaveCnt,
+            'absent' => $absentCnt,
             'duty_rate' => $attTotal ? round($onDuty->count() / $attTotal * 100) : 0,
             'time_rate' => $attTotal ? round($onTime->count() / $attTotal * 100) : 0,
+            'by_user' => $byUser,
         ];
 
         // —— §9.1-6 每日交接完成率（最近 7 个有交接待办的日期）——
@@ -135,6 +193,26 @@ class WorkController extends Controller
                 'done' => (int) $r->done,
                 'pct' => $r->total ? round($r->done / $r->total * 100) : 0,
             ])->reverse()->values();
+
+        // —— 报修统计（所选年度，按报修大类计数，含 0 的类别也返回）——
+        $repairCounts = Repair::query()->whereYear('report_date', $year)
+            ->selectRaw('category, COUNT(*) total')->groupBy('category')
+            ->pluck('total', 'category');
+        $repairByCategory = array_map(fn (RepairCategory $c) => [
+            'category' => $c->value,
+            'label' => $c->label(),
+            'count' => (int) ($repairCounts[$c->value] ?? 0),
+        ], RepairCategory::cases());
+
+        // —— 房卡统计（所选年度，按发生日期）：借卡按登记次数，售卡/退卡按张数（quantity）汇总 ——
+        $cardAgg = RoomCard::query()->whereYear('happened_at', $year)
+            ->selectRaw('type, COUNT(*) cnt, COALESCE(SUM(quantity), 0) qty')
+            ->groupBy('type')->get()->keyBy(fn ($r) => $r->type->value);
+        $roomCards = [
+            'borrow_count' => (int) ($cardAgg->get(RoomCardType::BORROW->value)?->cnt ?? 0),
+            'resell_qty' => (int) ($cardAgg->get(RoomCardType::RESELL->value)?->qty ?? 0),
+            'checkout_qty' => (int) ($cardAgg->get(RoomCardType::CHECKOUT->value)?->qty ?? 0),
+        ];
 
         return $this->ok([
             'year' => $year,
@@ -153,6 +231,8 @@ class WorkController extends Controller
             ],
             'duty' => $duty,
             'handover_days' => $handoverDays,
+            'repair_by_category' => $repairByCategory,
+            'room_cards' => $roomCards,
         ]);
     }
 

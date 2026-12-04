@@ -183,6 +183,7 @@ import { useAuthStore } from '../stores/auth';
 import { menuPath } from '../router';
 import QtIcon from '../components/QtIcon.vue';
 import http from '../api';
+import { isMenuDisabled } from '../config/menus';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -208,7 +209,10 @@ const dashboard = ref({
 });
 
 const todos = computed(() => dashboard.value.todos || { list: [], pending: 0, done: 0, total: 0, rate: 0, month_handover: 0, page: 1, pages: 1, size: 10 });
-const quickEntries = computed(() => dashboard.value.quick_entries || []);
+// 快捷入口的 label/icon 以 menus 表为准（后端已按表下发，前端再用 auth.menuMap 覆盖兜底，避免缓存旧数据）
+const quickEntries = computed(() => (dashboard.value.quick_entries || [])
+    .filter((e) => !isMenuDisabled(e.key))
+    .map((e) => ({ ...e, label: auth.menuMap[e.key]?.label || e.label, icon: auth.menuMap[e.key]?.icon || e.icon })));
 
 const currentTime = ref('');
 const nowTs = ref(0);

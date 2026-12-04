@@ -1,11 +1,12 @@
 <template>
   <div class="qt-page">
-    <!-- 筛选条（原型：人员 + 剩余天数 + 查询 + 添加假期） -->
+    <!-- 筛选条（原型：人员 + 剩余天数 + 查询 + 添加假勤） -->
     <div class="qt-filter-bar">
       <div class="qt-filter">
         <span class="qt-filter-label">人员</span>
-        <el-input v-model="query.keyword" placeholder="请输入" clearable style="width:160px"
-          @keyup.enter="search" />
+        <el-select v-model="query.user_id" placeholder="全部" clearable filterable style="width:160px">
+          <el-option v-for="u in allUsers" :key="u.id" :label="u.username" :value="u.id" />
+        </el-select>
       </div>
       <div class="qt-filter">
         <span class="qt-filter-label">剩余天数</span>
@@ -16,12 +17,13 @@
       </div>
       <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
       <el-button type="primary" style="margin-left:auto;" @click="openCreate">
-        <QtIcon name="plus" :size="13" />&nbsp;添加假期
+        <QtIcon name="plus" :size="13" />&nbsp;添加假勤
       </el-button>
     </div>
 
     <div class="qt-table-wrap">
       <el-table :data="rows" v-loading="loading" style="width:100%">
+        <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
         <el-table-column prop="username" label="人员" min-width="140" />
         <el-table-column label="年假天数" min-width="120" align="center">
           <template #default="{ row }">{{ row.total_days }}</template>
@@ -50,11 +52,11 @@
     </div>
 
     <!-- 新增/编辑弹窗 -->
-    <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? '编辑假期' : '添加假期'"
+    <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? '编辑假勤' : '添加假勤'"
       width="520px" :close-on-click-modal="false" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="人员" prop="user_id">
-          <el-select v-model="form.user_id" placeholder="请选择" style="width:100%" filterable
+          <el-select v-model="form.user_id" placeholder="请选择" filterable style="width:100%"
             :disabled="dialog.isEdit">
             <el-option v-for="u in userOptions" :key="u.id" :label="u.username" :value="u.id" />
           </el-select>
@@ -84,7 +86,8 @@ import QtIcon from '../components/QtIcon.vue';
 const rows = ref([]);
 const total = ref(0);
 const loading = ref(false);
-const query = reactive({ keyword: '', remain: '', page: 1, pageSize: 10 });
+const query = reactive({ user_id: '', remain: '', page: 1, pageSize: 10 });
+const allUsers = ref([]);
 
 async function load(page = 1) {
     query.page = page;
@@ -93,7 +96,7 @@ async function load(page = 1) {
         const res = await leaveBalanceApi.list({
             page: query.page,
             pageSize: query.pageSize,
-            keyword: query.keyword || undefined,
+            user_id: query.user_id || undefined,
             remain: query.remain || undefined,
         });
         rows.value = res.data.list || [];
@@ -187,5 +190,13 @@ async function onDelete(row) {
     load(query.page);
 }
 
-onMounted(() => load());
+onMounted(async () => {
+    load();
+    try {
+        const res = await http.get('/users/options');
+        allUsers.value = res.data || [];
+    } catch (e) {
+        // 人员选项加载失败不影响列表
+    }
+});
 </script>
