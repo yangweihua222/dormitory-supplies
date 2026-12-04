@@ -23,6 +23,8 @@
           <el-dropdown-menu>
             <el-dropdown-item command="room">导入房源（excel）</el-dropdown-item>
             <el-dropdown-item command="person">导入住宿人（excel）</el-dropdown-item>
+            <el-dropdown-item command="tpl-room" divided>下载房源导入模板</el-dropdown-item>
+            <el-dropdown-item command="tpl-person">下载住宿导入模板</el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
@@ -450,6 +452,11 @@ const importMessage = computed(() => {
 });
 
 function onImportCommand(cmd) {
+    // 模板下载：tpl-room / tpl-person 直接触发下载，不打开导入弹窗
+    if (cmd === 'tpl-room' || cmd === 'tpl-person') {
+        downloadTemplate(cmd === 'tpl-room' ? 'room' : 'person');
+        return;
+    }
     importDialog.kind = cmd;
     importDialog.title = cmd === 'room' ? '导入房源（excel）' : '导入住宿人（excel）';
     importFile.value = null;
@@ -459,14 +466,16 @@ function onImportCommand(cmd) {
 function onFileChange(file) { importFile.value = file.raw; }
 function onExceed(files) { ElMessage.warning('一次只能上传一个文件'); }
 
-async function onDownloadTemplate() {
+/** 下载导入模板：kind=room|person；导入弹窗内按钮与导入下拉共用 */
+async function downloadTemplate(kind) {
     try {
-        const res = importDialog.kind === 'room' ? await roomApi.template() : await accommodationApi.template();
+        const isRoom = kind === 'room';
+        const res = isRoom ? await roomApi.template() : await accommodationApi.template();
         const blob = res instanceof Blob ? res : new Blob([res]);
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = importDialog.kind === 'room' ? '房源导入模板.xlsx' : '住宿导入模板.xlsx';
+        link.download = isRoom ? '房源导入模板.xlsx' : '住宿导入模板.xlsx';
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -475,6 +484,7 @@ async function onDownloadTemplate() {
         ElMessage.error('模板下载失败');
     }
 }
+function onDownloadTemplate() { downloadTemplate(importDialog.kind); }
 
 async function onImportSubmit() {
     if (!importFile.value) return;

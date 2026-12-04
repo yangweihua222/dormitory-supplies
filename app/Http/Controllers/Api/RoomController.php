@@ -163,6 +163,7 @@ class RoomController extends Controller
                     'college' => $a->college,
                     'major' => $a->major,
                     'check_in_at' => $a->check_in_at?->format('Y-m-d'),
+                    'is_procedure_done' => (bool) $a->is_procedure_done,
                 ] : null,
             ];
         }

@@ -48,6 +48,8 @@
           <el-dropdown-menu>
             <el-dropdown-item command="room">导入房源（excel）</el-dropdown-item>
             <el-dropdown-item command="person">导入住宿人（excel）</el-dropdown-item>
+            <el-dropdown-item command="tpl-room" divided>下载房源导入模板</el-dropdown-item>
+            <el-dropdown-item command="tpl-person">下载住宿导入模板</el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
@@ -85,6 +87,10 @@
             <div class="rg-room-type" :title="r.dorm_type || ''">{{ r.dorm_type || '—' }}</div>
             <div class="rg-room-occ">{{ r.occupied + ' / ' + r.beds }}</div>
             <div class="rg-bar"><i :style="{width: r.beds ? Math.min(100, r.occupied / r.beds * 100) + '%' : '0%'}"></i></div>
+            <div class="rg-room-ops">
+              <el-button link size="small" type="primary" title="编辑房源" @click.stop="openEdit(r)"><QtIcon name="edit" :size="13" /></el-button>
+              <el-button link size="small" type="danger" title="删除房源" @click.stop="onDelete(r)"><QtIcon name="trash" :size="13" /></el-button>
+            </div>
           </div>
         </div>
       </div>
@@ -138,8 +144,6 @@
           <el-tag size="small" type="info">{{ bedsInfo.occupied }} / {{ bedsInfo.beds }} 已住</el-tag>
           <span class="rg-beds-ops">
             <el-button size="small" type="success" plain @click="openArrangeCheckin(bedsInfo.room)">安排入住</el-button>
-            <el-button size="small" type="primary" plain @click="openEdit(bedsInfo.room)">编辑房源</el-button>
-            <el-button size="small" type="danger" plain @click="onDelete(bedsInfo.room)">删除房源</el-button>
           </span>
         </div>
       </template>
@@ -148,7 +152,7 @@
           <div v-for="b in bedsInfo.bed_list" :key="b.bed_no" class="rg-bed"
                :class="b.occupied ? 'used' : 'free'">
             <template v-if="b.occupied && b.student">
-              <div class="rg-bed-no">床位 {{ b.bed_no }} · 已住</div>
+              <div class="rg-bed-no">床位 {{ b.bed_no }} · {{ b.student.is_procedure_done ? '办理完成' : '未完成' }}</div>
               <div class="rg-bed-name">{{ b.student.name }}
                 <span class="rg-bed-sex">{{ b.student.gender_label || b.student.gender }}</span></div>
               <div class="rg-bed-line">{{ b.student.student_no }}</div>
@@ -158,11 +162,11 @@
                 <a @click="openPersonEdit(b.student)">编辑</a>
                 <a @click="openPersonTransfer(b.student, bedsInfo.room)">调宿</a>
                 <a @click="openPersonCheckout(b.student, bedsInfo.room)">退宿</a>
-                <a class="danger" @click="onPersonDelete(b.student)">删人</a>
+                <a class="danger" @click="onPersonDelete(b.student)">删除</a>
               </div>
             </template>
             <template v-else-if="b.occupied">
-              <div class="rg-bed-no">床位 {{ b.bed_no }} · 已住</div>
+              <div class="rg-bed-no">床位 {{ b.bed_no }} · 办理中</div>
               <div class="rg-bed-name">已占用</div>
             </template>
             <template v-else>
@@ -599,6 +603,11 @@ const importFile = ref(null);
 const importResult = ref(null);
 
 function onImportCommand(cmd) {
+    // 模板下载：tpl-room / tpl-person 直接触发下载，不打开导入弹窗
+    if (cmd === 'tpl-room' || cmd === 'tpl-person') {
+        downloadTemplate(cmd === 'tpl-room' ? 'room' : 'person');
+        return;
+    }
     importDialog.kind = cmd;
     importDialog.title = cmd === 'room' ? '导入房源（excel）' : '导入住宿人（excel）';
     importFile.value = null;
@@ -607,18 +616,21 @@ function onImportCommand(cmd) {
 }
 function onImportFileChange(file) { importFile.value = file.raw; }
 
-async function onDownloadTemplate() {
+/** 下载导入模板：kind=room|person；导入弹窗内按钮与导入下拉共用 */
+async function downloadTemplate(kind) {
     try {
-        const res = importDialog.kind === 'room' ? await roomApi.template() : await accommodationApi.template();
+        const isRoom = kind === 'room';
+        const res = isRoom ? await roomApi.template() : await accommodationApi.template();
         const blob = res instanceof Blob ? res : new Blob([res]);
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = importDialog.kind === 'room' ? '房源导入模板.xlsx' : '住宿导入模板.xlsx';
+        link.download = isRoom ? '房源导入模板.xlsx' : '住宿导入模板.xlsx';
         document.body.appendChild(link); link.click(); document.body.removeChild(link);
         URL.revokeObjectURL(url);
     } catch { ElMessage.error('模板下载失败'); }
 }
+function onDownloadTemplate() { downloadTemplate(importDialog.kind); }
 
 async function onImportSubmit() {
     if (!importFile.value) return;
@@ -695,6 +707,8 @@ onMounted(async () => {
 .rg-room.rg-full{background:#fef0f0;border-color:#fbc4c4}.rg-room.rg-full .rg-room-no,.rg-room.rg-full .rg-room-occ{color:#f56c6c}.rg-room.rg-full .rg-bar i{background:#f56c6c}
 .rg-room.rg-partial{background:#f0f9eb;border-color:#c2e7b0}.rg-room.rg-partial .rg-room-no,.rg-room.rg-partial .rg-room-occ{color:#67c23a}.rg-room.rg-partial .rg-bar i{background:#67c23a}
 .rg-room.rg-empty .rg-room-no{color:var(--text-primary,#303133)}.rg-room.rg-empty .rg-room-occ{color:#909399}
+.rg-room-ops{display:flex;gap:2px;margin-top:6px;margin-right:-6px;justify-content:flex-end}
+.rg-room-ops .el-button{padding:2px 5px;height:auto}
 
 /* ===== 床位窗 ===== */
 .rg-beds-title{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700}
