@@ -143,10 +143,8 @@
             </template>
           </div>
         </div>
-        <div class="rg-beds-tip">床位号与学生信息取自住宿信息表；历史数据未登记床位号的按在住记录顺序占位。</div>
-
         <div class="rg-room-info">
-          <div class="rg-sec-t">房源信息（房源信息.xlsx 字段）</div>
+          <div class="rg-sec-t">房源信息</div>
           <el-descriptions :column="1" border size="small" class="rg-field-tbl">
             <el-descriptions-item label="房间号">{{ bedsInfo.room?.room_no ?? '—' }}</el-descriptions-item>
             <el-descriptions-item label="房间性别">{{ bedsInfo.room?.gender || '—' }}</el-descriptions-item>
@@ -361,8 +359,7 @@ onMounted(async () => {
 .rg-bed-sex{font-size:11px;font-weight:400;color:#67c23a;margin-left:4px}
 .rg-bed-line{font-size:11px;color:var(--text-muted)}
 .rg-bed-free{font-size:12px;color:var(--text-muted)}
-.rg-beds-tip{font-size:12px;color:var(--text-muted);margin-top:14px;padding-top:12px;border-top:1px dashed var(--line,#ebeef5)}
-/* 房源信息表（xlsx 字段） */
+/* 房源信息表 */
 .rg-room-info{margin-top:18px}
 .rg-sec-t{font-size:14px;font-weight:700;padding-left:9px;border-left:3px solid var(--primary,#409eff);line-height:1.2;margin-bottom:12px}
 .rg-field-tbl :deep(.el-descriptions__label){width:150px;background:#f7f8fa;color:var(--text-muted);font-weight:500}
