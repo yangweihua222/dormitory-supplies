@@ -130,13 +130,13 @@ class RoomAccommodationImportTest extends TestCase
         $detail = $this->actingAs($admin)->getJson("/api/accommodations/{$a->id}");
         $detail->assertOk()->assertJsonPath('data.student_category', '硕士');
 
-        // 调宿：原记录 moved_out，新房间新增 living，无原房间号
+        // 调宿：原记录 moved_out，新房间新增 living，无原房间号，床位号改为新房间指定值
         $tr = $this->actingAs($admin)->postJson("/api/accommodations/{$a->id}/transfer", [
-            'room_id' => $r2->id, 'check_in_at' => '2026-09-01',
+            'room_id' => $r2->id, 'check_in_at' => '2026-09-01', 'bed_no' => 3,
         ]);
         $tr->assertOk()->assertJsonPath('code', 0);
         $this->assertDatabaseHas('accommodations', ['id' => $a->id, 'status' => 'moved_out']);
-        $this->assertDatabaseHas('accommodations', ['room_id' => $r2->id, 'student_no' => 'S9', 'status' => 'living', 'original_room_no' => null]);
+        $this->assertDatabaseHas('accommodations', ['room_id' => $r2->id, 'student_no' => 'S9', 'status' => 'living', 'original_room_no' => null, 'bed_no' => 3]);
 
         // 退宿：对新的在住记录退宿
         $newId = $tr->json('data.id');
@@ -226,22 +226,22 @@ class RoomAccommodationImportTest extends TestCase
         ]);
 
         $res = $this->actingAs($admin)->postJson("/api/accommodations/{$src->id}/transfer", [
-            'room_id' => $r2->id, 'check_in_at' => '2026-09-10',
+            'room_id' => $r2->id, 'check_in_at' => '2026-09-10', 'bed_no' => 5,
             'has_transfer_application' => true, 'is_belongings_cleared' => false,
             'furniture_state' => 'missing', 'remark' => '调宿备注',
         ]);
         $res->assertOk()->assertJsonPath('code', 0);
         $newId = $res->json('data.id');
 
-        // 精简字段真正落库到新记录
+        // 精简字段真正落库到新记录（床位号为新指定值，不沿用原值）
         $this->assertDatabaseHas('accommodations', [
-            'id' => $newId, 'has_transfer_application' => 1,
+            'id' => $newId, 'has_transfer_application' => 1, 'bed_no' => 5,
             'is_belongings_cleared' => 0, 'furniture_state' => 'missing', 'remark' => '调宿备注',
         ]);
-        // 调宿流水：目标房间 902、原房间 901
+        // 调宿流水：目标房间 902、原房间 901、床位号 5
         $this->assertDatabaseHas('accommodation_flows', [
             'accommodation_id' => $newId, 'student_no' => 'T1', 'action' => 'transfer',
-            'room_no' => '902', 'from_room_no' => '901', 'furniture_state' => 'missing',
+            'room_no' => '902', 'from_room_no' => '901', 'bed_no' => 5, 'furniture_state' => 'missing',
         ]);
     }
 
@@ -309,7 +309,7 @@ class RoomAccommodationImportTest extends TestCase
 
         // 调宿仍成功（流水写不进去只记日志，不阻断主业务）
         $tr = $this->actingAs($admin)->postJson("/api/accommodations/{$a->id}/transfer", [
-            'room_id' => $r2->id, 'check_in_at' => Carbon::today()->toDateString(),
+            'room_id' => $r2->id, 'check_in_at' => Carbon::today()->toDateString(), 'bed_no' => 4,
         ]);
         $tr->assertOk()->assertJsonPath('code', 0);
         $this->assertDatabaseHas('accommodations', ['id' => $tr->json('data.id'), 'room_id' => $r2->id]);

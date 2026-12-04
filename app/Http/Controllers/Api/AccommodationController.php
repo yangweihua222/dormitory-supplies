@@ -141,6 +141,7 @@ class AccommodationController extends Controller
         $data = $request->validate([
             'room_id' => ['required', 'exists:rooms,id'],
             'check_in_at' => ['required', 'date'],
+            'bed_no' => ['required', 'integer', 'min:1'],
             'has_transfer_application' => ['nullable', 'boolean'],
             'is_belongings_cleared' => ['nullable', 'boolean'],
             'furniture_state' => ['nullable', 'in:complete,missing,damaged'],
@@ -148,6 +149,9 @@ class AccommodationController extends Controller
         ], [
             'room_id.required' => '请选择新房间',
             'check_in_at.required' => '请选择调宿时间',
+            'bed_no.required' => '请填写床位号',
+            'bed_no.integer' => '床位号需为正整数',
+            'bed_no.min' => '床位号需为正整数',
         ]);
 
         $result = DB::transaction(function () use ($accommodation, $data) {
@@ -172,7 +176,7 @@ class AccommodationController extends Controller
                 'is_procedure_done',
             ]);
             $payload['room_id'] = $data['room_id'];
-            $payload['bed_no'] = $accommodation->bed_no;
+            $payload['bed_no'] = $data['bed_no']; // 调宿到新房间，床位号由用户指定（不能沿用原房间床位号）
             $payload['biz_type'] = 'transfer';
             $payload['status'] = AccommodationStatus::LIVING;
             $payload['check_in_at'] = $data['check_in_at'];
@@ -190,6 +194,7 @@ class AccommodationController extends Controller
         $fromRoomNo = $accommodation->room?->room_no;
         $this->writeFlow($result, 'transfer', $data['check_in_at'], [
             'from_room_no' => $fromRoomNo,
+            'bed_no' => $data['bed_no'],
             'has_transfer_application' => $data['has_transfer_application'] ?? null,
             'is_belongings_cleared' => $data['is_belongings_cleared'] ?? null,
             'furniture_state' => $data['furniture_state'] ?? null,
@@ -258,7 +263,7 @@ class AccommodationController extends Controller
                 return;
             }
             $labelMap = ['checkin' => '入住', 'transfer' => '调宿', 'checkout' => '退宿'];
-            AccommodationFlow::create([
+            $payload = [
                 'accommodation_id' => $a->id,
                 'student_no' => $a->student_no,
                 'name' => $a->name,
@@ -274,7 +279,12 @@ class AccommodationController extends Controller
                 'has_transfer_application' => $extra['has_transfer_application'] ?? null,
                 'has_checkout_order' => $extra['has_checkout_order'] ?? null,
                 'remark' => $extra['remark'] ?? $a->remark,
-            ]);
+            ];
+            // 床位号列是后补的：线上已建旧表可能没有该列，做列存在判断避免写流水失败
+            if (Schema::hasColumn('accommodation_flows', 'bed_no')) {
+                $payload['bed_no'] = $extra['bed_no'] ?? $a->bed_no;
+            }
+            AccommodationFlow::create($payload);
         } catch (\Throwable $e) {
             // 任何流水写入异常都只记录、不影响主流程
             Log::warning('住宿流水写入失败（不影响主业务）：'.$e->getMessage());

@@ -355,6 +355,11 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
+            <el-form-item label="床位号" prop="bed_no">
+              <el-input v-model.trim="personForm.bed_no" placeholder="如 1" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
             <el-form-item label="调宿时间" prop="check_in_at">
               <el-date-picker v-model="personForm.check_in_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
             </el-form-item>
@@ -643,6 +648,10 @@ const personRules = computed(() => {
     };
     if (personDialog.mode === 'transfer') {
         rules.check_in_at = [{ required: true, message: '请选择调宿时间', trigger: 'change' }];
+        rules.bed_no = [
+            { required: true, message: '请填写床位号', trigger: 'blur' },
+            { pattern: /^[1-9]\d*$/, message: '床位号需为正整数', trigger: 'blur' },
+        ];
     } else if (personDialog.mode === 'checkout') {
         delete rules.room_id; // 退宿不选房间，房间号仅只读展示
         rules.check_out_at = [{ required: true, message: '请选择退宿时间', trigger: 'change' }];
@@ -790,6 +799,7 @@ async function onPersonSave() {
         } else if (personDialog.mode === 'transfer') {
             await accommodationApi.transfer(personDialog.editId, {
                 room_id: personForm.room_id, check_in_at: personForm.check_in_at,
+                bed_no: personForm.bed_no ? Number(personForm.bed_no) : null,
                 has_transfer_application: personForm.has_transfer_application,
                 is_belongings_cleared: personForm.is_belongings_cleared,
                 furniture_state: personForm.furniture_state || null,

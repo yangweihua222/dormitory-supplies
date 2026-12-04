@@ -22,6 +22,7 @@ return new class extends Migration
             $table->unsignedBigInteger('room_id')->nullable()->comment('房间 id');
             $table->string('room_no', 50)->nullable()->comment('房间号（办理时的目标房间）');
             $table->string('from_room_no', 50)->nullable()->comment('原房间号（调宿时）');
+            $table->unsignedTinyInteger('bed_no')->nullable()->comment('床位号（办理时的床位快照）');
             $table->dateTime('action_at')->nullable()->comment('业务发生时间：入住时间/调宿时间/退宿时间');
             $table->string('operator', 50)->nullable()->comment('操作人 username');
             $table->boolean('is_belongings_cleared')->nullable()->comment('物品清理完成');

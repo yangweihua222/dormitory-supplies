@@ -12,7 +12,7 @@ class AccommodationFlow extends Model
 {
     protected $fillable = [
         'accommodation_id', 'student_no', 'name', 'action', 'action_label',
-        'room_id', 'room_no', 'from_room_no', 'action_at', 'operator',
+        'room_id', 'room_no', 'from_room_no', 'bed_no', 'action_at', 'operator',
         'is_belongings_cleared', 'furniture_state', 'has_transfer_application',
         'has_checkout_order', 'remark',
     ];
