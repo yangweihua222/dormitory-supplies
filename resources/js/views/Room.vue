@@ -798,11 +798,14 @@ async function openPersonEdit(student) {
         const room = allRooms.value.find((r) => r.id === personForm.room_id);
         roomFloor.value = room?.floor ?? null;
         personForm.floor = roomFloor.value;
+        // onRoomChange 会清空 personForm.bed_no，先存下回填的原床位号
+        const originalBedNo = personForm.bed_no;
         await onRoomChange();
-        // 编辑时本人已占用的床位应可选（便于保留原床位号）
-        if (personForm.bed_no != null && personForm.bed_no !== '') {
-            const mine = bedOptions.value.find((b) => b.bed_no === Number(personForm.bed_no));
+        // 编辑时保留本人原床位：恢复床位号 + 把该床位标记为可选（onRoomChange 加载时本人床位 occupied=true）
+        if (originalBedNo != null && originalBedNo !== '') {
+            const mine = bedOptions.value.find((b) => b.bed_no === Number(originalBedNo));
             if (mine) { mine.occupied = false; mine.label = `床位 ${mine.bed_no}（当前床位）`; }
+            personForm.bed_no = Number(originalBedNo);
         }
     }
     personDialog.formVisible = true;
