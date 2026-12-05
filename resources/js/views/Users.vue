@@ -61,9 +61,9 @@
       </el-table>
 
       <div style="display:flex;justify-content:flex-end;margin-top:14px;">
-        <el-pagination background layout="total, prev, pager, next" :total="total"
+        <el-pagination background layout="total, sizes, prev, pager, next" :page-sizes="[10, 15, 20, 30]" :total="total"
           :page-size="query.pageSize" :current-page="query.page"
-          @current-change="(p) => load(p)" />
+          @size-change="(size) => { query.pageSize = size; query.page = 1; load(1); }" @current-change="(p) => load(p)" />
       </div>
     </div>
 
