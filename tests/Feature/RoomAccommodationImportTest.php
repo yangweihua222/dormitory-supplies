@@ -178,6 +178,30 @@ class RoomAccommodationImportTest extends TestCase
         $this->assertCount(0, $kw2->json('data.list')); // S2 是 done
     }
 
+    public function test_detail_room_type_and_standard_come_from_room(): void
+    {
+        $admin = $this->adminUser();
+        // 房间设置宿舍类型名称与住宿标准；住宿记录落库快照留空 → 应实时关联房间值
+        $room = Room::create([
+            'room_code' => 'RRT1', 'room_no' => 'RRT1', 'type' => 'dorm', 'beds' => 4,
+            'floor' => 5, 'gender' => '男', 'dorm_type' => '留学生二人间', 'lodging_standard' => 1500,
+        ]);
+        $a = Accommodation::create([
+            'room_id' => $room->id, 'student_no' => 'RT1', 'name' => '关联测试', 'gender' => 'male',
+            'biz_type' => 'checkin', 'status' => 'living', 'bed_no' => 1,
+        ]);
+
+        $detail = $this->actingAs($admin)->getJson("/api/accommodations/{$a->id}");
+        $detail->assertOk();
+        $this->assertSame('留学生二人间', $detail->json('data.room_type'));
+        $this->assertSame('1500.00', (string) $detail->json('data.bed_standard'));
+
+        // 列表同口径
+        $list = $this->actingAs($admin)->getJson('/api/accommodations/people');
+        $list->assertOk();
+        $this->assertSame('留学生二人间', $list->json('data.list.0.room_type'));
+    }
+
     public function test_show_detail_and_checkout_and_transfer(): void
     {
         $admin = $this->adminUser();
