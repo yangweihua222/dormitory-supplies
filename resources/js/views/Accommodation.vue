@@ -13,7 +13,7 @@
     <div class="qt-table-wrap">
       <el-table :data="rows" v-loading="loading" style="width:100%">
         <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
-        <el-table-column prop="name" label="姓名" width="100" />
+        <el-table-column prop="name" label="姓名" min-width="150" show-overflow-tooltip />
         <el-table-column prop="student_no" label="学号" width="130" />
         <el-table-column prop="gender_label" label="性别" width="70" />
         <el-table-column label="房间/床位" width="130">
