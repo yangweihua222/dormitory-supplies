@@ -73,8 +73,9 @@
     :width="(mode === 'checkin' || mode === 'edit') ? '960px' : '640px'"
     :close-on-click-modal="false" destroy-on-close>
     <el-form ref="personFormRef" :model="personForm" :rules="personRules" label-width="110px">
-      <!-- 安排入住 / 编辑：全字段 -->
+      <!-- 安排入住 / 编辑：全字段，按 基本信息 / 房间信息 / 签署协议 / 备注 分组 -->
       <el-row v-if="mode === 'checkin' || mode === 'edit'" :gutter="16">
+        <el-col :span="24"><div class="form-sec-title">基本信息</div></el-col>
         <el-col :span="12">
           <el-form-item label="学号" prop="student_no"><el-input v-model.trim="personForm.student_no" placeholder="请输入" /></el-form-item>
         </el-col>
@@ -124,18 +125,19 @@
         <el-col :span="12">
           <el-form-item label="班级"><el-input v-model.trim="personForm.class_name" placeholder="选填" /></el-form-item>
         </el-col>
-        <!-- 房间/住宿字段：两列，按 楼层→房间号→床位号→房间编码→床位标准→房间类型→经费来源→住宿状态→入住时间→退宿时间 -->
+        <!-- 房间信息：楼层→房间号→床位号联动；编辑时可改房间（换房直接改这条记录） -->
+        <el-col :span="24"><div class="form-sec-title">房间信息</div></el-col>
         <el-col :span="12">
           <el-form-item label="楼层" prop="floor">
-            <el-select v-model="roomFloor" clearable filterable placeholder="先选楼层" style="width:100%" :disabled="mode === 'edit'" @change="onRoomFloorChange">
+            <el-select v-model="roomFloor" clearable filterable placeholder="先选楼层" style="width:100%" @change="onRoomFloorChange">
               <el-option v-for="f in floors" :key="f" :label="f + ' 层'" :value="f" />
             </el-select>
           </el-form-item>
         </el-col>
         <el-col :span="12">
           <el-form-item label="房间号" prop="room_id">
-            <el-select v-model="personForm.room_id" :placeholder="roomFloor != null ? (roomFloor + ' 层的房间') : '请选择房间'" style="width:100%" filterable :disabled="mode === 'edit'" @change="onRoomChange">
-              <el-option v-for="r in filteredRooms" :key="r.id" :label="r.room_no + '（' + (r.living_count||0) + '/' + r.beds + ' 人）'" :value="r.id" :disabled="!r.beds || (r.living_count||0) >= r.beds" />
+            <el-select v-model="personForm.room_id" :placeholder="roomFloor != null ? (roomFloor + ' 层的房间') : '请选择房间'" style="width:100%" filterable @change="onRoomChange">
+              <el-option v-for="r in filteredRooms" :key="r.id" :label="r.room_no + '（' + (r.living_count||0) + '/' + r.beds + ' 人）'" :value="r.id" :disabled="r.id !== personForm.room_id && (!r.beds || (r.living_count||0) >= r.beds)" />
             </el-select>
           </el-form-item>
         </el-col>
@@ -179,6 +181,7 @@
             <el-date-picker v-model="personForm.check_out_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
           </el-form-item>
         </el-col>
+        <el-col :span="24"><div class="form-sec-title">签署协议</div></el-col>
         <el-col :span="12">
           <el-form-item label="门禁系统">
             <el-radio-group v-model="personForm.access_control">
@@ -704,4 +707,14 @@ defineExpose({ openDetail, openCheckin, openEdit, openTransfer, openCheckout });
 .acm-desc:last-child { margin-bottom: 0; }
 .acm-desc :deep(.el-descriptions__title) { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); }
 .acm-desc :deep(.el-descriptions__label) { width: 140px; font-weight: 500; }
+
+/* 表单分组标题：与详情分组同风格 */
+.form-sec-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+    padding: 4px 0 10px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+}
 </style>
