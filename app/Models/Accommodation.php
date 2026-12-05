@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Enums\AccommodationBizType;
 use App\Enums\AccommodationStatus;
-use App\Enums\TodoStatus;
 use App\Enums\TodoType;
 use App\Models\AccommodationFlow;
 use Carbon\Carbon;
@@ -96,9 +95,6 @@ class Accommodation extends Model
         if ($this->stay_status && isset($labelMap[$this->stay_status]) && $this->stay_status !== 'moved_out') {
             return ['status' => $this->stay_status, 'label' => $labelMap[$this->stay_status]];
         }
-        if ($this->is_procedure_done && $this->check_in_at) {
-            return ['status' => 'normal', 'label' => '正常'];
-        }
 
         return ['status' => 'pending_checkin', 'label' => '待入住'];
     }
@@ -132,21 +128,20 @@ class Accommodation extends Model
     }
 
     /**
-     * 是否可交接（需求 §5.2.4）
+     * 是否可交接（2026-12-05 口径：只能交接一次）
      * - 手续已完成 → 置灰
-     * - 交接待办已被值班人员点「完成」→ 置灰
-     * - 已交接但待办仍 pending → 可继续交接给后续值班同事（循环往复）
+     * - 已发起过交接（is_handed_over=true）→ 置灰，不再允许重复交接
+     * - 兜底：历史数据可能 is_handed_over 未同步，只要存在本记录的交接待办（任意状态）即视为已交接
      */
     public function canHandOver(): bool
     {
-        if ($this->is_procedure_done) {
+        if ($this->is_procedure_done || $this->is_handed_over) {
             return false;
         }
 
         return ! Todo::where('type', TodoType::HANDOVER)
             ->where('source_type', self::class)
             ->where('source_id', $this->id)
-            ->where('status', TodoStatus::COMPLETED)
             ->exists();
     }
 

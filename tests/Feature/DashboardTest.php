@@ -141,4 +141,35 @@ class DashboardTest extends TestCase
         $this->assertSame(1, $res->json('data.stats.handover_done'));
         $this->assertSame(1, $res->json('data.todos.month_handover'), '当月交接只算值班日志交接');
     }
+
+    /** P1 回归：分子分母统一按本月创建口径，跨月「上月建、本月完成」不得让完成率 >100% */
+    public function test_handover_rate_never_exceeds_100_across_months(): void
+    {
+        Carbon::setTestNow('2026-12-05 12:00:00');
+        $admin = $this->adminUser();
+
+        // created_at 不在 Todo::$fillable，mass assignment 会被忽略，故创建后用 DB 显式回写时间
+        // 上月创建、本月完成：旧口径会把这条计入分子（completed_at 本月）但不计入分母（created_at 上月）
+        $cross = \App\Models\Todo::create(['type' => \App\Enums\TodoType::HANDOVER, 'title' => '跨月交接',
+            'status' => \App\Enums\TodoStatus::COMPLETED, 'completed_at' => '2026-12-02 10:00:00',
+            'source_type' => \App\Models\DutyLog::class, 'source_id' => 1, 'created_by' => $admin->id]);
+        \Illuminate\Support\Facades\DB::table('todos')->where('id', $cross->id)
+            ->update(['created_at' => '2026-11-20 10:00:00']);
+        // 本月创建、本月完成
+        $cur = \App\Models\Todo::create(['type' => \App\Enums\TodoType::HANDOVER, 'title' => '本月交接',
+            'status' => \App\Enums\TodoStatus::COMPLETED, 'completed_at' => '2026-12-04 10:00:00',
+            'source_type' => \App\Models\DutyLog::class, 'source_id' => 2, 'created_by' => $admin->id]);
+        \Illuminate\Support\Facades\DB::table('todos')->where('id', $cur->id)
+            ->update(['created_at' => '2026-12-03 10:00:00']);
+
+        $res = $this->actingAs($admin)->getJson('/api/dashboard')->assertOk();
+        $total = $res->json('data.stats.handover_total');
+        $done = $res->json('data.stats.handover_done');
+        $rate = $res->json('data.stats.handover_rate');
+
+        $this->assertSame(1, $total, '分母=本月创建的交接（仅本月那条）');
+        $this->assertSame(1, $done, '分子=本月创建且已完成（跨月那条不计入）');
+        $this->assertLessThanOrEqual(100, $rate, '完成率不得 >100%');
+        $this->assertSame(100, $rate);
+    }
 }

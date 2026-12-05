@@ -184,10 +184,12 @@ class DashboardController extends Controller
             ->whereBetween('created_at', [$monthStart, $monthEnd])
             ->count();
 
+        // 分子与分母统一按「本月创建的交接」口径：分子在分母集合内再筛已完成，
+        // 保证 已完成 ≤ 总数、完成率恒 ≤100%（否则跨月「上月建、本月完成」会让分子越界）。
         $handoverDone = Todo::where('type', TodoType::HANDOVER)
             ->where('source_type', \App\Models\DutyLog::class)
             ->where('status', TodoStatus::COMPLETED)
-            ->whereBetween('completed_at', [$monthStart, $monthEnd])
+            ->whereBetween('created_at', [$monthStart, $monthEnd])
             ->count();
 
         // 今日已签人数：今日有签到记录且未签退，或已签退都算
