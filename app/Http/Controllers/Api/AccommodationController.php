@@ -931,6 +931,13 @@ class AccommodationController extends Controller
             'safety_duty_status' => $data['safety_duty_status'] ?? null,
             'furniture_confirm' => $data['furniture_confirm'] ?? null,
             'access_control' => $data['access_control'] ?? null,
+            // 调宿/退宿办理字段通用：这些值只会由调宿/退宿操作产生（对应记录 biz_type
+            // 必为 transfer/checkout，前端编辑时原样带回），checkin 记录恒为 null 不受影响
+            'has_checkout_order' => $data['has_checkout_order'] ?? null,
+            'is_belongings_cleared' => $data['is_belongings_cleared'] ?? null,
+            'furniture_state' => $data['furniture_state'] ?? null,
+            'access_action' => $data['access_action'] ?? null,
+            'has_transfer_application' => $data['has_transfer_application'] ?? null,
         ];
 
         if ($biz === 'checkin') {
@@ -938,14 +945,6 @@ class AccommodationController extends Controller
                 'foreigner_registration' => $data['foreigner_registration'] ?? null,
                 'mattress' => $data['mattress'] ?? null,
                 'bedding' => $data['bedding'] ?? null,
-            ];
-        } else {
-            $fields += [
-                'has_checkout_order' => $data['has_checkout_order'] ?? null,
-                'is_belongings_cleared' => $data['is_belongings_cleared'] ?? null,
-                'furniture_state' => $data['furniture_state'] ?? null,
-                'access_action' => $data['access_action'] ?? null,
-                'has_transfer_application' => $data['has_transfer_application'] ?? null,
             ];
         }
 

@@ -176,11 +176,86 @@
             <el-date-picker v-model="personForm.check_in_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
           </el-form-item>
         </el-col>
-        <el-col :span="12">
+        <el-col v-if="!showCheckoutInfo" :span="12">
           <el-form-item label="退宿时间" prop="check_out_at">
             <el-date-picker v-model="personForm.check_out_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
           </el-form-item>
         </el-col>
+
+        <!-- 调宿信息：仅办过调宿的记录展示，编辑时可修改 -->
+        <template v-if="mode === 'edit' && showTransferInfo">
+          <el-col :span="24"><div class="form-sec-title">调宿信息</div></el-col>
+          <el-col :span="12">
+            <el-form-item label="调宿时间">
+              <el-date-picker v-model="personForm.check_in_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="调整申请">
+              <el-radio-group v-model="personForm.has_transfer_application">
+                <el-radio :value="true">有</el-radio><el-radio :value="false">无</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="物品清理完成">
+              <el-radio-group v-model="personForm.is_belongings_cleared">
+                <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="家具">
+              <el-radio-group v-model="personForm.furniture_state">
+                <el-radio value="complete">齐全完好</el-radio>
+                <el-radio value="missing">家具缺失</el-radio>
+                <el-radio value="damaged">家具破损</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+        </template>
+
+        <!-- 退宿信息：已填退宿时间或办过退宿的记录展示，编辑时可修改 -->
+        <template v-if="mode === 'edit' && showCheckoutInfo">
+          <el-col :span="24"><div class="form-sec-title">退宿信息</div></el-col>
+          <el-col :span="12">
+            <el-form-item label="退宿时间" prop="check_out_at">
+              <el-date-picker v-model="personForm.check_out_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="退宿转单">
+              <el-radio-group v-model="personForm.has_checkout_order">
+                <el-radio :value="true">有</el-radio><el-radio :value="false">无</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="物品清理完成">
+              <el-radio-group v-model="personForm.is_belongings_cleared">
+                <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="家具">
+              <el-radio-group v-model="personForm.furniture_state">
+                <el-radio value="complete">齐全完好</el-radio>
+                <el-radio value="missing">家具缺失</el-radio>
+                <el-radio value="damaged">家具破损</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="门禁处理">
+              <el-radio-group v-model="personForm.access_action">
+                <el-radio value="cancel">取消授权</el-radio>
+                <el-radio value="keep">保留授权</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+        </template>
+
         <el-col :span="24"><div class="form-sec-title">签署协议</div></el-col>
         <el-col :span="12">
           <el-form-item label="门禁系统">
@@ -435,6 +510,10 @@ const stayStatusOptions = [
     { value: 'pending_checkout', label: '待退宿' },
 ];
 
+// 编辑时：办过调宿 / 办过退宿的记录才展示对应分组（与详情一致）
+const showTransferInfo = computed(() => bizType.value === 'transfer');
+const showCheckoutInfo = computed(() => bizType.value === 'checkout' || !!personForm.check_out_at);
+
 const personForm = reactive({
     name: '', student_no: '', gender: '', room_id: null, floor: null,
     student_category: '', student_status: '', grade: '', leave_year: '', nationality: '',
@@ -448,7 +527,7 @@ const personForm = reactive({
     // 调宿/退宿精简弹窗字段
     from_room_no: '', room_no: '',
     has_transfer_application: null, has_checkout_order: null,
-    is_belongings_cleared: null, furniture_state: '',
+    is_belongings_cleared: null, furniture_state: '', access_action: null,
 });
 
 // 协议签署复选框组 ↔ 三个状态字段（勾选=已签）
@@ -503,7 +582,7 @@ function resetPersonForm() {
         is_procedure_done: false,
         from_room_no: '', room_no: '',
         has_transfer_application: null, has_checkout_order: null,
-        is_belongings_cleared: null, furniture_state: '',
+        is_belongings_cleared: null, furniture_state: '', access_action: null,
     });
     roomFloor.value = null;
     bedOptions.value = [];
@@ -532,6 +611,7 @@ function fillPersonForm(d) {
         has_checkout_order: d.has_checkout_order ?? null,
         is_belongings_cleared: d.is_belongings_cleared ?? null,
         furniture_state: d.furniture_state || '',
+        access_action: d.access_action || null,
     });
 }
 
@@ -661,6 +741,12 @@ async function onPersonSave() {
             await accommodationApi.update(editId.value, {
                 ...common, room_id: personForm.room_id, biz_type: bizType.value,
                 check_in_at: personForm.check_in_at || null, check_out_at: personForm.check_out_at || null,
+                // 调宿/退宿办理字段：编辑时同详情一样按条件展示并允许修改
+                has_transfer_application: personForm.has_transfer_application,
+                has_checkout_order: personForm.has_checkout_order,
+                is_belongings_cleared: personForm.is_belongings_cleared,
+                furniture_state: personForm.furniture_state || null,
+                access_action: personForm.access_action || null,
             });
         } else if (mode.value === 'transfer') {
             await accommodationApi.transfer(editId.value, {
