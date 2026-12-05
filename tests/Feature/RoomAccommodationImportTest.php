@@ -157,6 +157,33 @@ class RoomAccommodationImportTest extends TestCase
         ]);
     }
 
+    public function test_accommodation_import_overlong_value_is_nulled_with_warning(): void
+    {
+        $admin = $this->adminUser();
+        $this->room('801');
+        // 学制列填了底稿枚举说明「学制（6/5/3/1）」(11字符) > varchar(10) 上限
+        // → 不再 500(Data too long)，该字段置空并在 errors 提示，整行照常导入
+        $rows = [
+            ['学号', '姓名', '性别', '学生类别', '学生状态', '年级', '离校年度', '国籍', '护照号',
+                '联系方式', '学院', '专业', '学制', '班级', '楼层', '房间编码', '房间号', '床位号',
+                '入/退时间', '住宿状态', '床位标准', '经费来源', '房间类型', '操作人', '录入日期', '备注'],
+            ['112026091451', '超长学制', '男', '', '', '2026', '2029', '', '',
+                '', '附属北京友谊医院(第二临床医学院)', '皮肤病与性病学', '学制（6/5/3/1）', '', '', '', '801', '1',
+                '', '正常', '', '', '', '', '', ''],
+        ];
+
+        $res = $this->actingAs($admin)->post('/api/accommodations/import', ['file' => $this->xlsx($rows)]);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $this->assertSame(1, $res->json('data.imported'));
+        $errors = $res->json('data.errors');
+        $this->assertNotEmpty($errors);
+        $this->assertStringContainsString('学制', $errors[0]);
+        $this->assertDatabaseHas('accommodations', [
+            'student_no' => '112026091451',
+            'schooling' => null,
+        ]);
+    }
+
     public function test_people_list_filters_by_procedure_tab_and_keyword(): void
     {
         $admin = $this->adminUser();

@@ -761,7 +761,7 @@ class AccommodationController extends Controller
             $checkIn = $this->normalizeAccomDateTime($row['S'] ?? null); // col18 入/退时间
             $inputAt = $this->normalizeAccomDateTime($row['Y'] ?? null); // col24 录入日期
 
-            Accommodation::create($this->existingColumnsOnly([
+            Accommodation::create($this->existingColumnsOnly($this->clampOverlongValues([
                 'room_id' => $room->id,
                 'student_no' => $studentNo,
                 'name' => $name,
@@ -797,7 +797,7 @@ class AccommodationController extends Controller
                 'is_procedure_done' => trim((string) ($row['AH'] ?? '')) === '是', // 留空默认否（进待办）
                 'created_at' => $inputAt ?? now(),
                 'updated_at' => $inputAt ?? now(),
-            ]));
+            ], (int) $line, $errors)));
             $imported++;
         }
 
@@ -1020,6 +1020,81 @@ class AccommodationController extends Controller
 
         return $v === '' ? null : ($map[$v] ?? null);
     }
+
+    /**
+     * 导入超长值防护：字符串值长度超过数据库列上限（varchar N 字符）时置 null 并收集警告，
+     * 避免 MySQL 严格模式下 `Data too long` 让整批导入 500（如底稿枚举说明「学制（6/5/3/1）」）。
+     */
+    private function clampOverlongValues(array $payload, int $line, array &$errors): array
+    {
+        $limits = $this->accommodationStringLengths();
+        if (!$limits) {
+            return $payload;
+        }
+
+        foreach ($limits as $col => $max) {
+            if (!isset($payload[$col]) || !is_string($payload[$col]) || $payload[$col] === '') {
+                continue;
+            }
+            if (mb_strlen($payload[$col]) > $max) {
+                $label = self::STRING_COL_LABELS[$col] ?? $col;
+                $errors[] = "第{$line}行：「{$label}」值超长（上限 {$max} 字符）已留空：" . mb_substr($payload[$col], 0, 20);
+                $payload[$col] = null;
+            }
+        }
+
+        return $payload;
+    }
+
+    /** accommodations 表 varchar 列上限：优先 information_schema，取不到（SQLite 测试库）用底稿口径兜底；进程内缓存 */
+    private function accommodationStringLengths(): array
+    {
+        static $cached = null;
+        if ($cached !== null) {
+            return $cached;
+        }
+
+        try {
+            $rows = DB::select(
+                'SELECT column_name, character_maximum_length AS max_len FROM information_schema.columns'
+                ." WHERE table_schema = DATABASE() AND table_name = 'accommodations' AND character_maximum_length IS NOT NULL"
+            );
+            if ($rows) {
+                $map = [];
+                foreach ($rows as $r) {
+                    $map[$r->column_name] = (int) $r->max_len;
+                }
+                $cached = $map;
+
+                return $cached;
+            }
+        } catch (\Throwable $e) {
+            // 落到兜底
+        }
+
+        // SQLite（测试库）无 information_schema：按 MySQL 迁移定义兜底，与生产 varchar 一致
+        $cached = self::FALLBACK_STRING_LENGTHS;
+
+        return $cached;
+    }
+
+    /** 超长提示用的列中文名（仅常见列，其余显示列名） */
+    private const STRING_COL_LABELS = [
+        'student_no' => '学号', 'name' => '姓名', 'passport_no' => '护照号', 'nationality' => '国籍',
+        'contact' => '联系方式', 'college' => '学院', 'major' => '专业', 'schooling' => '学制',
+        'class_name' => '班级', 'student_category' => '学生类别', 'student_status' => '学生状态',
+        'grade' => '年级', 'funding_source' => '经费来源', 'room_type' => '房间类型',
+        'remark' => '备注', 'created_by_name' => '操作人', 'original_room_no' => '原房间号',
+    ];
+
+    /** 与 create_accommodations 迁移的 varchar 定义保持一致（information_schema 不可用时的兜底） */
+    private const FALLBACK_STRING_LENGTHS = [
+        'student_no' => 50, 'name' => 50, 'passport_no' => 50, 'nationality' => 50, 'contact' => 50,
+        'college' => 100, 'major' => 100, 'schooling' => 10, 'class_name' => 50,
+        'student_category' => 50, 'student_status' => 50, 'grade' => 20, 'funding_source' => 50,
+        'room_type' => 50, 'remark' => 500, 'created_by_name' => 50, 'original_room_no' => 50,
+    ];
+
 
     private function genderLabel(?string $v): ?string
     {
