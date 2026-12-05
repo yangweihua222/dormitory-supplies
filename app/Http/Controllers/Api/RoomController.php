@@ -241,6 +241,7 @@ class RoomController extends Controller
                     'type' => $r->type->value,
                     'type_label' => $r->type->label(),
                     'lodging_standard' => $r->lodging_standard,
+                    'dorm_type' => $r->dorm_type, // 住宿表单「房间类型」按房源宿舍类型名称带出
                     'beds' => $r->beds,
                     // 住宿表单据此显示剩余床位并把满房房间置灰
                     'living_count' => (int) $r->living_count,

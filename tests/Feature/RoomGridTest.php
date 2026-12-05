@@ -207,4 +207,17 @@ class RoomGridTest extends TestCase
         $this->assertContains('学生宿舍', $res->json('data.dorm_types'));
         $this->assertContains(3, $res->json('data.floors'));
     }
+
+    public function test_all_exposes_dorm_type_and_lodging_standard_for_checkin_autofill(): void
+    {
+        $admin = $this->adminUser();
+        $this->room(['room_no' => '601', 'floor' => 6, 'dorm_type' => '奖学金宿舍', 'lodging_standard' => 12000]);
+
+        $res = $this->actingAs($admin)->getJson('/api/rooms/all?type=dorm');
+        $res->assertOk()->assertJsonPath('code', 0);
+        $room = collect($res->json('data'))->firstWhere('room_no', '601');
+        $this->assertSame('奖学金宿舍', $room['dorm_type']);      // 房间类型带出
+        $this->assertSame(6, $room['floor']);                      // 楼层筛选
+        $this->assertNotNull($room['lodging_standard']);           // 床位标准带出
+    }
 }
