@@ -32,7 +32,7 @@ class ApiCrudMatrixBTest extends TestCase
     public function test_room_crud_and_delete_guard(): void
     {
         $admin = $this->adminUser();
-        $p = ['room_no' => '999', 'beds' => 4];
+        $p = ['room_no' => '999', 'beds' => 4, 'floor' => 3];
         $r = $this->actingAs($admin)->postJson('/api/rooms', $p);
         $r->assertOk()->assertJsonPath('code', 0);
         $id = $r->json('data.id');

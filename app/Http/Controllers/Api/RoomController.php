@@ -43,6 +43,23 @@ class RoomController extends Controller
         };
     }
 
+    /**
+     * 兼容旧库残留的 room_code 唯一索引：软删除记录仍占着 room_code，
+     * 重建同号房间时数据库会抛 500（Duplicate entry）。这里在写入前把占用目标 room_code
+     * 的软删除记录的 room_code 改写为带 id 的占位值，释放唯一键，新记录即可正常写入。
+     * 若数据库已删掉该唯一索引，此操作也无副作用（软删记录不参与任何业务查询）。
+     */
+    private function releaseTrashedRoomCode(string $roomCode, ?int $exceptId = null): void
+    {
+        $query = Room::onlyTrashed()->where('room_code', $roomCode);
+        if ($exceptId !== null) {
+            $query->where('id', '!=', $exceptId);
+        }
+        $query->get()->each(function (Room $trashed) {
+            $trashed->updateQuietly(['room_code' => $trashed->room_code.'#del'.$trashed->id]);
+        });
+    }
+
     /** 有效在住：status=living 且退宿时间未到期（与 Accommodation::scopeEffectiveLiving 口径一致） */
     private function applyEffectiveLiving($query)
     {
@@ -350,6 +367,8 @@ class RoomController extends Controller
             $extRaw = $row['H'] ?? null;
             $extended = in_array(trim((string) $extRaw), ['是', '1', 'true', 'TRUE'], true);
 
+            $this->releaseTrashedRoomCode($roomNo);
+
             Room::create([
                 'room_code' => $roomNo,
                 'room_no' => $roomNo,
@@ -488,14 +507,17 @@ class RoomController extends Controller
             'gender' => ['nullable', 'string', 'max:10'],
             'lodging_standard' => ['nullable', 'numeric', 'min:0'],
             'dorm_type' => ['nullable', 'string', 'max:50'],
-            'floor' => ['nullable', 'integer', 'min:0', 'max:200'],
+            'floor' => ['required', 'integer', 'min:0', 'max:200'],
             'area' => ['nullable', 'numeric', 'min:0'],
             'extended_bed' => ['nullable', 'boolean'],
         ], [
             'room_no.required' => '请填写房间号',
             'room_no.unique' => '该楼层的房间号已存在',
             'beds.required' => '请填写床位数',
+            'floor.required' => '请填写楼层',
         ]);
+
+        $this->releaseTrashedRoomCode($data['room_no']);
 
         $room = Room::create([
             'room_code' => $data['room_no'],
@@ -528,14 +550,17 @@ class RoomController extends Controller
             'gender' => ['nullable', 'string', 'max:10'],
             'lodging_standard' => ['nullable', 'numeric', 'min:0'],
             'dorm_type' => ['nullable', 'string', 'max:50'],
-            'floor' => ['nullable', 'integer', 'min:0', 'max:200'],
+            'floor' => ['required', 'integer', 'min:0', 'max:200'],
             'area' => ['nullable', 'numeric', 'min:0'],
             'extended_bed' => ['nullable', 'boolean'],
         ], [
             'room_no.required' => '请填写房间号',
             'room_no.unique' => '该楼层的房间号已存在',
             'beds.required' => '请填写床位数',
+            'floor.required' => '请填写楼层',
         ]);
+
+        $this->releaseTrashedRoomCode($data['room_no'], $room->id);
 
         $room->fill([
             'room_code' => $data['room_no'],

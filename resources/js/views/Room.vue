@@ -529,6 +529,7 @@ const form = reactive(emptyForm());
 const rules = {
     room_no: [{ required: true, message: '请填写房间号', trigger: 'blur' }],
     beds: [{ required: true, message: '请填写床位数', trigger: 'change' }],
+    floor: [{ required: true, message: '请填写楼层', trigger: 'change' }],
 };
 
 function openCreate() {

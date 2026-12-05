@@ -174,13 +174,25 @@ class RoomGridTest extends TestCase
     public function test_soft_deleted_room_no_can_be_reused(): void
     {
         $admin = $this->adminUser();
-        $old = $this->room(['room_no' => '344', 'floor' => 3]);
+        $old = $this->room(['room_no' => '344', 'room_code' => '344', 'floor' => 3]);
         $this->actingAs($admin)->deleteJson("/api/rooms/{$old->id}")->assertOk()->assertJsonPath('code', 0);
 
-        // 软删除后同楼层同号可重新创建（应用层排除软删 + 数据库已去 room_code 唯一约束）
+        // 旧库 room_code 唯一索引未删时软删记录仍占 room_code='344'；
+        // 代码层在写入前改写其 room_code 释放唯一键，重建不应再 500（Duplicate entry）
         $res = $this->actingAs($admin)->postJson('/api/rooms', ['room_no' => '344', 'floor' => 3, 'beds' => 4]);
         $res->assertOk()->assertJsonPath('code', 0);
-        $this->assertDatabaseHas('rooms', ['id' => $res->json('data.id'), 'room_no' => '344', 'floor' => 3]);
+        $newId = $res->json('data.id');
+        $this->assertDatabaseHas('rooms', ['id' => $newId, 'room_no' => '344', 'room_code' => '344', 'floor' => 3]);
+        // 软删记录的 room_code 已改写为带 id 占位值，不再占用 '344'
+        $this->assertDatabaseHas('rooms', ['id' => $old->id, 'room_code' => '344#del'.$old->id, 'floor' => 3]);
+    }
+
+    public function test_floor_is_required(): void
+    {
+        $admin = $this->adminUser();
+        $res = $this->actingAs($admin)->postJson('/api/rooms', ['room_no' => '700', 'beds' => 4]);
+        $res->assertStatus(422);
+        $this->assertArrayHasKey('floor', $res->json('data.errors'));
     }
 
     public function test_options_expose_grid_filters(): void
