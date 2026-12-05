@@ -74,9 +74,9 @@ class Accommodation extends Model
     {
         $labelMap = [
             'pending_checkin' => '待入住',
-            'normal' => '正常入住',
+            'normal' => '正常',
             'pending_checkout' => '待退宿',
-            'moved_out' => '已退宿',
+            'moved_out' => '已退宿', // 客观派生（退宿到期/搬出）展示，非手选值
         ];
         $checkOutDue = $this->check_out_at && ! $this->check_out_at->gt(Carbon::today());
         if ($this->status === AccommodationStatus::MOVED_OUT || $checkOutDue) {
@@ -89,7 +89,7 @@ class Accommodation extends Model
             return ['status' => $this->stay_status, 'label' => $labelMap[$this->stay_status]];
         }
         if ($this->is_procedure_done && $this->check_in_at) {
-            return ['status' => 'normal', 'label' => '正常入住'];
+            return ['status' => 'normal', 'label' => '正常'];
         }
 
         return ['status' => 'pending_checkin', 'label' => '待入住'];

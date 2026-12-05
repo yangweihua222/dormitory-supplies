@@ -281,25 +281,22 @@
           <el-col :span="12">
             <el-form-item label="班级"><el-input v-model.trim="personForm.class_name" placeholder="选填" /></el-form-item>
           </el-col>
+          <!-- 房间/住宿字段：两列，按 楼层→房间号→床位号→房间编码→床位标准→房间类型→经费来源→住宿状态→入住时间→退宿时间 -->
           <el-col :span="12">
-            <el-form-item label="房间编码"><el-input :model-value="selectedRoom.room_code || ''" placeholder="选择房间后带出" disabled /></el-form-item>
-          </el-col>
-          <!-- 楼层 → 房间号 → 床位号：三级联动，紧挨着，三者必选 -->
-          <el-col :span="8">
             <el-form-item label="楼层" prop="floor">
               <el-select v-model="roomFloor" clearable filterable placeholder="先选楼层" style="width:100%" :disabled="personDialog.mode === 'edit'" @change="onRoomFloorChange">
                 <el-option v-for="f in floors" :key="f" :label="f + ' 层'" :value="f" />
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="8">
+          <el-col :span="12">
             <el-form-item label="房间号" prop="room_id">
               <el-select v-model="personForm.room_id" :placeholder="roomFloor != null ? (roomFloor + ' 层的房间') : '请选择房间'" style="width:100%" filterable :disabled="personDialog.mode === 'edit'" @change="onRoomChange">
                 <el-option v-for="r in filteredRooms" :key="r.id" :label="r.room_no + '（' + (r.living_count||0) + '/' + r.beds + ' 人）'" :value="r.id" :disabled="!r.beds || (r.living_count||0) >= r.beds" />
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="8">
+          <el-col :span="12">
             <el-form-item label="床位号" prop="bed_no">
               <el-select v-model="personForm.bed_no" clearable filterable placeholder="先选房间" style="width:100%">
                 <el-option v-for="b in bedOptions" :key="b.bed_no" :label="b.label" :value="b.bed_no" :disabled="b.occupied" />
@@ -307,7 +304,13 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
+            <el-form-item label="房间编码"><el-input :model-value="selectedRoom.room_code || ''" placeholder="选择房间后带出" disabled /></el-form-item>
+          </el-col>
+          <el-col :span="12">
             <el-form-item label="床位标准"><el-input :model-value="selectedRoom.lodging_standard ?? ''" placeholder="选择房间后带出" disabled /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="房间类型"><el-input :model-value="selectedRoom.dorm_type || ''" placeholder="选择房间后带出" disabled /></el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item label="经费来源">
@@ -315,9 +318,6 @@
                 <el-option v-for="v in ['自费','奖学金生']" :key="v" :label="v" :value="v" />
               </el-select>
             </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="房间类型"><el-input :model-value="selectedRoom.dorm_type || ''" placeholder="选择房间后带出" disabled /></el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item label="住宿状态">
@@ -672,12 +672,11 @@ async function onRoomChange() {
 const personDialog = reactive({ showVisible: false, formVisible: false, saving: false, mode: 'checkin', editId: null, bizType: 'checkin', formTitle: '' });
 const personDetail = ref({});
 const personFormRef = ref();
-// 住宿状态可选项（与后端 stay_status 值域一致）
+// 住宿状态可选项（下拉只给三项；已退宿为客观派生展示，不作为手选值）
 const stayStatusOptions = [
     { value: 'pending_checkin', label: '待入住' },
-    { value: 'normal', label: '正常入住' },
+    { value: 'normal', label: '正常' },
     { value: 'pending_checkout', label: '待退宿' },
-    { value: 'moved_out', label: '已退宿' },
 ];
 const personForm = reactive({
     name: '', student_no: '', gender: '', room_id: null, floor: null,

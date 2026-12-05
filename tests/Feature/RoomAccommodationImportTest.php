@@ -189,7 +189,7 @@ class RoomAccommodationImportTest extends TestCase
         $this->assertCount(2, $all->json('data.list'));
         $this->assertSame('未办', $all->json('data.list.0.name')); // 未完成优先
         $this->assertSame('待入住', $all->json('data.list.0.stay_status_label'));
-        $this->assertSame('正常入住', $all->json('data.list.1.stay_status_label'));
+        $this->assertSame('正常', $all->json('data.list.1.stay_status_label'));
     }
 
     public function test_store_persists_full_archive_fields(): void
@@ -218,7 +218,7 @@ class RoomAccommodationImportTest extends TestCase
     {
         $admin = $this->adminUser();
         $room = $this->room('801');
-        // 安排入住时手动选择「正常入住」应落库并按所选展示
+        // 安排入住时手动选择「正常」应落库并按所选展示
         $res = $this->actingAs($admin)->postJson('/api/accommodations', [
             'room_id' => $room->id, 'student_no' => 'S1', 'name' => '手选状态', 'gender' => 'male',
             'biz_type' => 'checkin', 'check_in_at' => '2026-09-01', 'stay_status' => 'normal',
@@ -226,7 +226,7 @@ class RoomAccommodationImportTest extends TestCase
         $res->assertOk()->assertJsonPath('code', 0);
         $id = $res->json('data.id');
         $this->assertDatabaseHas('accommodations', ['id' => $id, 'stay_status' => 'normal']);
-        $this->assertSame('正常入住', $res->json('data.stay_status_label'));
+        $this->assertSame('正常', $res->json('data.stay_status_label'));
 
         // 编辑改为「待退宿」应覆盖
         $up = $this->actingAs($admin)->putJson("/api/accommodations/{$id}", [

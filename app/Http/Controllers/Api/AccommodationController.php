@@ -188,7 +188,7 @@ class AccommodationController extends Controller
             $payload['is_belongings_cleared'] = $data['is_belongings_cleared'] ?? null;
             $payload['furniture_state'] = $data['furniture_state'] ?? null;
 
-            return Accommodation::create($payload);
+            return Accommodation::create($this->existingColumnsOnly($payload));
         });
 
         $fromRoomNo = $accommodation->room?->room_no;
@@ -222,7 +222,7 @@ class AccommodationController extends Controller
             'check_out_at.required' => '请选择退宿时间',
         ]);
 
-        $accommodation->fill([
+        $accommodation->fill($this->existingColumnsOnly([
             'check_out_at' => $data['check_out_at'],
             'access_action' => $data['access_action'] ?? null,
             'has_checkout_order' => $data['has_checkout_order'] ?? null,
@@ -231,7 +231,7 @@ class AccommodationController extends Controller
             'remark' => $data['remark'] ?? $accommodation->remark,
             'biz_type' => 'checkout',
             // status 保持 living：待退宿未到期仍占床位
-        ])->save();
+        ]))->save();
 
         $this->writeFlow($accommodation->refresh(), 'checkout', $data['check_out_at'], $data);
 
@@ -380,7 +380,7 @@ class AccommodationController extends Controller
                 ? AccommodationStatus::MOVED_OUT
                 : AccommodationStatus::LIVING;
 
-            return Accommodation::create($payload)->refresh();
+            return Accommodation::create($this->existingColumnsOnly($payload))->refresh();
         });
 
         // 入住流水（退宿/调宿走各自接口写流水，避免重复）
@@ -417,7 +417,7 @@ class AccommodationController extends Controller
             $payload['nationality'] = $data['nationality'] ?? null;
             $payload['gender'] = $data['gender'];
             $payload['biz_type'] = $data['biz_type'];
-            $accommodation->fill($payload)->save();
+            $accommodation->fill($this->existingColumnsOnly($payload))->save();
         });
 
         return $this->ok($this->toRow($accommodation->refresh()), '已保存');
@@ -723,7 +723,7 @@ class AccommodationController extends Controller
             $checkIn = $this->normalizeAccomDateTime($row['S'] ?? null); // col18 入/退时间
             $inputAt = $this->normalizeAccomDateTime($row['Y'] ?? null); // col24 录入日期
 
-            Accommodation::create([
+            Accommodation::create($this->existingColumnsOnly([
                 'room_id' => $room->id,
                 'student_no' => $studentNo,
                 'name' => $name,
@@ -751,7 +751,7 @@ class AccommodationController extends Controller
                 'is_procedure_done' => false, // 用户拍板：导入一律默认未完成，进待办
                 'created_at' => $inputAt ?? now(),
                 'updated_at' => $inputAt ?? now(),
-            ]);
+            ]));
             $imported++;
         }
 
@@ -933,6 +933,21 @@ class AccommodationController extends Controller
         }
 
         return $fields;
+    }
+
+    /**
+     * 代码层容错：只保留 accommodations 表实际存在的列。
+     * 兼容尚未执行新字段迁移（stay_status / xlsx 档案字段）的库，避免 INSERT 时报 Unknown column 500。
+     * 字段缺失时该值静默跳过，表结构补齐后自动生效。
+     */
+    private function existingColumnsOnly(array $payload): array
+    {
+        try {
+            $columns = Schema::getColumnListing('accommodations');
+        } catch (\Throwable $e) {
+            return $payload;
+        }
+        return $columns ? array_intersect_key($payload, array_flip($columns)) : $payload;
     }
 
     /** 1 → A，27 → AA（PhpSpreadsheet 列号转字母；与考勤导出一致） */
