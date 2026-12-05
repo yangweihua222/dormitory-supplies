@@ -381,7 +381,7 @@ class RoomController extends Controller
                 'floor' => $floor,
                 'area' => is_numeric($row['G'] ?? null) ? $row['G'] : null,
                 'extended_bed' => $extended,
-                'updated_by_name' => trim((string) ($row['I'] ?? '')) ?: $userName,
+                'updated_by_name' => $userName, // 强制当前登录人（不再取 Excel 的修改人列）
                 'created_at' => $this->normalizeDateTime($row['J'] ?? null) ?? now(),
                 'updated_at' => $this->normalizeDateTime($row['J'] ?? null) ?? now(),
             ]);

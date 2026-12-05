@@ -154,15 +154,17 @@ class AccommodationController extends Controller
             'bed_no.min' => '床位号需为正整数',
         ]);
 
-        $result = DB::transaction(function () use ($accommodation, $data) {
+        $operatorName = $request->user()?->username;
+        $result = DB::transaction(function () use ($accommodation, $data, $operatorName) {
             $room = Room::findOrFail($data['room_id']);
             $this->assertRoomNotFull($room, $accommodation->id);
 
-            // 原记录置为已搬出（历史）
+            // 原记录置为已搬出（历史），操作人记为本次调宿办理人
             $accommodation->update([
                 'status' => AccommodationStatus::MOVED_OUT,
                 'check_out_at' => $data['check_in_at'],
                 'biz_type' => 'transfer',
+                'created_by_name' => $operatorName,
             ]);
 
             // 新房间新增在住记录，复制档案字段
@@ -177,6 +179,7 @@ class AccommodationController extends Controller
             ]);
             $payload['room_id'] = $data['room_id'];
             $payload['bed_no'] = $data['bed_no']; // 调宿到新房间，床位号由用户指定（不能沿用原房间床位号）
+            $payload['created_by_name'] = $operatorName; // 新记录操作人=本次调宿办理人（不沿用原记录）
             $payload['biz_type'] = 'transfer';
             $payload['status'] = AccommodationStatus::LIVING;
             $payload['check_in_at'] = $data['check_in_at'];
@@ -224,6 +227,7 @@ class AccommodationController extends Controller
 
         $accommodation->fill($this->existingColumnsOnly([
             'check_out_at' => $data['check_out_at'],
+            'created_by_name' => $request->user()?->username, // 操作人=本次退宿办理人
             'access_action' => $data['access_action'] ?? null,
             'has_checkout_order' => $data['has_checkout_order'] ?? null,
             'is_belongings_cleared' => $data['is_belongings_cleared'] ?? null,
@@ -338,7 +342,8 @@ class AccommodationController extends Controller
         $data = $request->validate($this->rules(), $this->messages());
         $this->validateBizRequired($request, $data['biz_type']);
 
-        $result = DB::transaction(function () use ($data) {
+        $operatorName = $request->user()?->username;
+        $result = DB::transaction(function () use ($data, $operatorName) {
             $biz = $data['biz_type'];
             $room = Room::findOrFail($data['room_id']);
 
@@ -353,6 +358,7 @@ class AccommodationController extends Controller
                 $origin->fill($this->bizFields($data, 'checkout'));
                 $origin->status = AccommodationStatus::MOVED_OUT;
                 $origin->biz_type = 'checkout';
+                $origin->created_by_name = $operatorName;
                 $origin->save();
 
                 return $origin->refresh();
@@ -364,6 +370,7 @@ class AccommodationController extends Controller
                 $origin->update([
                     'status' => AccommodationStatus::MOVED_OUT,
                     'check_out_at' => $data['check_in_at'] ?? now(),
+                    'created_by_name' => $operatorName,
                 ]);
             }
 
@@ -379,6 +386,7 @@ class AccommodationController extends Controller
             $payload['status'] = $biz === 'checkout'
                 ? AccommodationStatus::MOVED_OUT
                 : AccommodationStatus::LIVING;
+            $payload['created_by_name'] = $operatorName; // 操作人=当前登录人，忽略客户端传值
 
             return Accommodation::create($this->existingColumnsOnly($payload))->refresh();
         });
@@ -402,7 +410,8 @@ class AccommodationController extends Controller
     {
         $data = $request->validate($this->rules(), $this->messages());
 
-        DB::transaction(function () use ($accommodation, $data) {
+        $operatorName = $request->user()?->username;
+        DB::transaction(function () use ($accommodation, $data, $operatorName) {
             // 编辑仍在住的记录（含换房间）时，目标房间同样受床位上限约束（排除本条记录自身）
             if ($accommodation->status === AccommodationStatus::LIVING) {
                 $this->assertRoomNotFull(Room::findOrFail($data['room_id']), $accommodation->id);
@@ -417,6 +426,7 @@ class AccommodationController extends Controller
             $payload['nationality'] = $data['nationality'] ?? null;
             $payload['gender'] = $data['gender'];
             $payload['biz_type'] = $data['biz_type'];
+            $payload['created_by_name'] = $operatorName; // 最后编辑人=当前登录人
             $accommodation->fill($this->existingColumnsOnly($payload))->save();
         });
 
@@ -439,7 +449,10 @@ class AccommodationController extends Controller
         }
 
         $message = DB::transaction(function () use ($accommodation, $request) {
-            $accommodation->update(['is_handed_over' => true]);
+            $accommodation->update($this->existingColumnsOnly([
+                'is_handed_over' => true,
+                'created_by_name' => $request->user()?->username, // 操作人=本次交接办理人
+            ]));
 
             // 派发给次日全部排班人员（有班次即算，不挑班次类型）；次日无人排班时兜底派给全体管理员
             $nextUsers = Schedule::nextDayDutyUsers(Carbon::today());
@@ -667,6 +680,7 @@ class AccommodationController extends Controller
         $imported = 0;
         $skipped = 0;
         $errors = [];
+        $operatorName = $request->user()?->username; // 操作人=本次导入人，忽略 Excel 的操作人列
 
         // 房间号 → room_id 映射（一次查全，避免逐行查询）
         $roomMap = Room::query()->get()->keyBy(fn ($r) => (string) $r->room_no);
@@ -746,7 +760,7 @@ class AccommodationController extends Controller
                 'bed_standard' => is_numeric($row['U'] ?? null) ? $row['U'] : null, // col20
                 'funding_source' => trim((string) ($row['V'] ?? '')) ?: null,    // col21
                 'room_type' => trim((string) ($row['W'] ?? '')) ?: null,         // col22
-                'created_by_name' => trim((string) ($row['X'] ?? '')) ?: null,   // col23
+                'created_by_name' => $operatorName,   // 强制当前登录人（不再取 Excel col23）
                 'remark' => trim((string) ($row['Z'] ?? '')) ?: null,            // col25
                 'is_procedure_done' => false, // 用户拍板：导入一律默认未完成，进待办
                 'created_at' => $inputAt ?? now(),

@@ -58,7 +58,7 @@ class RoomAccommodationImportTest extends TestCase
         $res->assertOk()->assertJsonPath('code', 0);
         $this->assertSame(2, $res->json('data.imported'));
         $this->assertSame(1, $res->json('data.skipped'));
-        $this->assertDatabaseHas('rooms', ['room_no' => '501', 'beds' => 4, 'extended_bed' => 0, 'updated_by_name' => '张杨']);
+        $this->assertDatabaseHas('rooms', ['room_no' => '501', 'beds' => 4, 'extended_bed' => 0, 'updated_by_name' => $admin->username]);
         $this->assertDatabaseHas('rooms', ['room_no' => '502', 'beds' => 6, 'extended_bed' => 1]);
     }
 
@@ -115,6 +115,7 @@ class RoomAccommodationImportTest extends TestCase
             'major' => '生物化学与分子生物学',
             'leave_year' => 2029,
             'is_procedure_done' => 0,
+            'created_by_name' => $admin->username, // 操作人=导入人，忽略 Excel 的「刘天骄」
         ]);
     }
 

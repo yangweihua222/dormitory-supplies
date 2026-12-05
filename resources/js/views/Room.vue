@@ -188,7 +188,7 @@
             <el-descriptions-item label="楼层">{{ bedsInfo.room?.floor != null ? bedsInfo.room.floor + ' 层' : '—' }}</el-descriptions-item>
             <el-descriptions-item label="房间面积(平米)">{{ bedsInfo.room?.area || '—' }}</el-descriptions-item>
             <el-descriptions-item label="是否加长床位">{{ bedsInfo.room?.extended_bed ? '是' : '否' }}</el-descriptions-item>
-            <el-descriptions-item label="修改人">{{ bedsInfo.room?.updated_by_name || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="操作人">{{ bedsInfo.room?.updated_by_name || '—' }}</el-descriptions-item>
             <el-descriptions-item label="修改时间">{{ bedsInfo.room?.updated_at || '—' }}</el-descriptions-item>
           </el-descriptions>
         </div>
