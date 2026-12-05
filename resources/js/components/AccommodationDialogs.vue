@@ -1,7 +1,8 @@
 <template>
   <!-- 住宿人员详情弹窗（只读档案）——住宿管理 / 房源管理共用 -->
   <el-dialog v-model="showVisible" title="住宿详情" width="880px" destroy-on-close>
-    <el-descriptions :column="2" border class="acm-desc">
+    <!-- 详情按分组展示：基本信息 / 房间信息 / 调宿信息 / 退宿信息 / 签署协议 -->
+    <el-descriptions title="基本信息" :column="2" border class="acm-desc">
       <el-descriptions-item label="姓名">{{ detail.name || '—' }}</el-descriptions-item>
       <el-descriptions-item label="学号">{{ detail.student_no || '—' }}</el-descriptions-item>
       <el-descriptions-item label="性别">{{ detail.gender_label || '—' }}</el-descriptions-item>
@@ -16,15 +17,38 @@
       <el-descriptions-item label="专业">{{ detail.major || '—' }}</el-descriptions-item>
       <el-descriptions-item label="学制">{{ detail.schooling || '—' }}</el-descriptions-item>
       <el-descriptions-item label="班级">{{ detail.class_name || '—' }}</el-descriptions-item>
+    </el-descriptions>
+
+    <el-descriptions title="房间信息" :column="2" border class="acm-desc">
       <el-descriptions-item label="房间号">{{ detail.room_no || '—' }}</el-descriptions-item>
       <el-descriptions-item label="床位号">{{ detail.bed_no ? detail.bed_no + '号床' : '—' }}</el-descriptions-item>
-      <el-descriptions-item label="入住时间">{{ detail.check_in_at || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="退宿时间">{{ detail.check_out_at || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="住宿状态">{{ detail.stay_status_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="房间类型">{{ detail.room_type || '—' }}</el-descriptions-item>
       <el-descriptions-item label="床位标准">{{ detail.bed_standard || '—' }}</el-descriptions-item>
       <el-descriptions-item label="经费来源">{{ detail.funding_source || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="房间类型">{{ detail.room_type || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="住宿状态">{{ detail.stay_status_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="入住时间">{{ detail.check_in_at || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="门禁系统">{{ detail.access_control_label || '—' }}</el-descriptions-item>
       <el-descriptions-item label="操作人">{{ detail.created_by_name || '—' }}</el-descriptions-item>
+    </el-descriptions>
+
+    <!-- 调宿信息：仅最近一次操作为调宿时展示 -->
+    <el-descriptions v-if="detail.biz_type === 'transfer'" title="调宿信息" :column="2" border class="acm-desc">
+      <el-descriptions-item label="调宿时间">{{ detail.check_in_at || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="调整申请">{{ detail.has_transfer_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="物品清理完成">{{ detail.is_belongings_cleared_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="家具">{{ detail.furniture_state_label || '—' }}</el-descriptions-item>
+    </el-descriptions>
+
+    <!-- 退宿信息：仅已填退宿时间或办过退宿时展示 -->
+    <el-descriptions v-if="detail.check_out_at || detail.biz_type === 'checkout'" title="退宿信息" :column="2" border class="acm-desc">
+      <el-descriptions-item label="退宿时间">{{ detail.check_out_at || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="退宿转单">{{ detail.has_checkout_order_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="物品清理完成">{{ detail.is_belongings_cleared_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="家具">{{ detail.furniture_state_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="门禁处理">{{ detail.access_action_label || '—' }}</el-descriptions-item>
+    </el-descriptions>
+
+    <el-descriptions title="签署协议" :column="2" border class="acm-desc">
       <el-descriptions-item label="协议签署" :span="2">
         <el-checkbox-group :model-value="detailAgreementItems" disabled>
           <el-checkbox value="safety">安全员责任书</el-checkbox>
@@ -32,13 +56,14 @@
           <el-checkbox value="agreement">住宿协议状态</el-checkbox>
         </el-checkbox-group>
       </el-descriptions-item>
+      <el-descriptions-item label="手续办理是否完成">{{ detail.is_procedure_done_label || '—' }}</el-descriptions-item>
       <el-descriptions-item label="外国人住宿登记">{{ detail.foreigner_label || '—' }}</el-descriptions-item>
       <el-descriptions-item label="床垫">{{ detail.mattress_label || '—' }}</el-descriptions-item>
       <el-descriptions-item label="床品">{{ detail.bedding_label || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="门禁系统">{{ detail.access_control_label || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="家具">{{ detail.furniture_state_label || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="手续办理是否完成">{{ detail.is_procedure_done_label || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="备注" :span="2">{{ detail.remark || '—' }}</el-descriptions-item>
+    </el-descriptions>
+
+    <el-descriptions title="备注" :column="1" border class="acm-desc">
+      <el-descriptions-item>{{ detail.remark || '—' }}</el-descriptions-item>
     </el-descriptions>
     <template #footer><el-button @click="showVisible = false">关 闭</el-button></template>
   </el-dialog>
@@ -674,5 +699,9 @@ defineExpose({ openDetail, openCheckin, openEdit, openTransfer, openCheckout });
 </script>
 
 <style scoped>
+/* 详情分组区块：标题行 + 区块间距 */
+.acm-desc { margin-bottom: 18px; }
+.acm-desc:last-child { margin-bottom: 0; }
+.acm-desc :deep(.el-descriptions__title) { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); }
 .acm-desc :deep(.el-descriptions__label) { width: 140px; font-weight: 500; }
 </style>
