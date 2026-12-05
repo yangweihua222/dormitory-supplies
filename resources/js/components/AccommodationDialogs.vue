@@ -1,0 +1,678 @@
+<template>
+  <!-- 住宿人员详情弹窗（只读档案）——住宿管理 / 房源管理共用 -->
+  <el-dialog v-model="showVisible" title="住宿详情" width="880px" destroy-on-close>
+    <el-descriptions :column="2" border class="acm-desc">
+      <el-descriptions-item label="姓名">{{ detail.name || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="学号">{{ detail.student_no || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="性别">{{ detail.gender_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="国籍">{{ detail.nationality || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="护照号">{{ detail.passport_no || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="学生类别">{{ detail.student_category || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="学生状态">{{ detail.student_status || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="年级">{{ detail.grade || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="离校年度">{{ detail.leave_year || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="联系方式">{{ detail.contact || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="学院">{{ detail.college || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="专业">{{ detail.major || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="学制">{{ detail.schooling || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="班级">{{ detail.class_name || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="房间号">{{ detail.room_no || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="床位号">{{ detail.bed_no ? detail.bed_no + '号床' : '—' }}</el-descriptions-item>
+      <el-descriptions-item label="入住时间">{{ detail.check_in_at || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="退宿时间">{{ detail.check_out_at || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="住宿状态">{{ detail.stay_status_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="床位标准">{{ detail.bed_standard || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="经费来源">{{ detail.funding_source || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="房间类型">{{ detail.room_type || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="操作人">{{ detail.created_by_name || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="协议签署" :span="2">
+        <el-checkbox-group :model-value="detailAgreementItems" disabled>
+          <el-checkbox value="safety">安全员责任书</el-checkbox>
+          <el-checkbox value="furniture">家具确认单</el-checkbox>
+          <el-checkbox value="agreement">住宿协议状态</el-checkbox>
+        </el-checkbox-group>
+      </el-descriptions-item>
+      <el-descriptions-item label="外国人住宿登记">{{ detail.foreigner_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="床垫">{{ detail.mattress_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="床品">{{ detail.bedding_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="门禁系统">{{ detail.access_control_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="家具">{{ detail.furniture_state_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="手续办理是否完成">{{ detail.is_procedure_done_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="备注" :span="2">{{ detail.remark || '—' }}</el-descriptions-item>
+    </el-descriptions>
+    <template #footer><el-button @click="showVisible = false">关 闭</el-button></template>
+  </el-dialog>
+
+  <!-- 住宿登记弹窗（安排入住 / 编辑 / 调宿 / 退宿 复用）——两页共用同一套表单 -->
+  <el-dialog v-model="formVisible" :title="formTitle"
+    :width="(mode === 'checkin' || mode === 'edit') ? '960px' : '640px'"
+    :close-on-click-modal="false" destroy-on-close>
+    <el-form ref="personFormRef" :model="personForm" :rules="personRules" label-width="110px">
+      <!-- 安排入住 / 编辑：全字段 -->
+      <el-row v-if="mode === 'checkin' || mode === 'edit'" :gutter="16">
+        <el-col :span="12">
+          <el-form-item label="学号" prop="student_no"><el-input v-model.trim="personForm.student_no" placeholder="请输入" /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="姓名" prop="name"><el-input v-model.trim="personForm.name" placeholder="请输入" /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="性别" prop="gender">
+            <el-radio-group v-model="personForm.gender"><el-radio value="male">男</el-radio><el-radio value="female">女</el-radio></el-radio-group>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="学生类别">
+            <el-select v-model="personForm.student_category" clearable placeholder="选填" style="width:100%">
+              <el-option v-for="v in ['本科','硕士','博士','非学历']" :key="v" :label="v" :value="v" />
+            </el-select>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="学生状态">
+            <el-select v-model="personForm.student_status" clearable placeholder="选填" style="width:100%">
+              <el-option v-for="v in ['在读','复学']" :key="v" :label="v" :value="v" />
+            </el-select>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="年级"><el-input v-model.trim="personForm.grade" placeholder="选填，如 2026" /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="离校年度"><el-input v-model.trim="personForm.leave_year" placeholder="选填，如 2029" /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="国籍"><el-input v-model.trim="personForm.nationality" placeholder="选填" /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="护照号"><el-input v-model.trim="personForm.passport_no" placeholder="选填" /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="联系方式"><el-input v-model.trim="personForm.contact" placeholder="选填" /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="学院"><el-input v-model.trim="personForm.college" placeholder="选填" /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="专业"><el-input v-model.trim="personForm.major" placeholder="选填" /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="班级"><el-input v-model.trim="personForm.class_name" placeholder="选填" /></el-form-item>
+        </el-col>
+        <!-- 房间/住宿字段：两列，按 楼层→房间号→床位号→房间编码→床位标准→房间类型→经费来源→住宿状态→入住时间→退宿时间 -->
+        <el-col :span="12">
+          <el-form-item label="楼层" prop="floor">
+            <el-select v-model="roomFloor" clearable filterable placeholder="先选楼层" style="width:100%" :disabled="mode === 'edit'" @change="onRoomFloorChange">
+              <el-option v-for="f in floors" :key="f" :label="f + ' 层'" :value="f" />
+            </el-select>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="房间号" prop="room_id">
+            <el-select v-model="personForm.room_id" :placeholder="roomFloor != null ? (roomFloor + ' 层的房间') : '请选择房间'" style="width:100%" filterable :disabled="mode === 'edit'" @change="onRoomChange">
+              <el-option v-for="r in filteredRooms" :key="r.id" :label="r.room_no + '（' + (r.living_count||0) + '/' + r.beds + ' 人）'" :value="r.id" :disabled="!r.beds || (r.living_count||0) >= r.beds" />
+            </el-select>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="床位号" prop="bed_no">
+            <el-select v-model="personForm.bed_no" clearable filterable placeholder="先选房间" style="width:100%">
+              <el-option v-for="b in bedOptions" :key="b.bed_no" :label="b.label" :value="b.bed_no" :disabled="b.occupied" />
+            </el-select>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="房间编码"><el-input :model-value="selectedRoom.room_code || ''" placeholder="选择房间后带出" disabled /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="床位标准"><el-input :model-value="selectedRoom.lodging_standard ?? ''" placeholder="选择房间后带出" disabled /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="房间类型"><el-input :model-value="selectedRoom.dorm_type || ''" placeholder="选择房间后带出" disabled /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="经费来源">
+            <el-select v-model="personForm.funding_source" clearable placeholder="选填" style="width:100%">
+              <el-option v-for="v in ['自费','奖学金生']" :key="v" :label="v" :value="v" />
+            </el-select>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="住宿状态">
+            <el-select v-model="personForm.stay_status" placeholder="请选择" style="width:100%">
+              <el-option v-for="s in stayStatusOptions" :key="s.value" :label="s.label" :value="s.value" />
+            </el-select>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="入住时间" prop="check_in_at">
+            <el-date-picker v-model="personForm.check_in_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="退宿时间" prop="check_out_at">
+            <el-date-picker v-model="personForm.check_out_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="门禁系统">
+            <el-radio-group v-model="personForm.access_control">
+              <el-radio value="authorized">已授权</el-radio><el-radio value="unauthorized">未授权</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="外国人住宿登记">
+            <el-radio-group v-model="personForm.foreigner_registration">
+              <el-radio value="registered">已登记</el-radio><el-radio value="unregistered">未登记</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="床垫">
+            <el-radio-group v-model="personForm.mattress">
+              <el-radio value="issued">已发</el-radio><el-radio value="unissued">未发</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="床品">
+            <el-radio-group v-model="personForm.bedding">
+              <el-radio value="purchased">已购</el-radio><el-radio value="unpurchased">未购</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="协议签署">
+            <el-checkbox-group v-model="personAgreementItems">
+              <el-checkbox value="safety">安全员责任书</el-checkbox>
+              <el-checkbox value="furniture">家具确认单</el-checkbox>
+              <el-checkbox value="agreement">住宿协议状态</el-checkbox>
+            </el-checkbox-group>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="手续办理是否完成">
+            <el-radio-group v-model="personForm.is_procedure_done">
+              <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </el-col>
+        <el-col :span="24">
+          <el-form-item label="备注"><el-input v-model.trim="personForm.remark" type="textarea" :rows="2" placeholder="选填" /></el-form-item>
+        </el-col>
+      </el-row>
+
+      <!-- 调宿：精简字段 -->
+      <el-row v-else-if="mode === 'transfer'" :gutter="16">
+        <el-col :span="12">
+          <el-form-item label="学号"><el-input :model-value="personForm.student_no" disabled /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="姓名"><el-input :model-value="personForm.name" disabled /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="原房间号"><el-input :model-value="personForm.from_room_no || '—'" disabled /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="楼层">
+            <el-select v-model="roomFloor" clearable filterable placeholder="先选楼层" style="width:100%" @change="onRoomFloorChange">
+              <el-option v-for="f in floors" :key="f" :label="f + ' 层'" :value="f" />
+            </el-select>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="目标房间" prop="room_id">
+            <el-select v-model="personForm.room_id" :placeholder="roomFloor != null ? (roomFloor + ' 层的房间') : '请选择新房间'" style="width:100%" filterable @change="onRoomChange">
+              <el-option v-for="r in filteredRooms" :key="r.id" :label="r.room_no + '（' + (r.living_count||0) + '/' + r.beds + ' 人）'" :value="r.id" :disabled="!r.beds || (r.living_count||0) >= r.beds" />
+            </el-select>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="床位号" prop="bed_no">
+            <el-select v-model="personForm.bed_no" clearable filterable placeholder="选择房间后选床位" style="width:100%">
+              <el-option v-for="b in bedOptions" :key="b.bed_no" :label="b.label" :value="b.bed_no" :disabled="b.occupied" />
+            </el-select>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="调宿时间" prop="check_in_at">
+            <el-date-picker v-model="personForm.check_in_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="调整申请">
+            <el-radio-group v-model="personForm.has_transfer_application">
+              <el-radio :value="true">有</el-radio><el-radio :value="false">无</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="物品清理完成">
+            <el-radio-group v-model="personForm.is_belongings_cleared">
+              <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="家具">
+            <el-radio-group v-model="personForm.furniture_state">
+              <el-radio value="complete">齐全完好</el-radio><el-radio value="missing">家具缺失</el-radio><el-radio value="damaged">家具破损</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </el-col>
+        <el-col :span="24">
+          <el-form-item label="备注"><el-input v-model.trim="personForm.remark" type="textarea" :rows="2" placeholder="选填" /></el-form-item>
+        </el-col>
+      </el-row>
+
+      <!-- 退宿：精简字段 -->
+      <el-row v-else-if="mode === 'checkout'" :gutter="16">
+        <el-col :span="12">
+          <el-form-item label="学号"><el-input :model-value="personForm.student_no" disabled /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="姓名"><el-input :model-value="personForm.name" disabled /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="房间号"><el-input :model-value="personForm.room_no || '—'" disabled /></el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="退宿时间" prop="check_out_at">
+            <el-date-picker v-model="personForm.check_out_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="退宿转单">
+            <el-radio-group v-model="personForm.has_checkout_order">
+              <el-radio :value="true">有</el-radio><el-radio :value="false">无</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="物品清理完成">
+            <el-radio-group v-model="personForm.is_belongings_cleared">
+              <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="家具">
+            <el-radio-group v-model="personForm.furniture_state">
+              <el-radio value="complete">齐全完好</el-radio><el-radio value="missing">家具缺失</el-radio><el-radio value="damaged">家具破损</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </el-col>
+        <el-col :span="24">
+          <el-form-item label="备注"><el-input v-model.trim="personForm.remark" type="textarea" :rows="2" placeholder="选填" /></el-form-item>
+        </el-col>
+      </el-row>
+    </el-form>
+    <template #footer>
+      <el-button @click="formVisible = false">取 消</el-button>
+      <el-button type="primary" :loading="saving" @click="onPersonSave">保 存</el-button>
+    </template>
+  </el-dialog>
+</template>
+
+<script setup>
+import { computed, reactive, ref } from 'vue';
+import { ElMessage } from 'element-plus';
+import { accommodationApi } from '../api/accommodation';
+import { roomApi } from '../api/room';
+
+const emit = defineEmits(['saved']);
+
+// ---------- 详情弹窗 ----------
+const showVisible = ref(false);
+const detail = ref({});
+const detailAgreementItems = computed(() => {
+    const d = detail.value || {};
+    return [
+        ...(d.safety_duty_status === 'signed' ? ['safety'] : []),
+        ...(d.furniture_confirm === 'signed' ? ['furniture'] : []),
+        ...(d.agreement_status === 'signed' ? ['agreement'] : []),
+    ];
+});
+async function openDetail(record) {
+    const res = await accommodationApi.show(record.id);
+    detail.value = res.data || {};
+    showVisible.value = true;
+}
+
+// ---------- 表单弹窗（安排入住 / 编辑 / 调宿 / 退宿） ----------
+const formVisible = ref(false);
+const saving = ref(false);
+const mode = ref('checkin');          // checkin | edit | transfer | checkout
+const editId = ref(null);
+const bizType = ref('checkin');       // 编辑时保留原记录 biz_type
+const formTitle = ref('');
+const personFormRef = ref();
+
+// 房间/楼层选项（首次打开时加载一次）
+const allRooms = ref([]);
+const floors = ref([]);
+async function ensureRooms() {
+    if (!allRooms.value.length) {
+        const [opt, options] = await Promise.all([
+            roomApi.all({ type: 'dorm' }),
+            roomApi.options().catch(() => ({ data: { floors: [] } })),
+        ]);
+        allRooms.value = opt.data || [];
+        floors.value = options.data?.floors || [...new Set(allRooms.value.map((r) => r.floor))].filter((f) => f != null).sort((a, b) => a - b);
+    }
+}
+
+// 楼层 → 房间号 → 床位号 三级联动
+const roomFloor = ref(null);
+const bedOptions = ref([]);
+const filteredRooms = computed(() => roomFloor.value == null
+    ? allRooms.value
+    : allRooms.value.filter((r) => r.floor === roomFloor.value));
+const selectedRoom = computed(() => allRooms.value.find((r) => r.id === personForm.room_id) || {});
+
+function onRoomFloorChange() {
+    personForm.floor = roomFloor.value;
+    personForm.room_id = null;
+    personForm.bed_no = null;
+    bedOptions.value = [];
+}
+
+async function onRoomChange() {
+    personForm.bed_no = null;
+    const room = selectedRoom.value;
+    bedOptions.value = [];
+    if (!room || !room.id) {
+        personForm.bed_standard = '';
+        personForm.room_type = '';
+        return;
+    }
+    // 房间属性带入学生档案（保存时随档案落库）
+    personForm.bed_standard = room.lodging_standard ?? '';
+    personForm.room_type = room.dorm_type || '';
+    try {
+        const res = await roomApi.beds(room.id);
+        bedOptions.value = (res.data?.bed_list || []).map((b) => ({
+            bed_no: b.bed_no,
+            occupied: !!b.occupied,
+            label: `床位 ${b.bed_no}${b.occupied ? '（' + (b.student?.name || '已住') + '，不可选）' : '（空）'}`,
+        }));
+    } catch { bedOptions.value = []; }
+}
+
+// 住宿状态可选项（下拉只给三项；已退宿为客观派生展示，不作为手选值）
+const stayStatusOptions = [
+    { value: 'pending_checkin', label: '待入住' },
+    { value: 'normal', label: '正常' },
+    { value: 'pending_checkout', label: '待退宿' },
+];
+
+const personForm = reactive({
+    name: '', student_no: '', gender: '', room_id: null, floor: null,
+    student_category: '', student_status: '', grade: '', leave_year: '', nationality: '',
+    passport_no: '', contact: '', college: '', major: '', class_name: '',
+    bed_standard: '', funding_source: '', room_type: '', bed_no: '',
+    stay_status: 'pending_checkin',
+    check_in_at: '', check_out_at: '', remark: '',
+    foreigner_registration: '', mattress: '', bedding: '',
+    access_control: '', agreement_status: '', safety_duty_status: '', furniture_confirm: '',
+    is_procedure_done: false,
+    // 调宿/退宿精简弹窗字段
+    from_room_no: '', room_no: '',
+    has_transfer_application: null, has_checkout_order: null,
+    is_belongings_cleared: null, furniture_state: '',
+});
+
+// 协议签署复选框组 ↔ 三个状态字段（勾选=已签）
+const personAgreementItems = computed({
+    get() {
+        return [
+            ...(personForm.safety_duty_status === 'signed' ? ['safety'] : []),
+            ...(personForm.furniture_confirm === 'signed' ? ['furniture'] : []),
+            ...(personForm.agreement_status === 'signed' ? ['agreement'] : []),
+        ];
+    },
+    set(val) {
+        personForm.safety_duty_status = val.includes('safety') ? 'signed' : 'unsigned';
+        personForm.furniture_confirm = val.includes('furniture') ? 'signed' : 'unsigned';
+        personForm.agreement_status = val.includes('agreement') ? 'signed' : 'unsigned';
+    },
+});
+
+const personRules = computed(() => {
+    const rules = {
+        name: [{ required: true, message: '请填写姓名', trigger: 'blur' }],
+        student_no: [{ required: true, message: '请填写学号', trigger: 'blur' }],
+        gender: [{ required: true, message: '请选择性别', trigger: 'change' }],
+        room_id: [{ required: true, message: '请选择房间', trigger: 'change' }],
+    };
+    if (mode.value === 'checkin') {
+        rules.floor = [{ required: true, message: '请选择楼层', trigger: 'change' }];
+        rules.bed_no = [{ required: true, message: '请选择床位号', trigger: 'change' }];
+    }
+    if (mode.value === 'transfer') {
+        rules.check_in_at = [{ required: true, message: '请选择调宿时间', trigger: 'change' }];
+        rules.bed_no = [
+            { required: true, message: '请选择床位号', trigger: 'change' },
+        ];
+    } else if (mode.value === 'checkout') {
+        delete rules.room_id; // 退宿不选房间，房间号仅只读展示
+        rules.check_out_at = [{ required: true, message: '请选择退宿时间', trigger: 'change' }];
+    }
+    return rules;
+});
+
+function resetPersonForm() {
+    Object.assign(personForm, {
+        name: '', student_no: '', gender: '', room_id: null, floor: null,
+        student_category: '', student_status: '', grade: '', leave_year: '', nationality: '',
+        passport_no: '', contact: '', college: '', major: '', class_name: '',
+        bed_standard: '', funding_source: '', room_type: '', bed_no: '',
+        stay_status: 'pending_checkin',
+        check_in_at: '', check_out_at: '', remark: '',
+        foreigner_registration: '', mattress: '', bedding: '',
+        access_control: '', agreement_status: '', safety_duty_status: '', furniture_confirm: '',
+        is_procedure_done: false,
+        from_room_no: '', room_no: '',
+        has_transfer_application: null, has_checkout_order: null,
+        is_belongings_cleared: null, furniture_state: '',
+    });
+    roomFloor.value = null;
+    bedOptions.value = [];
+}
+
+/** 将详情字段回填到表单 */
+function fillPersonForm(d) {
+    Object.assign(personForm, {
+        name: d.name || '', student_no: d.student_no || '', gender: d.gender || '', room_id: d.room_id || null,
+        student_category: d.student_category || '', student_status: d.student_status || '',
+        grade: d.grade || '', leave_year: d.leave_year || '', nationality: d.nationality || '',
+        passport_no: d.passport_no || '', contact: d.contact || '', college: d.college || '',
+        major: d.major || '', class_name: d.class_name || '',
+        bed_standard: d.bed_standard ?? '', funding_source: d.funding_source || '', room_type: d.room_type || '',
+        bed_no: d.bed_no ?? '',
+        stay_status: d.stay_status || 'pending_checkin',
+        check_in_at: d.check_in_at || '', check_out_at: d.check_out_at || '', remark: d.remark || '',
+        foreigner_registration: d.foreigner_registration || '',
+        mattress: d.mattress || '', bedding: d.bedding || '',
+        access_control: d.access_control || '',
+        agreement_status: d.agreement_status || '',
+        safety_duty_status: d.safety_duty_status || '', furniture_confirm: d.furniture_confirm || '',
+        is_procedure_done: !!d.is_procedure_done,
+        from_room_no: d.original_room_no || '', room_no: d.room_no || '',
+        has_transfer_application: d.has_transfer_application ?? null,
+        has_checkout_order: d.has_checkout_order ?? null,
+        is_belongings_cleared: d.is_belongings_cleared ?? null,
+        furniture_state: d.furniture_state || '',
+    });
+}
+
+/** 安排入住：room 存在则带出房间号；bedNo 存在则预置空闲床位 */
+async function openCheckin({ room = null, bedNo = null } = {}) {
+    await ensureRooms();
+    mode.value = 'checkin';
+    bizType.value = 'checkin';
+    editId.value = null;
+    formTitle.value = '安排入住';
+    resetPersonForm();
+    // 入住时间默认留空，由用户自行填写
+    if (room) {
+        roomFloor.value = room.floor ?? null;
+        personForm.floor = roomFloor.value;
+        personForm.room_id = room.id;
+        await onRoomChange(); // 带出房间属性 + 加载床位
+        // 从空闲床位卡点击进入：预置该床位号（onRoomChange 会先清空床位，故在其后设置）
+        if (bedNo != null && bedOptions.value.some((b) => b.bed_no === bedNo && !b.occupied)) {
+            personForm.bed_no = bedNo;
+        }
+    }
+    formVisible.value = true;
+}
+
+/** 编辑：复用 update 接口，带回全部档案字段（与房源管理编辑完全同构） */
+async function openEdit(record) {
+    await ensureRooms();
+    const res = await accommodationApi.show(record.id);
+    const d = res.data || {};
+    mode.value = 'edit';
+    bizType.value = d.biz_type || 'checkin';
+    editId.value = d.id;
+    formTitle.value = '编辑住宿信息';
+    resetPersonForm();
+    fillPersonForm(d);
+    if (personForm.room_id) {
+        const room = allRooms.value.find((r) => r.id === personForm.room_id);
+        roomFloor.value = room?.floor ?? null;
+        personForm.floor = roomFloor.value;
+        // onRoomChange 会清空 personForm.bed_no，先存下回填的原床位号
+        const originalBedNo = personForm.bed_no;
+        await onRoomChange();
+        // 编辑时保留本人原床位：恢复床位号 + 把该床位标记为可选
+        if (originalBedNo != null && originalBedNo !== '') {
+            const mine = bedOptions.value.find((b) => b.bed_no === Number(originalBedNo));
+            if (mine) { mine.occupied = false; mine.label = `床位 ${mine.bed_no}（当前床位）`; }
+            personForm.bed_no = Number(originalBedNo);
+        }
+    }
+    formVisible.value = true;
+}
+
+/** 调宿：选新房间，走 transfer 接口 */
+async function openTransfer(student, room = null) {
+    await ensureRooms();
+    mode.value = 'transfer';
+    bizType.value = 'transfer';
+    editId.value = student.id;
+    formTitle.value = '调宿';
+    resetPersonForm();
+    Object.assign(personForm, {
+        name: student.name, student_no: student.student_no, gender: student.gender,
+        room_id: null, from_room_no: room?.room_no || student.room_no || '', remark: '',
+        check_in_at: new Date().toISOString().slice(0, 10),
+    });
+    formVisible.value = true;
+}
+
+/** 退宿：走 checkout 接口 */
+async function openCheckout(student, room = null) {
+    await ensureRooms();
+    mode.value = 'checkout';
+    bizType.value = 'checkout';
+    editId.value = student.id;
+    formTitle.value = '退宿';
+    resetPersonForm();
+    Object.assign(personForm, {
+        name: student.name, student_no: student.student_no, gender: student.gender,
+        room_id: room?.id || null, room_no: room?.room_no || student.room_no || '',
+        check_out_at: new Date().toISOString().slice(0, 10), remark: '',
+    });
+    formVisible.value = true;
+}
+
+async function onPersonSave() {
+    await personFormRef.value.validate();
+    saving.value = true;
+    try {
+        // 安排入住全字段
+        const archive = {
+            student_category: personForm.student_category || null,
+            student_status: personForm.student_status || null,
+            grade: personForm.grade || null,
+            leave_year: personForm.leave_year ? Number(personForm.leave_year) : null,
+            nationality: personForm.nationality || null,
+            passport_no: personForm.passport_no || null,
+            contact: personForm.contact || null,
+            college: personForm.college || null,
+            major: personForm.major || null,
+            class_name: personForm.class_name || null,
+            bed_standard: personForm.bed_standard || null,
+            funding_source: personForm.funding_source || null,
+            room_type: personForm.room_type || null,
+            bed_no: personForm.bed_no ? Number(personForm.bed_no) : null,
+            stay_status: personForm.stay_status || null,
+            foreigner_registration: personForm.foreigner_registration || null,
+            mattress: personForm.mattress || null,
+            bedding: personForm.bedding || null,
+            access_control: personForm.access_control || null,
+            agreement_status: personForm.agreement_status || null,
+            safety_duty_status: personForm.safety_duty_status || null,
+            furniture_confirm: personForm.furniture_confirm || null,
+            is_procedure_done: !!personForm.is_procedure_done,
+            remark: personForm.remark || null,
+        };
+        const common = {
+            name: personForm.name, student_no: personForm.student_no, gender: personForm.gender,
+            ...archive,
+        };
+        if (mode.value === 'checkin') {
+            await accommodationApi.store({
+                ...common, room_id: personForm.room_id, biz_type: 'checkin',
+                check_in_at: personForm.check_in_at || null, check_out_at: personForm.check_out_at || null,
+            });
+        } else if (mode.value === 'edit') {
+            await accommodationApi.update(editId.value, {
+                ...common, room_id: personForm.room_id, biz_type: bizType.value,
+                check_in_at: personForm.check_in_at || null, check_out_at: personForm.check_out_at || null,
+            });
+        } else if (mode.value === 'transfer') {
+            await accommodationApi.transfer(editId.value, {
+                room_id: personForm.room_id, check_in_at: personForm.check_in_at,
+                bed_no: personForm.bed_no ? Number(personForm.bed_no) : null,
+                has_transfer_application: personForm.has_transfer_application,
+                is_belongings_cleared: personForm.is_belongings_cleared,
+                furniture_state: personForm.furniture_state || null,
+                remark: personForm.remark || null,
+            });
+        } else if (mode.value === 'checkout') {
+            await accommodationApi.checkout(editId.value, {
+                check_out_at: personForm.check_out_at,
+                has_checkout_order: personForm.has_checkout_order,
+                is_belongings_cleared: personForm.is_belongings_cleared,
+                furniture_state: personForm.furniture_state || null,
+                remark: personForm.remark || null,
+            });
+        }
+        ElMessage.success('已保存');
+        formVisible.value = false;
+        emit('saved');
+    } catch (e) {
+        if (e?.data?.errors) {
+            const errs = e.data.errors;
+            personFormRef.value.fields?.forEach((f) => {
+                const msg = errs[f.prop]?.[0];
+                if (msg) { f.validateMessage = msg; f.validateState = 'error'; }
+            });
+        } else {
+            ElMessage.error(e?.message || '保存失败');
+        }
+    } finally {
+        saving.value = false;
+    }
+}
+
+defineExpose({ openDetail, openCheckin, openEdit, openTransfer, openCheckout });
+</script>
+
+<style scoped>
+.acm-desc :deep(.el-descriptions__label) { width: 140px; font-weight: 500; }
+</style>
