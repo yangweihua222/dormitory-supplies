@@ -118,4 +118,27 @@ class DashboardTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.stats', null);
     }
+
+    /** 交接统计口径=值班日志交接：住宿交接待办不计入 adminStats 与当月交接 */
+    public function test_handover_stats_exclude_accommodation_source(): void
+    {
+        $admin = $this->adminUser();
+
+        // 值班日志交接 1 条（已完成）+ 住宿交接 1 条（未完成）
+        \App\Models\Todo::create(['type' => \App\Enums\TodoType::HANDOVER, 'title' => '值班交接',
+            'status' => \App\Enums\TodoStatus::COMPLETED, 'completed_at' => now(),
+            'source_type' => \App\Models\DutyLog::class, 'source_id' => 1, 'created_by' => $admin->id]);
+        \App\Models\Todo::create(['type' => \App\Enums\TodoType::HANDOVER, 'title' => '住宿交接',
+            'status' => \App\Enums\TodoStatus::PENDING,
+            'source_type' => \App\Models\Accommodation::class, 'source_id' => 1, 'created_by' => $admin->id]);
+        // 超时提醒待办：自身注明「本条不计入交接链路」，同样不计入
+        \App\Models\Todo::create(['type' => \App\Enums\TodoType::HANDOVER_OVERDUE, 'title' => '超时提醒',
+            'status' => \App\Enums\TodoStatus::PENDING,
+            'source_type' => \App\Models\DutyLog::class, 'source_id' => 1, 'created_by' => $admin->id]);
+
+        $res = $this->actingAs($admin)->getJson('/api/dashboard')->assertOk();
+        $this->assertSame(1, $res->json('data.stats.handover_total'), '住宿交接不计入交接总数');
+        $this->assertSame(1, $res->json('data.stats.handover_done'));
+        $this->assertSame(1, $res->json('data.todos.month_handover'), '当月交接只算值班日志交接');
+    }
 }

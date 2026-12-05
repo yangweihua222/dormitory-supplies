@@ -219,6 +219,19 @@ class WorkStatsFullCoverageTest extends TestCase
         $this->assertSame(100, collect($days)->firstWhere('date', now()->subDays(3)->toDateString())['pct']);
     }
 
+    /** 每日交接完成率只统计值班日志交接：住宿交接待办(type=HANDOVER, source=Accommodation)不进图 */
+    public function test_handover_days_exclude_accommodation_source(): void
+    {
+        $admin = $this->adminUser();
+        $t = Todo::create(['type' => TodoType::HANDOVER, 'title' => '住宿交接',
+            'status' => TodoStatus::PENDING,
+            'source_type' => \App\Models\Accommodation::class, 'source_id' => 1, 'created_by' => $admin->id]);
+        $t->created_at = now()->toDateString().' 10:00:00';
+        $t->save();
+
+        $this->assertSame([], $this->stats()->json('data.handover_days'), '只有住宿交接时图表为空');
+    }
+
     // ===== 10/11 报修 / 房卡（已由 WorkStatsExtraTest 精确覆盖，此处验证年度切换联动） =====
 
     public function test_repair_and_card_stats_switch_with_year(): void

@@ -140,10 +140,15 @@ class Todo extends Model
             && in_array($todo->type, [TodoType::SCRAP, TodoType::QTY_MISMATCH], true);
     }
 
-    /** 当月交接数量：管理员看全部人，其他角色看本人（需求 §1.1） */
+    /**
+     * 当月交接数量（口径=值班日志交接）：只算 type=HANDOVER 且 source=DutyLog；
+     * 住宿交接（source=Accommodation）不计入；超时提醒待办（HANDOVER_OVERDUE）自身注明
+     * 「本条不计入交接链路」，同样不计入。管理员看全部人，其他角色看本人（需求 §1.1）。
+     */
     public static function monthHandoverCount(User $user): int
     {
-        $query = self::whereIn('type', [TodoType::HANDOVER, TodoType::HANDOVER_OVERDUE])
+        $query = self::where('type', TodoType::HANDOVER)
+            ->where('source_type', DutyLog::class)
             ->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()]);
 
         if (! $user->isAdmin()) {

@@ -177,11 +177,15 @@ class DashboardController extends Controller
         $monthStart = $today->copy()->startOfMonth();
         $monthEnd = $today->copy()->endOfMonth();
 
-        $handoverTotal = Todo::whereIn('type', [TodoType::HANDOVER, TodoType::HANDOVER_OVERDUE])
+        // 交接统计口径=值班日志交接（source_type=DutyLog）；
+        // 住宿交接（source_type=Accommodation）与超时提醒待办（HANDOVER_OVERDUE，自身注明不计入交接链路）均不计入
+        $handoverTotal = Todo::where('type', TodoType::HANDOVER)
+            ->where('source_type', \App\Models\DutyLog::class)
             ->whereBetween('created_at', [$monthStart, $monthEnd])
             ->count();
 
         $handoverDone = Todo::where('type', TodoType::HANDOVER)
+            ->where('source_type', \App\Models\DutyLog::class)
             ->where('status', TodoStatus::COMPLETED)
             ->whereBetween('completed_at', [$monthStart, $monthEnd])
             ->count();
