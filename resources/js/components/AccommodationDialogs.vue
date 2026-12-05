@@ -31,16 +31,16 @@
       <el-descriptions-item label="操作人">{{ detail.created_by_name || '—' }}</el-descriptions-item>
     </el-descriptions>
 
-    <!-- 调宿信息：仅最近一次操作为调宿时展示 -->
-    <el-descriptions v-if="detail.biz_type === 'transfer'" title="调宿信息" :column="2" border class="acm-desc">
+    <!-- 调宿信息：办过调宿即展示（退宿后 biz_type 变 checkout 也能识别）；物品清理/家具为公共字段，已办退宿时归退宿信息 -->
+    <el-descriptions v-if="showTransferDetail" title="调宿信息" :column="2" border class="acm-desc">
       <el-descriptions-item label="调宿时间">{{ detail.check_in_at || '—' }}</el-descriptions-item>
       <el-descriptions-item label="调整申请">{{ detail.has_transfer_label || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="物品清理完成">{{ detail.is_belongings_cleared_label || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="家具">{{ detail.furniture_state_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item v-if="!showCheckoutDetail" label="物品清理完成">{{ detail.is_belongings_cleared_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item v-if="!showCheckoutDetail" label="家具">{{ detail.furniture_state_label || '—' }}</el-descriptions-item>
     </el-descriptions>
 
     <!-- 退宿信息：仅已填退宿时间或办过退宿时展示 -->
-    <el-descriptions v-if="detail.check_out_at || detail.biz_type === 'checkout'" title="退宿信息" :column="2" border class="acm-desc">
+    <el-descriptions v-if="showCheckoutDetail" title="退宿信息" :column="2" border class="acm-desc">
       <el-descriptions-item label="退宿时间">{{ detail.check_out_at || '—' }}</el-descriptions-item>
       <el-descriptions-item label="退宿转单">{{ detail.has_checkout_order_label || '—' }}</el-descriptions-item>
       <el-descriptions-item label="物品清理完成">{{ detail.is_belongings_cleared_label || '—' }}</el-descriptions-item>
