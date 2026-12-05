@@ -150,7 +150,9 @@
       <div v-loading="bedsDialog.loading">
         <div class="rg-beds-grid">
           <div v-for="b in bedsInfo.bed_list" :key="b.bed_no" class="rg-bed"
-               :class="b.occupied ? 'used' : 'free'">
+               :class="b.occupied ? 'used' : 'free'"
+               :title="b.occupied ? '' : '点击安排入住'"
+               @click="!b.occupied && openArrangeCheckin(bedsInfo.room, b.bed_no)">
             <template v-if="b.occupied && b.student">
               <div class="rg-bed-no">床位 {{ b.bed_no }} · {{ b.student.stay_status_label || '待入住' }}</div>
               <div class="rg-bed-name">{{ b.student.name }}
@@ -171,6 +173,7 @@
             </template>
             <template v-else>
               <div class="rg-bed-free">○ 床位 {{ b.bed_no }} · 空闲</div>
+              <div class="rg-bed-add-tip">点击安排入住</div>
             </template>
           </div>
         </div>
@@ -758,8 +761,8 @@ function fillPersonForm(d) {
     });
 }
 
-/** 安排入住：room 存在则带出房间号；mode=checkin 走 store */
-async function openArrangeCheckin(room = null) {
+/** 安排入住：room 存在则带出房间号；bedNo 存在则预置空闲床位；mode=checkin 走 store */
+async function openArrangeCheckin(room = null, bedNo = null) {
     await ensureRooms();
     personDialog.mode = 'checkin';
     personDialog.bizType = 'checkin';
@@ -772,6 +775,10 @@ async function openArrangeCheckin(room = null) {
         personForm.floor = roomFloor.value;
         personForm.room_id = room.id;
         await onRoomChange(); // 带出房间属性 + 加载床位
+        // 从空闲床位卡点击进入：预置该床位号（onRoomChange 会先清空床位，故在其后设置）
+        if (bedNo != null && bedOptions.value.some((b) => b.bed_no === bedNo && !b.occupied)) {
+            personForm.bed_no = bedNo;
+        }
     }
     personDialog.formVisible = true;
 }
@@ -1049,12 +1056,14 @@ onMounted(async () => {
 .rg-beds-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
 .rg-bed{border:1px solid var(--line,#ebeef5);border-radius:8px;padding:11px 12px;font-size:12px;line-height:1.7}
 .rg-bed.used{background:#f0f9eb;border-color:#c2e7b0}
-.rg-bed.free{background:#fafafa;border:1px dashed #e4e4e4;display:flex;align-items:center;justify-content:center;min-height:76px}
+.rg-bed.free{background:#fafafa;border:1px dashed #e4e4e4;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:76px;cursor:pointer;transition:.15s}
+.rg-bed.free:hover{background:#f0f9eb;border-color:#67c23a}
 .rg-bed-no{font-weight:700;font-size:12px;color:var(--text-muted)}
 .rg-bed-name{font-weight:700;font-size:15px;color:#303133}
 .rg-bed-sex{font-size:11px;font-weight:400;color:#67c23a;margin-left:4px}
 .rg-bed-line{font-size:11px;color:var(--text-muted)}
 .rg-bed-free{font-size:12px;color:var(--text-muted)}
+.rg-bed-add-tip{font-size:11px;color:var(--primary,#409eff);margin-top:4px}
 .rg-bed-ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;padding-top:7px;border-top:1px dashed var(--line,#ebeef5)}
 .rg-bed-ops a{font-size:11px;color:var(--primary,#409eff);cursor:pointer}
 .rg-bed-ops a:hover{text-decoration:underline}
