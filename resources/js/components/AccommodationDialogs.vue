@@ -45,7 +45,6 @@
     <!-- 物品与门禁：门禁系统为统一字段（退宿态显示已取消/未取消）；物品清理/家具仅在办过调宿/退宿后出现 -->
     <el-descriptions title="物品与门禁" :column="2" border class="acm-desc">
       <el-descriptions-item label="门禁系统">{{ accessSystemLabel }}</el-descriptions-item>
-      <el-descriptions-item label="外国人住宿登记">{{ detail.foreigner_label || '—' }}</el-descriptions-item>
       <el-descriptions-item label="床垫">{{ detail.mattress_label || '—' }}</el-descriptions-item>
       <el-descriptions-item label="床品">{{ detail.bedding_label || '—' }}</el-descriptions-item>
       <el-descriptions-item v-if="showTransferDetail || showCheckoutDetail" label="物品清理完成">{{ detail.is_belongings_cleared_label || '—' }}</el-descriptions-item>
@@ -53,6 +52,8 @@
     </el-descriptions>
 
     <el-descriptions title="办理信息" :column="2" border class="acm-desc">
+      <el-descriptions-item label="外国人住宿登记">{{ detail.foreigner_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="手续办理是否完成">{{ detail.is_procedure_done_label || '—' }}</el-descriptions-item>
       <el-descriptions-item label="协议签署" :span="2">
         <el-checkbox-group :model-value="detailAgreementItems" disabled>
           <el-checkbox value="safety">安全员责任书</el-checkbox>
@@ -230,13 +231,6 @@
           </el-form-item>
         </el-col>
         <el-col :span="12">
-          <el-form-item label="外国人住宿登记">
-            <el-radio-group v-model="personForm.foreigner_registration">
-              <el-radio value="registered">已登记</el-radio><el-radio value="unregistered">未登记</el-radio>
-            </el-radio-group>
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
           <el-form-item label="床垫">
             <el-radio-group v-model="personForm.mattress">
               <el-radio value="issued">已发</el-radio><el-radio value="unissued">未发</el-radio>
@@ -269,12 +263,10 @@
 
         <el-col :span="24"><div class="form-sec-title">办理信息</div></el-col>
         <el-col :span="12">
-          <el-form-item label="协议签署">
-            <el-checkbox-group v-model="personAgreementItems">
-              <el-checkbox value="safety">安全员责任书</el-checkbox>
-              <el-checkbox value="furniture">家具确认单</el-checkbox>
-              <el-checkbox value="agreement">住宿协议状态</el-checkbox>
-            </el-checkbox-group>
+          <el-form-item label="外国人住宿登记">
+            <el-radio-group v-model="personForm.foreigner_registration">
+              <el-radio value="registered">已登记</el-radio><el-radio value="unregistered">未登记</el-radio>
+            </el-radio-group>
           </el-form-item>
         </el-col>
         <el-col :span="12">
@@ -282,6 +274,15 @@
             <el-radio-group v-model="personForm.is_procedure_done">
               <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
             </el-radio-group>
+          </el-form-item>
+        </el-col>
+        <el-col :span="24">
+          <el-form-item label="协议签署">
+            <el-checkbox-group v-model="personAgreementItems">
+              <el-checkbox value="safety">安全员责任书</el-checkbox>
+              <el-checkbox value="furniture">家具确认单</el-checkbox>
+              <el-checkbox value="agreement">住宿协议状态</el-checkbox>
+            </el-checkbox-group>
           </el-form-item>
         </el-col>
         <el-col :span="24">
