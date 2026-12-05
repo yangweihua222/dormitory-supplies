@@ -117,6 +117,44 @@ class RoomAccommodationImportTest extends TestCase
             'is_procedure_done' => 0,
             'created_by_name' => $admin->username, // 操作人=导入人，忽略 Excel 的「刘天骄」
         ]);
+        // 老 26 列底稿不含新增可选列 → 新字段留空
+        $old = Accommodation::where('student_no', '112026040030')->first();
+        $this->assertNull($old->mattress);
+        $this->assertNull($old->foreigner_registration);
+        $this->assertNull($old->access_control);
+        $this->assertNull($old->agreement_status);
+    }
+
+    public function test_accommodation_import_maps_new_optional_columns(): void
+    {
+        $admin = $this->adminUser();
+        $this->room('701');
+        // 新版 34 列底稿：末尾 8 列可选字段
+        $rows = [
+            ['学号', '姓名', '性别', '学生类别', '学生状态', '年级', '离校年度', '国籍', '护照号',
+                '联系方式', '学院', '专业', '学制', '班级', '楼层', '房间编码', '房间号', '床位号',
+                '入/退时间', '住宿状态', '床位标准', '经费来源', '房间类型', '操作人', '录入日期', '备注',
+                '外国人住宿登记', '床垫', '床品', '门禁系统', '安全员责任书', '家具确认单', '住宿协议', '手续办理是否完成'],
+            ['112027040001', '测试导入', '女', '', '', '', '', '', '',
+                '', '', '', '', '', '', '', '701', '2',
+                '', '正常', '', '', '', '', '', '',
+                '已登记', '已发', '已购', '已授权', '已签', '未签', '已签', '是'],
+        ];
+
+        $res = $this->actingAs($admin)->post('/api/accommodations/import', ['file' => $this->xlsx($rows)]);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $this->assertSame(1, $res->json('data.imported'));
+        $this->assertDatabaseHas('accommodations', [
+            'student_no' => '112027040001',
+            'foreigner_registration' => 'registered',
+            'mattress' => 'issued',
+            'bedding' => 'purchased',
+            'access_control' => 'authorized',
+            'safety_duty_status' => 'signed',
+            'furniture_confirm' => 'unsigned',
+            'agreement_status' => 'signed',
+            'is_procedure_done' => 1,
+        ]);
     }
 
     public function test_people_list_filters_by_procedure_tab_and_keyword(): void

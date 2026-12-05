@@ -594,11 +594,15 @@ class AccommodationController extends Controller
         ]);
     }
 
-    /** 住宿 xlsx 26 列（新版-住宿信息20261026.xlsx；第1行枚举说明、第2行表头、第3行起数据） */
+    /** 住宿 xlsx 34 列（26 列基础 + 8 列可选新字段；第1行枚举说明、第2行表头、第3行起数据）。
+     *  新增列为可选：老 26 列底稿不含这些列也能导入（该字段留空）。 */
     private const ACCOM_IMPORT_HEADERS = [
         '学号', '姓名', '性别', '学生类别', '学生状态', '年级', '离校年度', '国籍', '护照号',
         '联系方式', '学院', '专业', '学制', '班级', '楼层', '房间编码', '房间号', '床位号',
         '入/退时间', '住宿状态', '床位标准', '经费来源', '房间类型', '操作人', '录入日期', '备注',
+        // ↓ 以下为 2026-12-05 新增可选列（AA-AH），老底稿可不含
+        '外国人住宿登记', '床垫', '床品', '门禁系统',
+        '安全员责任书', '家具确认单', '住宿协议', '手续办理是否完成',
     ];
 
     /** GET /api/accommodations/template 下载住宿导入模板 */
@@ -624,13 +628,15 @@ class AccommodationController extends Controller
         $lines = [
             '住宿 Excel 导入说明',
             '',
-            '1. 请按「住宿导入」页的 26 列顺序填写，不要增删列、不要改列名。',
+            '1. 请按「住宿导入」页的列顺序填写，不要改列名；前 26 列为基础列，第 27-34 列（外国人住宿登记/床垫/床品/门禁系统/安全员责任书/家具确认单/住宿协议/手续办理是否完成）为可选列。',
             '2. 表头（第 1 行）为字段名；若直接上传原始底稿（含第 1 行枚举说明 + 第 2 行表头），系统会自动跳过前两行。',
             '3. 必填：学号、姓名、房间号；房间号须先在「房源管理」中存在，否则该行跳过并提示。',
             '4. 性别填「男」或「女」；入/退时间格式 YYYY-MM-DD HH:MM:SS。',
             '5. 判重规则：学号 + 房间号 + 床位号 已存在则跳过，不覆盖历史数据。',
-            '6. 导入的记录「手续办理是否完成」一律默认为「否」，进入住宿管理待办列表。',
+            '6. 「手续办理是否完成」填「是/否」，留空默认按「否」处理（进入住宿管理待办列表）。',
             '7. 住宿状态填「正常」的导入为在住；其余状态也按在住处理（现有仅两态）。',
+            '8. 可选列取值：外国人住宿登记(已登记/未登记)、床垫(已发/未发)、床品(已购/未购)、门禁系统(已授权/未授权)、安全员责任书/家具确认单/住宿协议(已签/未签)。',
+            '9. 老版 26 列底稿不含可选列也能正常导入，对应字段留空，后续可在页面补录。',
         ];
         foreach ($lines as $i => $line) {
             $notes->setCellValue('A'.($i + 1), $line);
@@ -762,7 +768,15 @@ class AccommodationController extends Controller
                 'room_type' => trim((string) ($row['W'] ?? '')) ?: null,         // col22
                 'created_by_name' => $operatorName,   // 强制当前登录人（不再取 Excel col23）
                 'remark' => trim((string) ($row['Z'] ?? '')) ?: null,            // col25
-                'is_procedure_done' => false, // 用户拍板：导入一律默认未完成，进待办
+                // 2026-12-05 新增可选列（AA-AH）：老底稿无这些列时读不到 → 留空
+                'foreigner_registration' => $this->enumFromExcel($row['AA'] ?? null, ['已登记' => 'registered', '未登记' => 'unregistered']),
+                'mattress' => $this->enumFromExcel($row['AB'] ?? null, ['已发' => 'issued', '未发' => 'unissued']),
+                'bedding' => $this->enumFromExcel($row['AC'] ?? null, ['已购' => 'purchased', '未购' => 'unpurchased']),
+                'access_control' => $this->enumFromExcel($row['AD'] ?? null, ['已授权' => 'authorized', '未授权' => 'unauthorized']),
+                'safety_duty_status' => $this->enumFromExcel($row['AE'] ?? null, ['已签' => 'signed', '未签' => 'unsigned']),
+                'furniture_confirm' => $this->enumFromExcel($row['AF'] ?? null, ['已签' => 'signed', '未签' => 'unsigned']),
+                'agreement_status' => $this->enumFromExcel($row['AG'] ?? null, ['已签' => 'signed', '未签' => 'unsigned']),
+                'is_procedure_done' => trim((string) ($row['AH'] ?? '')) === '是', // 留空默认否（进待办）
                 'created_at' => $inputAt ?? now(),
                 'updated_at' => $inputAt ?? now(),
             ]));
@@ -980,6 +994,14 @@ class AccommodationController extends Controller
     private function enumLabel(?string $value, array $map): ?string
     {
         return $value ? ($map[$value] ?? $value) : null;
+    }
+
+    /** Excel 枚举列 → 系统值；单元格为空或值不识别（含老底稿无该列）返回 null */
+    private function enumFromExcel(mixed $cell, array $map): ?string
+    {
+        $v = trim((string) ($cell ?? ''));
+
+        return $v === '' ? null : ($map[$v] ?? null);
     }
 
     private function genderLabel(?string $v): ?string

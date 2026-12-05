@@ -216,12 +216,23 @@
         <el-descriptions-item label="床位号">{{ personDetail.bed_no ? personDetail.bed_no + '号床' : '—' }}</el-descriptions-item>
         <el-descriptions-item label="入住时间">{{ personDetail.check_in_at || '—' }}</el-descriptions-item>
         <el-descriptions-item label="退宿时间">{{ personDetail.check_out_at || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="住宿状态">{{ personDetail.stay_status_label || '—' }}</el-descriptions-item>
         <el-descriptions-item label="床位标准">{{ personDetail.bed_standard || '—' }}</el-descriptions-item>
         <el-descriptions-item label="经费来源">{{ personDetail.funding_source || '—' }}</el-descriptions-item>
         <el-descriptions-item label="房间类型">{{ personDetail.room_type || '—' }}</el-descriptions-item>
         <el-descriptions-item label="操作人">{{ personDetail.created_by_name || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="住宿协议">{{ personDetail.agreement_label || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="协议签署" :span="2">
+          <el-checkbox-group :model-value="personDetailAgreementItems" disabled>
+            <el-checkbox value="safety">安全员责任书</el-checkbox>
+            <el-checkbox value="furniture">家具确认单</el-checkbox>
+            <el-checkbox value="agreement">住宿协议状态</el-checkbox>
+          </el-checkbox-group>
+        </el-descriptions-item>
+        <el-descriptions-item label="外国人住宿登记">{{ personDetail.foreigner_label || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="床垫">{{ personDetail.mattress_label || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="床品">{{ personDetail.bedding_label || '—' }}</el-descriptions-item>
         <el-descriptions-item label="门禁系统">{{ personDetail.access_control_label || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="家具">{{ personDetail.furniture_state_label || '—' }}</el-descriptions-item>
         <el-descriptions-item label="手续办理是否完成">{{ personDetail.is_procedure_done_label || '—' }}</el-descriptions-item>
         <el-descriptions-item label="备注" :span="2">{{ personDetail.remark || '—' }}</el-descriptions-item>
       </el-descriptions>
@@ -337,6 +348,51 @@
           <el-col :span="12">
             <el-form-item label="退宿时间" prop="check_out_at">
               <el-date-picker v-model="personForm.check_out_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+            </el-form-item>
+          </el-col>
+          <!-- 与住宿管理编辑表单统一的 6 类字段 -->
+          <el-col :span="12">
+            <el-form-item label="门禁系统">
+              <el-radio-group v-model="personForm.access_control">
+                <el-radio value="authorized">已授权</el-radio><el-radio value="unauthorized">未授权</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="外国人住宿登记">
+              <el-radio-group v-model="personForm.foreigner_registration">
+                <el-radio value="registered">已登记</el-radio><el-radio value="unregistered">未登记</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="床垫">
+              <el-radio-group v-model="personForm.mattress">
+                <el-radio value="issued">已发</el-radio><el-radio value="unissued">未发</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="床品">
+              <el-radio-group v-model="personForm.bedding">
+                <el-radio value="purchased">已购</el-radio><el-radio value="unpurchased">未购</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="协议签署">
+              <el-checkbox-group v-model="personAgreementItems">
+                <el-checkbox value="safety">安全员责任书</el-checkbox>
+                <el-checkbox value="furniture">家具确认单</el-checkbox>
+                <el-checkbox value="agreement">住宿协议状态</el-checkbox>
+              </el-checkbox-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="手续办理是否完成">
+              <el-radio-group v-model="personForm.is_procedure_done">
+                <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
+              </el-radio-group>
             </el-form-item>
           </el-col>
           <el-col :span="24">
@@ -674,6 +730,15 @@ async function onRoomChange() {
 
 const personDialog = reactive({ showVisible: false, formVisible: false, saving: false, mode: 'checkin', editId: null, bizType: 'checkin', formTitle: '' });
 const personDetail = ref({});
+// 详情「协议签署」与编辑页同口径：勾选=已签，不勾选=未签
+const personDetailAgreementItems = computed(() => {
+    const d = personDetail.value || {};
+    return [
+        ...(d.safety_duty_status === 'signed' ? ['safety'] : []),
+        ...(d.furniture_confirm === 'signed' ? ['furniture'] : []),
+        ...(d.agreement_status === 'signed' ? ['agreement'] : []),
+    ];
+});
 const personFormRef = ref();
 // 住宿状态可选项（下拉只给三项；已退宿为客观派生展示，不作为手选值）
 const stayStatusOptions = [
@@ -688,10 +753,29 @@ const personForm = reactive({
     bed_standard: '', funding_source: '', room_type: '', bed_no: '',
     stay_status: 'pending_checkin',
     check_in_at: '', check_out_at: '', remark: '',
+    // 与住宿管理编辑统一的字段
+    foreigner_registration: '', mattress: '', bedding: '',
+    access_control: '', agreement_status: '', safety_duty_status: '', furniture_confirm: '',
+    is_procedure_done: false,
     // 调宿/退宿精简弹窗字段
     from_room_no: '', room_no: '',
     has_transfer_application: null, has_checkout_order: null,
     is_belongings_cleared: null, furniture_state: '',
+});
+// 协议签署复选框组 ↔ 三个状态字段（与住宿管理编辑同口径：勾选=已签）
+const personAgreementItems = computed({
+    get() {
+        return [
+            ...(personForm.safety_duty_status === 'signed' ? ['safety'] : []),
+            ...(personForm.furniture_confirm === 'signed' ? ['furniture'] : []),
+            ...(personForm.agreement_status === 'signed' ? ['agreement'] : []),
+        ];
+    },
+    set(val) {
+        personForm.safety_duty_status = val.includes('safety') ? 'signed' : 'unsigned';
+        personForm.furniture_confirm = val.includes('furniture') ? 'signed' : 'unsigned';
+        personForm.agreement_status = val.includes('agreement') ? 'signed' : 'unsigned';
+    },
 });
 // 选房间后带出楼层 / 房间编码
 const selectedRoom = computed(() => allRooms.value.find((r) => r.id === personForm.room_id) || {});
@@ -727,6 +811,9 @@ function resetPersonForm() {
         bed_standard: '', funding_source: '', room_type: '', bed_no: '',
         stay_status: 'pending_checkin',
         check_in_at: '', check_out_at: '', remark: '',
+        foreigner_registration: '', mattress: '', bedding: '',
+        access_control: '', agreement_status: '', safety_duty_status: '', furniture_confirm: '',
+        is_procedure_done: false,
         from_room_no: '', room_no: '',
         has_transfer_application: null, has_checkout_order: null,
         is_belongings_cleared: null, furniture_state: '',
@@ -753,6 +840,12 @@ function fillPersonForm(d) {
         bed_no: d.bed_no ?? '',
         stay_status: d.stay_status || 'pending_checkin',
         check_in_at: d.check_in_at || '', check_out_at: d.check_out_at || '', remark: d.remark || '',
+        foreigner_registration: d.foreigner_registration || '',
+        mattress: d.mattress || '', bedding: d.bedding || '',
+        access_control: d.access_control || '',
+        agreement_status: d.agreement_status || '',
+        safety_duty_status: d.safety_duty_status || '', furniture_confirm: d.furniture_confirm || '',
+        is_procedure_done: !!d.is_procedure_done,
         from_room_no: d.original_room_no || '', room_no: d.room_no || '',
         has_transfer_application: d.has_transfer_application ?? null,
         has_checkout_order: d.has_checkout_order ?? null,
@@ -864,6 +957,14 @@ async function onPersonSave() {
             room_type: personForm.room_type || null,
             bed_no: personForm.bed_no ? Number(personForm.bed_no) : null,
             stay_status: personForm.stay_status || null,
+            foreigner_registration: personForm.foreigner_registration || null,
+            mattress: personForm.mattress || null,
+            bedding: personForm.bedding || null,
+            access_control: personForm.access_control || null,
+            agreement_status: personForm.agreement_status || null,
+            safety_duty_status: personForm.safety_duty_status || null,
+            furniture_confirm: personForm.furniture_confirm || null,
+            is_procedure_done: !!personForm.is_procedure_done,
             remark: personForm.remark || null,
         };
         const common = {
@@ -874,7 +975,6 @@ async function onPersonSave() {
             await accommodationApi.store({
                 ...common, room_id: personForm.room_id, biz_type: 'checkin',
                 check_in_at: personForm.check_in_at || null, check_out_at: personForm.check_out_at || null,
-                is_procedure_done: false,
             });
         } else if (personDialog.mode === 'edit') {
             await accommodationApi.update(personDialog.editId, {

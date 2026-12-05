@@ -85,7 +85,6 @@
         <el-descriptions-item label="入住时间">{{ detail.check_in_at || '—' }}</el-descriptions-item>
         <el-descriptions-item label="退宿时间">{{ detail.check_out_at || '—' }}</el-descriptions-item>
         <el-descriptions-item label="住宿状态">{{ detail.stay_status_label || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="业务类型">{{ detail.biz_type_label || '—' }}</el-descriptions-item>
         <el-descriptions-item label="床位标准">{{ detail.bed_standard || '—' }}</el-descriptions-item>
         <el-descriptions-item label="经费来源">{{ detail.funding_source || '—' }}</el-descriptions-item>
         <el-descriptions-item label="房间类型">{{ detail.room_type || '—' }}</el-descriptions-item>
@@ -101,6 +100,7 @@
         <el-descriptions-item label="床垫">{{ detail.mattress_label || '—' }}</el-descriptions-item>
         <el-descriptions-item label="床品">{{ detail.bedding_label || '—' }}</el-descriptions-item>
         <el-descriptions-item label="门禁系统">{{ detail.access_control_label || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="家具">{{ detail.furniture_state_label || '—' }}</el-descriptions-item>
         <el-descriptions-item label="手续办理是否完成">{{ detail.is_procedure_done_label || '—' }}</el-descriptions-item>
         <el-descriptions-item label="备注" :span="2">{{ detail.remark || '—' }}</el-descriptions-item>
       </el-descriptions>
