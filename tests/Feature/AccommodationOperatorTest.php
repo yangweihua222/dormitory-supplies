@@ -4,6 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\Accommodation;
 use App\Models\Room;
+use App\Models\Schedule;
+use App\Models\Shift;
+use App\Models\Todo;
+use App\Models\User;
+use App\Enums\TodoType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -106,6 +111,66 @@ class AccommodationOperatorTest extends TestCase
         $res = $this->actingAs($admin)->postJson("/api/accommodations/{$a->id}/handover");
         $res->assertOk()->assertJsonPath('code', 0);
         $this->assertDatabaseHas('accommodations', ['id' => $a->id, 'created_by_name' => $admin->username]);
+    }
+
+    /** 交接派发：次日排班者须有「住宿管理」权限——有权限的接收、无权限的不接收 */
+    public function test_handover_only_notifies_scheduled_users_with_accommodation_permission(): void
+    {
+        $admin = $this->adminUser();
+        $withPerm = $this->grantMenus(User::factory()->admin()->create(), ['accommodation']);
+        $withoutPerm = User::factory()->admin()->create(); // 管理员身份但未勾住宿管理菜单
+        $shift = Shift::factory()->create();
+        $tomorrow = now()->addDay()->toDateString();
+        Schedule::factory()->create(['user_id' => $withPerm->id, 'date' => $tomorrow, 'shift_id' => $shift->id]);
+        Schedule::factory()->create(['user_id' => $withoutPerm->id, 'date' => $tomorrow, 'shift_id' => $shift->id]);
+
+        $room = $this->room('1010');
+        $a = Accommodation::create([
+            'room_id' => $room->id, 'student_no' => 'OP8', 'name' => '交接派发',
+            'gender' => 'male', 'biz_type' => 'checkin', 'status' => 'living',
+            'is_procedure_done' => false,
+        ]);
+
+        $res = $this->actingAs($admin)->postJson("/api/accommodations/{$a->id}/handover");
+        $res->assertOk()->assertJsonPath('code', 0);
+
+        $todo = Todo::where('type', TodoType::HANDOVER)
+            ->where('source_type', Accommodation::class)
+            ->where('source_id', $a->id)
+            ->latest('id')->first();
+        $this->assertNotNull($todo);
+        $assigneeIds = $todo->assignees()->pluck('user_id')->all();
+        $this->assertContains($withPerm->id, $assigneeIds, '有住宿管理权限的次日排班者应接收');
+        $this->assertNotContains($withoutPerm->id, $assigneeIds, '无住宿管理权限的次日排班者不应接收');
+    }
+
+    /** 交接兜底：次日排班者均无住宿管理权限 → 转交有住宿管理权限的主管/管理员 */
+    public function test_handover_falls_back_to_managers_with_accommodation_permission(): void
+    {
+        $admin = $this->adminUser(); // 有住宿管理权限的管理员（兜底接收人）
+        $noPerm = User::factory()->admin()->create(); // 次日排班但无住宿管理权限
+        $shift = Shift::factory()->create();
+        Schedule::factory()->create([
+            'user_id' => $noPerm->id, 'date' => now()->addDay()->toDateString(), 'shift_id' => $shift->id,
+        ]);
+
+        $room = $this->room('1011');
+        $a = Accommodation::create([
+            'room_id' => $room->id, 'student_no' => 'OP9', 'name' => '交接兜底',
+            'gender' => 'male', 'biz_type' => 'checkin', 'status' => 'living',
+            'is_procedure_done' => false,
+        ]);
+
+        $res = $this->actingAs($admin)->postJson("/api/accommodations/{$a->id}/handover");
+        $res->assertOk()->assertJsonPath('code', 0);
+
+        $todo = Todo::where('type', TodoType::HANDOVER)
+            ->where('source_type', Accommodation::class)
+            ->where('source_id', $a->id)
+            ->latest('id')->first();
+        $assigneeIds = $todo->assignees()->pluck('user_id')->all();
+        $this->assertContains($admin->id, $assigneeIds, '兜底应派给有住宿管理权限的管理员');
+        $this->assertNotContains($noPerm->id, $assigneeIds, '无权限的次日排班者不应接收');
     }
 
     /** 退宿后 biz_type 变 checkout，详情仍应返回 has_transfer_history=true（调宿信息分组不消失） */

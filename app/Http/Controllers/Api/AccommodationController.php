@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\AccommodationStatus;
+use App\Enums\Identity;
 use App\Enums\RoomType;
 use App\Enums\TodoStatus;
 use App\Enums\TodoType;
@@ -459,13 +460,23 @@ class AccommodationController extends Controller
                 'created_by_name' => $request->user()?->username, // 操作人=本次交接办理人
             ]));
 
-            // 派发给次日全部排班人员（有班次即算，不挑班次类型）；次日无人排班时兜底派给全体管理员
-            $nextUsers = Schedule::nextDayDutyUsers(Carbon::today());
+            // 派发给次日全部排班且有「住宿管理」权限的人（有班次即算，不挑班次类型、不剔除本人）
+            $nextUsers = Schedule::nextDayDutyUsers(Carbon::today())
+                ->filter(fn ($u) => $u->hasMenu('accommodation'))
+                ->values();
 
             $fallback = false;
             if ($nextUsers->isEmpty()) {
                 $fallback = true;
-                $nextUsers = User::withoutBuiltin()->where('identity', 'admin')->get();
+                // 兜底①：有住宿管理权限的主管/管理员（能在工作台处理该待办）
+                $nextUsers = User::withoutBuiltin()
+                    ->whereIn('identity', [Identity::Admin->value, Identity::Supervisor->value])
+                    ->whereHas('menus', fn ($q) => $q->where('key', 'accommodation'))
+                    ->get();
+                // 兜底②：全体管理员（至少能在工作台点完成）
+                if ($nextUsers->isEmpty()) {
+                    $nextUsers = User::withoutBuiltin()->where('identity', Identity::Admin->value)->get();
+                }
             }
             $notified = $nextUsers->pluck('username')->filter()->implode('、');
 
