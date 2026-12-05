@@ -73,7 +73,7 @@
   <el-dialog v-model="formVisible" :title="formTitle"
     :width="(mode === 'checkin' || mode === 'edit') ? '960px' : '640px'"
     :close-on-click-modal="false" destroy-on-close>
-    <el-form ref="personFormRef" :model="personForm" :rules="personRules" label-width="110px">
+    <el-form ref="personFormRef" :model="personForm" :rules="personRules" label-width="132px">
       <!-- 安排入住 / 编辑：全字段，按 基本信息 / 房间信息 / 签署协议 / 备注 分组 -->
       <el-row v-if="mode === 'checkin' || mode === 'edit'" :gutter="16">
         <el-col :span="24"><div class="form-sec-title">基本信息</div></el-col>
@@ -802,5 +802,9 @@ defineExpose({ openDetail, openCheckin, openEdit, openTransfer, openCheckout });
     padding: 4px 0 10px;
     margin-bottom: 4px;
     border-bottom: 1px solid var(--el-border-color-lighter);
+}
+/* 表单标签不折行（如「手续办理是否完成」8 字标签） */
+:deep(.el-form-item__label) {
+    white-space: nowrap;
 }
 </style>
