@@ -192,13 +192,14 @@ class RoomAccommodationImportTest extends TestCase
         $detail = $this->actingAs($admin)->getJson("/api/accommodations/{$a->id}");
         $detail->assertOk()->assertJsonPath('data.student_category', '硕士');
 
-        // 调宿：原记录 moved_out，新房间新增 living，无原房间号，床位号改为新房间指定值
+        // 调宿：原地更新同一条记录（不再产生第二条），换到新房间/床位，来源房间留痕进流水表
         $tr = $this->actingAs($admin)->postJson("/api/accommodations/{$a->id}/transfer", [
             'room_id' => $r2->id, 'check_in_at' => '2026-09-01', 'bed_no' => 3,
         ]);
         $tr->assertOk()->assertJsonPath('code', 0);
-        $this->assertDatabaseHas('accommodations', ['id' => $a->id, 'status' => 'moved_out']);
-        $this->assertDatabaseHas('accommodations', ['room_id' => $r2->id, 'student_no' => 'S9', 'status' => 'living', 'original_room_no' => null, 'bed_no' => 3]);
+        $this->assertSame($a->id, $tr->json('data.id')); // 同一条记录，id 不变
+        $this->assertSame(1, Accommodation::where('student_no', 'S9')->count(), '调宿不应产生第二条记录');
+        $this->assertDatabaseHas('accommodations', ['id' => $a->id, 'room_id' => $r2->id, 'status' => 'living', 'bed_no' => 3, 'check_out_at' => null]);
 
         // 退宿：对新的在住记录退宿
         $newId = $tr->json('data.id');
@@ -317,10 +318,11 @@ class RoomAccommodationImportTest extends TestCase
         ]);
         $res->assertOk()->assertJsonPath('code', 0);
         $newId = $res->json('data.id');
+        $this->assertSame($src->id, $newId); // 原地更新：id 不变
 
-        // 精简字段真正落库到新记录（床位号为新指定值，不沿用原值）
+        // 精简字段真正落库（床位号为新指定值，不沿用原值）
         $this->assertDatabaseHas('accommodations', [
-            'id' => $newId, 'has_transfer_application' => 1, 'bed_no' => 5,
+            'id' => $newId, 'room_id' => $r2->id, 'status' => 'living', 'has_transfer_application' => 1, 'bed_no' => 5,
             'is_belongings_cleared' => 0, 'furniture_state' => 'missing', 'remark' => '调宿备注',
         ]);
         // 调宿流水：目标房间 902、原房间 901、床位号 5

@@ -55,7 +55,7 @@ class AccommodationOperatorTest extends TestCase
         $this->assertDatabaseHas('accommodations', ['id' => $a->id, 'created_by_name' => $admin->username]);
     }
 
-    public function test_transfer_records_current_user_on_both_records(): void
+    public function test_transfer_records_current_user(): void
     {
         $admin = $this->adminUser();
         $r1 = $this->room('1003');
@@ -70,9 +70,9 @@ class AccommodationOperatorTest extends TestCase
             'room_id' => $r2->id, 'check_in_at' => '2026-09-01', 'bed_no' => 2,
         ]);
         $res->assertOk()->assertJsonPath('code', 0);
-        $this->assertDatabaseHas('accommodations', ['id' => $a->id, 'created_by_name' => $admin->username]);
+        $this->assertSame($a->id, $res->json('data.id')); // 原地更新，id 不变
         $this->assertDatabaseHas('accommodations', [
-            'id' => $res->json('data.id'), 'created_by_name' => $admin->username,
+            'id' => $a->id, 'room_id' => $r2->id, 'created_by_name' => $admin->username,
         ]);
     }
 

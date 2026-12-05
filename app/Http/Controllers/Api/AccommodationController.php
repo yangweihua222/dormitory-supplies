@@ -106,6 +106,8 @@ class AccommodationController extends Controller
         $keyword = trim((string) $request->input('keyword', ''));
 
         $query = Accommodation::with('room');
+        // 历史记录（调宿/退宿留下的 moved_out）不进列表：留痕在流水表，住宿表只放当前状态
+        $query->where('status', '!=', AccommodationStatus::MOVED_OUT);
         // 兼容旧版 tab 参数：显式传入才过滤；不传则展示全部（新口径）
         if ($request->filled('tab')) {
             $query->where('is_procedure_done', $request->input('tab') === 'done');
@@ -134,7 +136,8 @@ class AccommodationController extends Controller
 
     /**
      * POST /api/accommodations/{accommodation}/transfer 调宿（去掉原房间号，只选新房间）。
-     * 原记录置为已搬出留历史，新房间新增在住记录；受目标房间容量约束。
+     * 原地更新：直接把当前记录换到新房间/床位，不再产生第二条记录；
+     * 调宿前的来源房间留痕写流水表（from_room_no）。受目标房间容量约束。
      */
     public function transfer(Request $request, Accommodation $accommodation): JsonResponse
     {
@@ -155,48 +158,35 @@ class AccommodationController extends Controller
         ]);
 
         $operatorName = $request->user()?->username;
-        $result = DB::transaction(function () use ($accommodation, $data, $operatorName) {
+        [$result, $fromRoomNo] = DB::transaction(function () use ($accommodation, $data, $operatorName) {
             $room = Room::findOrFail($data['room_id']);
             $this->assertRoomNotFull($room, $accommodation->id);
 
-            // 原记录置为已搬出（历史），操作人记为本次调宿办理人
-            $accommodation->update([
-                'status' => AccommodationStatus::MOVED_OUT,
-                'check_out_at' => $data['check_in_at'],
+            $fromRoomNo = $accommodation->room?->room_no; // 来源房间留痕（更新前取）
+
+            // 原地更新：同一条记录换到新房间/床位，住宿表只保留当前状态
+            $accommodation->update($this->existingColumnsOnly([
+                'room_id' => $data['room_id'],
+                'bed_no' => $data['bed_no'],
+                'check_in_at' => $data['check_in_at'],
+                'check_out_at' => null, // 换房后原退宿计划作废
+                'original_room_no' => null, // 用户确认去掉原房间号
                 'biz_type' => 'transfer',
-                'created_by_name' => $operatorName,
-            ]);
+                'status' => AccommodationStatus::LIVING,
+                'remark' => $data['remark'] ?? $accommodation->remark,
+                // 调宿办理字段（精简弹窗）
+                'has_transfer_application' => $data['has_transfer_application'] ?? null,
+                'is_belongings_cleared' => $data['is_belongings_cleared'] ?? null,
+                'furniture_state' => $data['furniture_state'] ?? null,
+                'created_by_name' => $operatorName, // 操作人=本次调宿办理人
+            ]));
 
-            // 新房间新增在住记录，复制档案字段
-            $payload = $accommodation->only([
-                'student_no', 'name', 'passport_no', 'nationality', 'gender',
-                'student_category', 'student_status', 'grade', 'leave_year', 'contact',
-                'college', 'major', 'schooling', 'class_name', 'bed_standard',
-                'funding_source', 'room_type', 'created_by_name',
-                'agreement_status', 'safety_duty_status', 'furniture_confirm',
-                'foreigner_registration', 'mattress', 'bedding', 'access_control',
-                'is_procedure_done',
-            ]);
-            $payload['room_id'] = $data['room_id'];
-            $payload['bed_no'] = $data['bed_no']; // 调宿到新房间，床位号由用户指定（不能沿用原房间床位号）
-            $payload['created_by_name'] = $operatorName; // 新记录操作人=本次调宿办理人（不沿用原记录）
-            $payload['biz_type'] = 'transfer';
-            $payload['status'] = AccommodationStatus::LIVING;
-            $payload['check_in_at'] = $data['check_in_at'];
-            $payload['check_out_at'] = null;
-            $payload['original_room_no'] = null; // 用户确认去掉原房间号
-            $payload['remark'] = $data['remark'] ?? $accommodation->remark;
-            // 调宿办理字段（精简弹窗）
-            $payload['has_transfer_application'] = $data['has_transfer_application'] ?? null;
-            $payload['is_belongings_cleared'] = $data['is_belongings_cleared'] ?? null;
-            $payload['furniture_state'] = $data['furniture_state'] ?? null;
-
-            return Accommodation::create($this->existingColumnsOnly($payload));
+            return [$accommodation->refresh(), $fromRoomNo];
         });
 
-        $fromRoomNo = $accommodation->room?->room_no;
         $this->writeFlow($result, 'transfer', $data['check_in_at'], [
             'from_room_no' => $fromRoomNo,
+            'room_no' => $result->room?->room_no,
             'bed_no' => $data['bed_no'],
             'has_transfer_application' => $data['has_transfer_application'] ?? null,
             'is_belongings_cleared' => $data['is_belongings_cleared'] ?? null,
@@ -352,26 +342,42 @@ class AccommodationController extends Controller
                 $this->assertRoomNotFull($room);
             }
 
-            // 退宿：把原在住记录置为已搬出
+            // 退宿：原记录原地写退宿时间（status 保持 living，到期由查询口径判定搬离并释放床位）
             if ($biz === 'checkout' && ($data['source_id'] ?? null)) {
                 $origin = Accommodation::findOrFail($data['source_id']);
                 $origin->fill($this->bizFields($data, 'checkout'));
-                $origin->status = AccommodationStatus::MOVED_OUT;
+                $origin->status = AccommodationStatus::LIVING;
                 $origin->biz_type = 'checkout';
                 $origin->created_by_name = $operatorName;
                 $origin->save();
 
-                return $origin->refresh();
+                $origin->refresh();
+                $this->writeFlow($origin, 'checkout', $origin->check_out_at, $data);
+
+                return $origin;
             }
 
-            // 调宿：原记录置为已搬出（原房间留历史），新房间新增在住记录
+            // 调宿：原记录原地换房（来源房间留痕写流水表），不再产生第二条记录
             if ($biz === 'transfer' && ($data['source_id'] ?? null)) {
                 $origin = Accommodation::findOrFail($data['source_id']);
-                $origin->update([
-                    'status' => AccommodationStatus::MOVED_OUT,
-                    'check_out_at' => $data['check_in_at'] ?? now(),
+                $fromRoomNo = $origin->room?->room_no;
+                $origin->fill([
+                    'room_id' => $data['room_id'],
+                    'check_in_at' => $data['check_in_at'] ?? $origin->check_in_at,
+                    'check_out_at' => null,
+                    'biz_type' => 'transfer',
+                    'status' => AccommodationStatus::LIVING,
                     'created_by_name' => $operatorName,
+                ])->save();
+
+                $origin->refresh();
+                $this->writeFlow($origin, 'transfer', $origin->check_in_at, [
+                    'from_room_no' => $fromRoomNo,
+                    'room_no' => $origin->room?->room_no,
+                    'bed_no' => $origin->bed_no,
                 ]);
+
+                return $origin;
             }
 
             $payload = $this->bizFields($data, $biz);
@@ -383,9 +389,8 @@ class AccommodationController extends Controller
             $payload['nationality'] = $data['nationality'] ?? null;
             $payload['gender'] = $data['gender'];
             $payload['biz_type'] = $biz;
-            $payload['status'] = $biz === 'checkout'
-                ? AccommodationStatus::MOVED_OUT
-                : AccommodationStatus::LIVING;
+            // 退宿也保持 living：查询时按退宿时间判定搬离（待退宿仍占床位）
+            $payload['status'] = AccommodationStatus::LIVING;
             $payload['created_by_name'] = $operatorName; // 操作人=当前登录人，忽略客户端传值
 
             return Accommodation::create($this->existingColumnsOnly($payload))->refresh();
@@ -501,7 +506,9 @@ class AccommodationController extends Controller
 
         $query = Accommodation::with('room')
             ->when($roomNo, fn ($q) => $q->whereHas('room', fn ($q2) => $q2->where('room_no', 'like', "%{$roomNo}%")))
-            ->when($bizType, fn ($q) => $q->where('biz_type', $bizType));
+            ->when($bizType, fn ($q) => $q->where('biz_type', $bizType))
+            // 历史记录（moved_out）不导出：留痕在流水表
+            ->where('status', '!=', AccommodationStatus::MOVED_OUT);
 
         if ($fullStatus) {
             $roomIds = Room::withCount([
