@@ -192,6 +192,29 @@ class RoomAccommodationImportTest extends TestCase
         $this->assertSame('正常', $all->json('data.list.1.stay_status_label'));
     }
 
+    public function test_completed_procedure_overrides_pending_checkin_to_normal(): void
+    {
+        $admin = $this->adminUser();
+        $room = $this->room('901');
+        // 张洋场景：录入时手选「待入住」，但手续已完成且有入住时间 → 应派生为「正常」
+        Accommodation::create([
+            'room_id' => $room->id, 'student_no' => 'ZY1', 'name' => '张洋',
+            'gender' => 'male', 'biz_type' => 'checkin', 'status' => 'living',
+            'stay_status' => 'pending_checkin', 'is_procedure_done' => true,
+            'check_in_at' => '2026-07-20',
+        ]);
+
+        $res = $this->actingAs($admin)->getJson('/api/accommodations/people');
+        $res->assertOk()->assertJsonPath('code', 0);
+        $this->assertSame('normal', $res->json('data.list.0.stay_status'));
+        $this->assertSame('正常', $res->json('data.list.0.stay_status_label'));
+
+        // 房间床位窗同口径
+        $beds = $this->actingAs($admin)->getJson("/api/rooms/{$room->id}/beds");
+        $beds->assertOk();
+        $this->assertSame('正常', $beds->json('data.bed_list.0.student.stay_status_label'));
+    }
+
     public function test_store_persists_full_archive_fields(): void
     {
         $admin = $this->adminUser();
