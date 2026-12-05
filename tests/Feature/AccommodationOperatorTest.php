@@ -107,4 +107,47 @@ class AccommodationOperatorTest extends TestCase
         $res->assertOk()->assertJsonPath('code', 0);
         $this->assertDatabaseHas('accommodations', ['id' => $a->id, 'created_by_name' => $admin->username]);
     }
+
+    /** 退宿后 biz_type 变 checkout，详情仍应返回 has_transfer_history=true（调宿信息分组不消失） */
+    public function test_detail_keeps_transfer_history_after_checkout(): void
+    {
+        $admin = $this->adminUser();
+        $r1 = $this->room('1007');
+        $r2 = $this->room('1008');
+        $a = Accommodation::create([
+            'room_id' => $r1->id, 'student_no' => 'OP6', 'name' => '先调后退',
+            'gender' => 'male', 'biz_type' => 'checkin', 'status' => 'living',
+            'has_transfer_application' => true, // 调宿时填的「调整申请：有」
+        ]);
+
+        // 调宿（原地更新）→ 再退宿：biz_type 被覆盖为 checkout
+        $this->actingAs($admin)->postJson("/api/accommodations/{$a->id}/transfer", [
+            'room_id' => $r2->id, 'check_in_at' => '2026-09-01', 'bed_no' => 2,
+            'has_transfer_application' => true,
+        ])->assertOk()->assertJsonPath('code', 0);
+        $this->actingAs($admin)->postJson("/api/accommodations/{$a->id}/checkout", [
+            'check_out_at' => '2026-10-01',
+        ])->assertOk()->assertJsonPath('code', 0);
+
+        $detail = $this->actingAs($admin)->getJson("/api/accommodations/{$a->id}");
+        $detail->assertOk()->assertJsonPath('code', 0);
+        $this->assertTrue($detail->json('data.has_transfer_history'));
+        $this->assertSame('checkout', $detail->json('data.biz_type'));
+        $this->assertTrue($detail->json('data.has_transfer_application'));
+    }
+
+    /** 未办过调宿的纯入住记录：has_transfer_history=false（详情/编辑不出现调宿信息分组） */
+    public function test_checkin_only_record_has_no_transfer_history(): void
+    {
+        $admin = $this->adminUser();
+        $room = $this->room('1009');
+        $a = Accommodation::create([
+            'room_id' => $room->id, 'student_no' => 'OP7', 'name' => '纯入住',
+            'gender' => 'male', 'biz_type' => 'checkin', 'status' => 'living',
+        ]);
+
+        $detail = $this->actingAs($admin)->getJson("/api/accommodations/{$a->id}");
+        $detail->assertOk()->assertJsonPath('code', 0);
+        $this->assertFalse($detail->json('data.has_transfer_history'));
+    }
 }

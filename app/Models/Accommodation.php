@@ -6,11 +6,13 @@ use App\Enums\AccommodationBizType;
 use App\Enums\AccommodationStatus;
 use App\Enums\TodoStatus;
 use App\Enums\TodoType;
+use App\Models\AccommodationFlow;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Schema;
 
 class Accommodation extends Model
 {
@@ -99,6 +101,34 @@ class Accommodation extends Model
         }
 
         return ['status' => 'pending_checkin', 'label' => '待入住'];
+    }
+
+    /**
+     * 是否办过调宿（派生）：详情/编辑据此展示「调宿信息」分组。
+     * 调宿为原地更新后，退宿会把 biz_type 覆盖为 checkout，因此不能只看 biz_type：
+     * ① biz_type=transfer；② 调整申请已填（仅调宿写入）；③ 流水表有本条记录的调宿流水。
+     * 流水表不存在或查询失败时按前两项兜底（容错口径与 writeFlow 一致）。
+     */
+    public function getHasTransferHistoryAttribute(): bool
+    {
+        if ($this->biz_type === AccommodationBizType::TRANSFER) {
+            return true;
+        }
+        if ($this->has_transfer_application !== null) {
+            return true;
+        }
+        try {
+            if (! Schema::hasTable('accommodation_flows')) {
+                return false;
+            }
+
+            return AccommodationFlow::query()
+                ->where('accommodation_id', $this->id)
+                ->where('action', 'transfer')
+                ->exists();
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /**

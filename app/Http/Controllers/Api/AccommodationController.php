@@ -1081,6 +1081,8 @@ class AccommodationController extends Controller
             },
             'has_transfer_application' => $a->has_transfer_application,
             'has_transfer_label' => is_null($a->has_transfer_application) ? null : ($a->has_transfer_application ? '有' : '无'),
+            // 是否办过调宿（退宿后 biz_type 变 checkout，仍需据此展示调宿信息分组）
+            'has_transfer_history' => $a->has_transfer_history,
             'is_procedure_done' => (bool) $a->is_procedure_done,
             'is_procedure_done_label' => $a->is_procedure_done ? '是' : '否',
             'is_handed_over' => (bool) $a->is_handed_over,

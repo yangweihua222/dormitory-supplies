@@ -182,7 +182,7 @@
           </el-form-item>
         </el-col>
 
-        <!-- 调宿信息：仅办过调宿的记录展示，编辑时可修改 -->
+        <!-- 调宿信息：办过调宿即展示（含退宿后再编辑）；物品清理/家具为公共字段，已办退宿时归退宿信息 -->
         <template v-if="mode === 'edit' && showTransferInfo">
           <el-col :span="24"><div class="form-sec-title">调宿信息</div></el-col>
           <el-col :span="12">
@@ -197,14 +197,14 @@
               </el-radio-group>
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col v-if="!showCheckoutInfo" :span="12">
             <el-form-item label="物品清理完成">
               <el-radio-group v-model="personForm.is_belongings_cleared">
                 <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
               </el-radio-group>
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col v-if="!showCheckoutInfo" :span="12">
             <el-form-item label="家具">
               <el-radio-group v-model="personForm.furniture_state">
                 <el-radio value="complete">齐全完好</el-radio>
@@ -437,6 +437,10 @@ const detailAgreementItems = computed(() => {
         ...(d.agreement_status === 'signed' ? ['agreement'] : []),
     ];
 });
+// 详情分组显隐：调宿看是否办过调宿（退宿后 biz_type 变 checkout 仍要显示）；
+// 物品清理/家具是调宿、退宿公共字段，退宿发生后随最新操作放退宿信息
+const showTransferDetail = computed(() => !!(detail.value.has_transfer_history || detail.value.biz_type === 'transfer'));
+const showCheckoutDetail = computed(() => !!(detail.value.check_out_at || detail.value.biz_type === 'checkout'));
 async function openDetail(record) {
     const res = await accommodationApi.show(record.id);
     detail.value = res.data || {};
@@ -511,7 +515,9 @@ const stayStatusOptions = [
 ];
 
 // 编辑时：办过调宿 / 办过退宿的记录才展示对应分组（与详情一致）
-const showTransferInfo = computed(() => bizType.value === 'transfer');
+// hasTransferHistory 由后端 has_transfer_history 派生（退宿后 biz_type 变 checkout，仍能识别办过调宿）
+const hasTransferHistory = ref(false);
+const showTransferInfo = computed(() => bizType.value === 'transfer' || hasTransferHistory.value);
 const showCheckoutInfo = computed(() => bizType.value === 'checkout' || !!personForm.check_out_at);
 
 const personForm = reactive({
@@ -584,6 +590,7 @@ function resetPersonForm() {
         has_transfer_application: null, has_checkout_order: null,
         is_belongings_cleared: null, furniture_state: '', access_action: null,
     });
+    hasTransferHistory.value = false;
     roomFloor.value = null;
     bedOptions.value = [];
 }
