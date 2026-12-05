@@ -84,15 +84,19 @@
         <el-descriptions-item label="床位号">{{ detail.bed_no ? detail.bed_no + '号床' : '—' }}</el-descriptions-item>
         <el-descriptions-item label="入住时间">{{ detail.check_in_at || '—' }}</el-descriptions-item>
         <el-descriptions-item label="退宿时间">{{ detail.check_out_at || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="住宿状态">{{ detail.status_label || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="住宿状态">{{ detail.stay_status_label || '—' }}</el-descriptions-item>
         <el-descriptions-item label="业务类型">{{ detail.biz_type_label || '—' }}</el-descriptions-item>
         <el-descriptions-item label="床位标准">{{ detail.bed_standard || '—' }}</el-descriptions-item>
         <el-descriptions-item label="经费来源">{{ detail.funding_source || '—' }}</el-descriptions-item>
         <el-descriptions-item label="房间类型">{{ detail.room_type || '—' }}</el-descriptions-item>
         <el-descriptions-item label="操作人">{{ detail.created_by_name || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="住宿协议">{{ detail.agreement_label || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="安全员责任书">{{ detail.safety_duty_label || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="家具确认单">{{ detail.furniture_confirm_label || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="协议签署" :span="2">
+          <el-checkbox-group :model-value="detailAgreementItems" disabled>
+            <el-checkbox value="safety">安全员责任书</el-checkbox>
+            <el-checkbox value="furniture">家具确认单</el-checkbox>
+            <el-checkbox value="agreement">住宿协议状态</el-checkbox>
+          </el-checkbox-group>
+        </el-descriptions-item>
         <el-descriptions-item label="外国人住宿登记">{{ detail.foreigner_label || '—' }}</el-descriptions-item>
         <el-descriptions-item label="床垫">{{ detail.mattress_label || '—' }}</el-descriptions-item>
         <el-descriptions-item label="床品">{{ detail.bedding_label || '—' }}</el-descriptions-item>
@@ -275,7 +279,7 @@
                 </el-radio-group>
               </el-form-item>
             </el-col>
-            <el-col :span="12">
+            <el-col :span="24">
               <el-form-item label="家具">
                 <el-radio-group v-model="form.furniture_state">
                   <el-radio value="complete">齐全完好</el-radio>
@@ -383,6 +387,15 @@ function search() { load(1); }
 // ============ 详情弹窗 ============
 const showDialog = reactive({ visible: false });
 const detail = ref({});
+// 与编辑页「协议签署」同口径：勾选=已签，不勾选=未签
+const detailAgreementItems = computed(() => {
+    const d = detail.value || {};
+    return [
+        ...(d.safety_duty_status === 'signed' ? ['safety'] : []),
+        ...(d.furniture_confirm === 'signed' ? ['furniture'] : []),
+        ...(d.agreement_status === 'signed' ? ['agreement'] : []),
+    ];
+});
 async function openShow(row) {
     const res = await accommodationApi.show(row.id);
     detail.value = res.data || {};
