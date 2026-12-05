@@ -871,7 +871,7 @@ class AccommodationController extends Controller
     private function validateBizRequired(Request $request, string $biz): void
     {
         $rules = match ($biz) {
-            'checkin' => ['check_in_at' => ['required', 'date']],
+            'checkin' => ['check_in_at' => ['nullable', 'date']], // 入住时间默认留空，允许不填
             'transfer' => ['check_in_at' => ['required', 'date']],
             default => ['check_out_at' => ['required', 'date']],
         };

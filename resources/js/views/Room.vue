@@ -282,21 +282,29 @@
             <el-form-item label="班级"><el-input v-model.trim="personForm.class_name" placeholder="选填" /></el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="楼层">
+            <el-form-item label="房间编码"><el-input :model-value="selectedRoom.room_code || ''" placeholder="选择房间后带出" disabled /></el-form-item>
+          </el-col>
+          <!-- 楼层 → 房间号 → 床位号：三级联动，紧挨着，三者必选 -->
+          <el-col :span="8">
+            <el-form-item label="楼层" prop="floor">
               <el-select v-model="roomFloor" clearable filterable placeholder="先选楼层" style="width:100%" :disabled="personDialog.mode === 'edit'" @change="onRoomFloorChange">
                 <el-option v-for="f in floors" :key="f" :label="f + ' 层'" :value="f" />
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :span="8">
             <el-form-item label="房间号" prop="room_id">
               <el-select v-model="personForm.room_id" :placeholder="roomFloor != null ? (roomFloor + ' 层的房间') : '请选择房间'" style="width:100%" filterable :disabled="personDialog.mode === 'edit'" @change="onRoomChange">
                 <el-option v-for="r in filteredRooms" :key="r.id" :label="r.room_no + '（' + (r.living_count||0) + '/' + r.beds + ' 人）'" :value="r.id" :disabled="!r.beds || (r.living_count||0) >= r.beds" />
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="12">
-            <el-form-item label="房间编码"><el-input :model-value="selectedRoom.room_code || ''" placeholder="选择房间后带出" disabled /></el-form-item>
+          <el-col :span="8">
+            <el-form-item label="床位号" prop="bed_no">
+              <el-select v-model="personForm.bed_no" clearable filterable placeholder="先选房间" style="width:100%">
+                <el-option v-for="b in bedOptions" :key="b.bed_no" :label="b.label" :value="b.bed_no" :disabled="b.occupied" />
+              </el-select>
+            </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item label="床位标准"><el-input :model-value="selectedRoom.lodging_standard ?? ''" placeholder="选择房间后带出" disabled /></el-form-item>
@@ -310,13 +318,6 @@
           </el-col>
           <el-col :span="12">
             <el-form-item label="房间类型"><el-input :model-value="selectedRoom.dorm_type || ''" placeholder="选择房间后带出" disabled /></el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="床位号">
-              <el-select v-model="personForm.bed_no" clearable filterable placeholder="选择房间后选床位" style="width:100%">
-                <el-option v-for="b in bedOptions" :key="b.bed_no" :label="b.label" :value="b.bed_no" :disabled="b.occupied" />
-              </el-select>
-            </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item label="住宿状态">
@@ -639,6 +640,7 @@ const filteredRooms = computed(() => roomFloor.value == null
 
 // 切换楼层：清空房间/床位，重新联动
 function onRoomFloorChange() {
+    personForm.floor = roomFloor.value;
     personForm.room_id = null;
     personForm.bed_no = null;
     bedOptions.value = [];
@@ -678,7 +680,7 @@ const stayStatusOptions = [
     { value: 'moved_out', label: '已退宿' },
 ];
 const personForm = reactive({
-    name: '', student_no: '', gender: '', room_id: null,
+    name: '', student_no: '', gender: '', room_id: null, floor: null,
     student_category: '', student_status: '', grade: '', leave_year: '', nationality: '',
     passport_no: '', contact: '', college: '', major: '', class_name: '',
     bed_standard: '', funding_source: '', room_type: '', bed_no: '',
@@ -698,6 +700,10 @@ const personRules = computed(() => {
         gender: [{ required: true, message: '请选择性别', trigger: 'change' }],
         room_id: [{ required: true, message: '请选择房间', trigger: 'change' }],
     };
+    if (personDialog.mode === 'checkin') {
+        rules.floor = [{ required: true, message: '请选择楼层', trigger: 'change' }];
+        rules.bed_no = [{ required: true, message: '请选择床位号', trigger: 'change' }];
+    }
     if (personDialog.mode === 'transfer') {
         rules.check_in_at = [{ required: true, message: '请选择调宿时间', trigger: 'change' }];
         rules.bed_no = [
@@ -713,7 +719,7 @@ const personRules = computed(() => {
 
 function resetPersonForm() {
     Object.assign(personForm, {
-        name: '', student_no: '', gender: '', room_id: null,
+        name: '', student_no: '', gender: '', room_id: null, floor: null,
         student_category: '', student_status: '', grade: '', leave_year: '', nationality: '',
         passport_no: '', contact: '', college: '', major: '', class_name: '',
         bed_standard: '', funding_source: '', room_type: '', bed_no: '',
@@ -761,9 +767,10 @@ async function openArrangeCheckin(room = null) {
     personDialog.editId = null;
     personDialog.formTitle = '安排入住';
     resetPersonForm();
-    personForm.check_in_at = new Date().toISOString().slice(0, 10);
+    // 入住时间默认留空，由用户自行填写
     if (room) {
         roomFloor.value = room.floor ?? null;
+        personForm.floor = roomFloor.value;
         personForm.room_id = room.id;
         await onRoomChange(); // 带出房间属性 + 加载床位
     }
@@ -784,6 +791,7 @@ async function openPersonEdit(student) {
     if (personForm.room_id) {
         const room = allRooms.value.find((r) => r.id === personForm.room_id);
         roomFloor.value = room?.floor ?? null;
+        personForm.floor = roomFloor.value;
         await onRoomChange();
         // 编辑时本人已占用的床位应可选（便于保留原床位号）
         if (personForm.bed_no != null && personForm.bed_no !== '') {
