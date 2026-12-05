@@ -11,6 +11,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
@@ -26,6 +27,21 @@ class RoomController extends Controller
 
     /** 家具种类（兼容历史物资数据；房源表单已不维护家具） */
     public const FURNITURE_KINDS = ['床类', '桌椅类', '柜类', '其他'];
+
+    /**
+     * 房间号判重按「楼层 + 房间号」：不同楼层可同号。
+     * 返回 unique 规则的 where 闭包；floor 为空时按 whereNull 匹配（避免 where('floor', null) 恒 false）。
+     */
+    private function sameFloorClosure($floor): \Closure
+    {
+        return function ($query) use ($floor) {
+            if ($floor === null || $floor === '') {
+                $query->whereNull('floor');
+            } else {
+                $query->where('floor', (int) $floor);
+            }
+        };
+    }
 
     /** 有效在住：status=living 且退宿时间未到期（与 Accommodation::scopeEffectiveLiving 口径一致） */
     private function applyEffectiveLiving($query)
@@ -320,7 +336,11 @@ class RoomController extends Controller
 
                 continue;
             }
-            if (Room::withTrashed()->where('room_no', $roomNo)->exists()) {
+            $floor = is_numeric($row['F'] ?? null) ? (int) $row['F'] : null;
+            // 判重按「楼层 + 房间号」，且排除软删除（删掉的房间号可重新导入）
+            $dupQuery = Room::where('room_no', $roomNo);
+            $floor === null ? $dupQuery->whereNull('floor') : $dupQuery->where('floor', $floor);
+            if ($dupQuery->exists()) {
                 $skipped++;
 
                 continue; // 判重跳过
@@ -338,7 +358,7 @@ class RoomController extends Controller
                 'gender' => $gender !== '' ? $gender : null,
                 'lodging_standard' => is_numeric($row['D'] ?? null) ? $row['D'] : null,
                 'dorm_type' => trim((string) ($row['E'] ?? '')) ?: null,
-                'floor' => is_numeric($row['F'] ?? null) ? (int) $row['F'] : null,
+                'floor' => $floor,
                 'area' => is_numeric($row['G'] ?? null) ? $row['G'] : null,
                 'extended_bed' => $extended,
                 'updated_by_name' => trim((string) ($row['I'] ?? '')) ?: $userName,
@@ -459,7 +479,11 @@ class RoomController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'room_no' => ['required', 'string', 'max:50', 'unique:rooms,room_no'],
+            'room_no' => ['required', 'string', 'max:50',
+                Rule::unique('rooms', 'room_no')
+                    ->where($this->sameFloorClosure($request->input('floor')))
+                    ->whereNull('deleted_at'),
+            ],
             'beds' => ['required', 'integer', 'min:0'],
             'gender' => ['nullable', 'string', 'max:10'],
             'lodging_standard' => ['nullable', 'numeric', 'min:0'],
@@ -469,7 +493,7 @@ class RoomController extends Controller
             'extended_bed' => ['nullable', 'boolean'],
         ], [
             'room_no.required' => '请填写房间号',
-            'room_no.unique' => '该房间号已存在',
+            'room_no.unique' => '该楼层的房间号已存在',
             'beds.required' => '请填写床位数',
         ]);
 
@@ -494,7 +518,12 @@ class RoomController extends Controller
     public function update(Request $request, Room $room): JsonResponse
     {
         $data = $request->validate([
-            'room_no' => ['required', 'string', 'max:50', 'unique:rooms,room_no,'.$room->id],
+            'room_no' => ['required', 'string', 'max:50',
+                Rule::unique('rooms', 'room_no')
+                    ->where($this->sameFloorClosure($request->input('floor')))
+                    ->whereNull('deleted_at')
+                    ->ignore($room->id),
+            ],
             'beds' => ['required', 'integer', 'min:0'],
             'gender' => ['nullable', 'string', 'max:10'],
             'lodging_standard' => ['nullable', 'numeric', 'min:0'],
@@ -504,7 +533,7 @@ class RoomController extends Controller
             'extended_bed' => ['nullable', 'boolean'],
         ], [
             'room_no.required' => '请填写房间号',
-            'room_no.unique' => '该房间号已存在',
+            'room_no.unique' => '该楼层的房间号已存在',
             'beds.required' => '请填写床位数',
         ]);
 

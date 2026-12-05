@@ -62,6 +62,29 @@ class RoomAccommodationImportTest extends TestCase
         $this->assertDatabaseHas('rooms', ['room_no' => '502', 'beds' => 6, 'extended_bed' => 1]);
     }
 
+    public function test_room_import_skips_soft_deleted_and_allows_other_floor(): void
+    {
+        $admin = $this->adminUser();
+        // 同层同号 601 已软删除 → 应可重新导入
+        $deleted = Room::create(['room_code' => '601', 'room_no' => '601', 'type' => 'dorm', 'beds' => 4, 'floor' => 6]);
+        $deleted->delete();
+        // 同层同号 602 在住 → 跳过
+        Room::create(['room_code' => '602', 'room_no' => '602', 'type' => 'dorm', 'beds' => 4, 'floor' => 6]);
+
+        $rows = [
+            ['房间号', '房间性别', '床位数', '住宿标准', '宿舍类型名称', '楼层', '房间面积(平米)', '是否加长床位', '修改人', '修改时间'],
+            ['601', '男', 4, 1200, '学生宿舍', 6, 20, '否', '', ''], // 软删后重建 → 导入
+            ['602', '男', 4, 1200, '学生宿舍', 6, 20, '否', '', ''], // 同层重复 → 跳过
+            ['602', '男', 4, 1200, '学生宿舍', 7, 20, '否', '', ''], // 不同层同号 → 导入
+        ];
+        $res = $this->actingAs($admin)->post('/api/rooms/import', ['file' => $this->xlsx($rows)]);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $this->assertSame(2, $res->json('data.imported'));
+        $this->assertSame(1, $res->json('data.skipped'));
+        $this->assertDatabaseHas('rooms', ['room_no' => '601', 'floor' => 6, 'deleted_at' => null]);
+        $this->assertDatabaseHas('rooms', ['room_no' => '602', 'floor' => 7]);
+    }
+
     public function test_accommodation_import_defaults_procedure_done_false_and_maps_fields(): void
     {
         $admin = $this->adminUser();

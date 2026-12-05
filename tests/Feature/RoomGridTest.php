@@ -151,18 +151,36 @@ class RoomGridTest extends TestCase
         $this->assertDatabaseHas('rooms', ['id' => $id, 'floor' => 10, 'dorm_type' => '奖学金宿舍']);
     }
 
-    public function test_room_no_is_required_and_unique(): void
+    public function test_room_no_is_required_and_unique_within_same_floor(): void
     {
         $admin = $this->adminUser();
-        $this->room(['room_no' => '888']);
+        $this->room(['room_no' => '888', 'floor' => 3]);
 
+        // 房间号必填
         $r1 = $this->actingAs($admin)->postJson('/api/rooms', ['beds' => 4]);
         $r1->assertStatus(422);
         $this->assertArrayHasKey('room_no', $r1->json('data.errors'));
 
-        $r2 = $this->actingAs($admin)->postJson('/api/rooms', ['room_no' => '888', 'beds' => 4]);
+        // 同楼层同号 → 拒绝
+        $r2 = $this->actingAs($admin)->postJson('/api/rooms', ['room_no' => '888', 'floor' => 3, 'beds' => 4]);
         $r2->assertStatus(422);
         $this->assertArrayHasKey('room_no', $r2->json('data.errors'));
+
+        // 不同楼层同号 → 允许（用户口径：楼层 + 房间号 才唯一）
+        $r3 = $this->actingAs($admin)->postJson('/api/rooms', ['room_no' => '888', 'floor' => 4, 'beds' => 4]);
+        $r3->assertOk()->assertJsonPath('code', 0);
+    }
+
+    public function test_soft_deleted_room_no_can_be_reused(): void
+    {
+        $admin = $this->adminUser();
+        $old = $this->room(['room_no' => '344', 'floor' => 3]);
+        $this->actingAs($admin)->deleteJson("/api/rooms/{$old->id}")->assertOk()->assertJsonPath('code', 0);
+
+        // 软删除后同楼层同号可重新创建（应用层排除软删 + 数据库已去 room_code 唯一约束）
+        $res = $this->actingAs($admin)->postJson('/api/rooms', ['room_no' => '344', 'floor' => 3, 'beds' => 4]);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $this->assertDatabaseHas('rooms', ['id' => $res->json('data.id'), 'room_no' => '344', 'floor' => 3]);
     }
 
     public function test_options_expose_grid_filters(): void
