@@ -7,8 +7,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * 住宿登记：协议签署三字段独立存储/回显 + 门禁文案按业务类型区分
- * 需求：退宿门禁显示「已取消/未取消」，入住/调宿保持「已授权/未授权」
+ * 住宿登记：协议签署三字段独立存储/回显 + 门禁系统统一字段按状态区分文案
+ * 需求（2026-12-05 拍板）：门禁系统为统一字段，正常态=已授权/未授权(access_control)，
+ * 退宿态=已取消/未取消(access_action)，不再有独立的「门禁处理」字段
  */
 class AccommodationAgreementAccessTest extends TestCase
 {
@@ -54,7 +55,7 @@ class AccommodationAgreementAccessTest extends TestCase
         ]);
     }
 
-    /** 退宿：门禁 authorized → 文案「已取消」 */
+    /** 退宿：门禁系统退宿态 access_action=cancel → 文案「已取消」；access_control 恒为已授权/未授权 */
     public function test_checkout_access_label_uses_cancelled_wording(): void
     {
         $room = $this->dorm();
@@ -67,14 +68,16 @@ class AccommodationAgreementAccessTest extends TestCase
             'gender' => 'male',
             'biz_type' => 'checkout',
             'check_out_at' => '2026-11-23',
+            'access_action' => 'cancel',
             'access_control' => 'authorized',
         ])->assertOk();
 
-        $res->assertJsonPath('data.access_control', 'authorized')
-            ->assertJsonPath('data.access_control_label', '已取消');
+        $res->assertJsonPath('data.access_action', 'cancel')
+            ->assertJsonPath('data.access_action_label', '已取消')
+            ->assertJsonPath('data.access_control_label', '已授权');
     }
 
-    /** 退宿：门禁 unauthorized → 文案「未取消」 */
+    /** 退宿：门禁系统退宿态 access_action=keep → 文案「未取消」 */
     public function test_checkout_unauthorized_label(): void
     {
         $room = $this->dorm();
@@ -87,10 +90,10 @@ class AccommodationAgreementAccessTest extends TestCase
             'gender' => 'male',
             'biz_type' => 'checkout',
             'check_out_at' => '2026-11-23',
-            'access_control' => 'unauthorized',
+            'access_action' => 'keep',
         ])->assertOk();
 
-        $res->assertJsonPath('data.access_control_label', '未取消');
+        $res->assertJsonPath('data.access_action_label', '未取消');
     }
 
     /** 协议签署三字段在退宿业务也能保存（复选框为通用字段） */

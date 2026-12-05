@@ -1059,9 +1059,7 @@ class AccommodationController extends Controller
             'bedding' => $a->bedding,
             'bedding_label' => $this->enumLabel($a->bedding, ['purchased' => '已购', 'unpurchased' => '未购']),
             'access_control' => $a->access_control,
-            'access_control_label' => $this->enumLabel($a->access_control, $a->biz_type->value === 'checkout'
-                ? ['authorized' => '已取消', 'unauthorized' => '未取消']
-                : ['authorized' => '已授权', 'unauthorized' => '未授权']),
+            'access_control_label' => $this->enumLabel($a->access_control, ['authorized' => '已授权', 'unauthorized' => '未授权']),
             'has_checkout_order' => $a->has_checkout_order,
             'has_checkout_order_label' => is_null($a->has_checkout_order) ? null : ($a->has_checkout_order ? '有' : '无'),
             'is_belongings_cleared' => $a->is_belongings_cleared,
@@ -1074,9 +1072,10 @@ class AccommodationController extends Controller
                 default => null,
             },
             'access_action' => $a->access_action,
+            // 门禁系统退宿态文案：已取消/未取消（与正常态 已授权/未授权 区分）
             'access_action_label' => match ($a->access_action) {
-                'cancel' => '取消授权',
-                'keep' => '保留授权',
+                'cancel' => '已取消',
+                'keep' => '未取消',
                 default => null,
             },
             'has_transfer_application' => $a->has_transfer_application,

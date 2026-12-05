@@ -27,28 +27,32 @@
       <el-descriptions-item label="经费来源">{{ detail.funding_source || '—' }}</el-descriptions-item>
       <el-descriptions-item label="住宿状态">{{ detail.stay_status_label || '—' }}</el-descriptions-item>
       <el-descriptions-item label="入住时间">{{ detail.check_in_at || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="门禁系统">{{ detail.access_control_label || '—' }}</el-descriptions-item>
       <el-descriptions-item label="操作人">{{ detail.created_by_name || '—' }}</el-descriptions-item>
     </el-descriptions>
 
-    <!-- 调宿信息：办过调宿即展示（退宿后 biz_type 变 checkout 也能识别）；物品清理/家具为公共字段，已办退宿时归退宿信息 -->
+    <!-- 调宿信息：办过调宿即展示（退宿后 biz_type 变 checkout 也能识别） -->
     <el-descriptions v-if="showTransferDetail" title="调宿信息" :column="2" border class="acm-desc">
       <el-descriptions-item label="调宿时间">{{ detail.check_in_at || '—' }}</el-descriptions-item>
       <el-descriptions-item label="调整申请">{{ detail.has_transfer_label || '—' }}</el-descriptions-item>
-      <el-descriptions-item v-if="!showCheckoutDetail" label="物品清理完成">{{ detail.is_belongings_cleared_label || '—' }}</el-descriptions-item>
-      <el-descriptions-item v-if="!showCheckoutDetail" label="家具">{{ detail.furniture_state_label || '—' }}</el-descriptions-item>
     </el-descriptions>
 
     <!-- 退宿信息：仅已填退宿时间或办过退宿时展示 -->
     <el-descriptions v-if="showCheckoutDetail" title="退宿信息" :column="2" border class="acm-desc">
       <el-descriptions-item label="退宿时间">{{ detail.check_out_at || '—' }}</el-descriptions-item>
       <el-descriptions-item label="退宿转单">{{ detail.has_checkout_order_label || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="物品清理完成">{{ detail.is_belongings_cleared_label || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="家具">{{ detail.furniture_state_label || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="门禁处理">{{ detail.access_action_label || '—' }}</el-descriptions-item>
     </el-descriptions>
 
-    <el-descriptions title="签署协议" :column="2" border class="acm-desc">
+    <!-- 物品与门禁：门禁系统为统一字段（退宿态显示已取消/未取消）；物品清理/家具仅在办过调宿/退宿后出现 -->
+    <el-descriptions title="物品与门禁" :column="2" border class="acm-desc">
+      <el-descriptions-item label="门禁系统">{{ accessSystemLabel }}</el-descriptions-item>
+      <el-descriptions-item label="外国人住宿登记">{{ detail.foreigner_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="床垫">{{ detail.mattress_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="床品">{{ detail.bedding_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item v-if="showTransferDetail || showCheckoutDetail" label="物品清理完成">{{ detail.is_belongings_cleared_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item v-if="showTransferDetail || showCheckoutDetail" label="家具">{{ detail.furniture_state_label || '—' }}</el-descriptions-item>
+    </el-descriptions>
+
+    <el-descriptions title="办理信息" :column="2" border class="acm-desc">
       <el-descriptions-item label="协议签署" :span="2">
         <el-checkbox-group :model-value="detailAgreementItems" disabled>
           <el-checkbox value="safety">安全员责任书</el-checkbox>
@@ -57,9 +61,6 @@
         </el-checkbox-group>
       </el-descriptions-item>
       <el-descriptions-item label="手续办理是否完成">{{ detail.is_procedure_done_label || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="外国人住宿登记">{{ detail.foreigner_label || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="床垫">{{ detail.mattress_label || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="床品">{{ detail.bedding_label || '—' }}</el-descriptions-item>
     </el-descriptions>
 
     <el-descriptions title="备注" :column="1" border class="acm-desc">
@@ -182,7 +183,7 @@
           </el-form-item>
         </el-col>
 
-        <!-- 调宿信息：办过调宿即展示（含退宿后再编辑）；物品清理/家具为公共字段，已办退宿时归退宿信息 -->
+        <!-- 调宿信息：办过调宿即展示（含退宿后再编辑） -->
         <template v-if="mode === 'edit' && showTransferInfo">
           <el-col :span="24"><div class="form-sec-title">调宿信息</div></el-col>
           <el-col :span="12">
@@ -194,22 +195,6 @@
             <el-form-item label="调整申请">
               <el-radio-group v-model="personForm.has_transfer_application">
                 <el-radio :value="true">有</el-radio><el-radio :value="false">无</el-radio>
-              </el-radio-group>
-            </el-form-item>
-          </el-col>
-          <el-col v-if="!showCheckoutInfo" :span="12">
-            <el-form-item label="物品清理完成">
-              <el-radio-group v-model="personForm.is_belongings_cleared">
-                <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
-              </el-radio-group>
-            </el-form-item>
-          </el-col>
-          <el-col v-if="!showCheckoutInfo" :span="12">
-            <el-form-item label="家具">
-              <el-radio-group v-model="personForm.furniture_state">
-                <el-radio value="complete">齐全完好</el-radio>
-                <el-radio value="missing">家具缺失</el-radio>
-                <el-radio value="damaged">家具破损</el-radio>
               </el-radio-group>
             </el-form-item>
           </el-col>
@@ -230,36 +215,16 @@
               </el-radio-group>
             </el-form-item>
           </el-col>
-          <el-col :span="12">
-            <el-form-item label="物品清理完成">
-              <el-radio-group v-model="personForm.is_belongings_cleared">
-                <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
-              </el-radio-group>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="家具">
-              <el-radio-group v-model="personForm.furniture_state">
-                <el-radio value="complete">齐全完好</el-radio>
-                <el-radio value="missing">家具缺失</el-radio>
-                <el-radio value="damaged">家具破损</el-radio>
-              </el-radio-group>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="门禁处理">
-              <el-radio-group v-model="personForm.access_action">
-                <el-radio value="cancel">取消授权</el-radio>
-                <el-radio value="keep">保留授权</el-radio>
-              </el-radio-group>
-            </el-form-item>
-          </el-col>
         </template>
 
-        <el-col :span="24"><div class="form-sec-title">签署协议</div></el-col>
+        <!-- 物品与门禁：门禁系统为统一字段（退宿态=已取消/未取消）；物品清理/家具仅在办过调宿/退宿后出现 -->
+        <el-col :span="24"><div class="form-sec-title">物品与门禁</div></el-col>
         <el-col :span="12">
           <el-form-item label="门禁系统">
-            <el-radio-group v-model="personForm.access_control">
+            <el-radio-group v-if="showCheckoutInfo" v-model="personForm.access_action">
+              <el-radio value="cancel">已取消</el-radio><el-radio value="keep">未取消</el-radio>
+            </el-radio-group>
+            <el-radio-group v-else v-model="personForm.access_control">
               <el-radio value="authorized">已授权</el-radio><el-radio value="unauthorized">未授权</el-radio>
             </el-radio-group>
           </el-form-item>
@@ -285,6 +250,24 @@
             </el-radio-group>
           </el-form-item>
         </el-col>
+        <el-col v-if="showTransferInfo || showCheckoutInfo" :span="12">
+          <el-form-item label="物品清理完成">
+            <el-radio-group v-model="personForm.is_belongings_cleared">
+              <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </el-col>
+        <el-col v-if="showTransferInfo || showCheckoutInfo" :span="12">
+          <el-form-item label="家具">
+            <el-radio-group v-model="personForm.furniture_state">
+              <el-radio value="complete">齐全完好</el-radio>
+              <el-radio value="missing">家具缺失</el-radio>
+              <el-radio value="damaged">家具破损</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </el-col>
+
+        <el-col :span="24"><div class="form-sec-title">办理信息</div></el-col>
         <el-col :span="12">
           <el-form-item label="协议签署">
             <el-checkbox-group v-model="personAgreementItems">
@@ -438,9 +421,18 @@ const detailAgreementItems = computed(() => {
     ];
 });
 // 详情分组显隐：调宿看是否办过调宿（退宿后 biz_type 变 checkout 仍要显示）；
-// 物品清理/家具是调宿、退宿公共字段，退宿发生后随最新操作放退宿信息
+// 物品清理/家具是调宿、退宿公共字段，办过调宿/退宿任一即展示（归物品与门禁分组）
 const showTransferDetail = computed(() => !!(detail.value.has_transfer_history || detail.value.biz_type === 'transfer'));
 const showCheckoutDetail = computed(() => !!(detail.value.check_out_at || detail.value.biz_type === 'checkout'));
+// 门禁系统统一展示：退宿态=已取消/未取消（门禁处理 access_action），正常态=已授权/未授权（门禁授权 access_control）
+const accessSystemLabel = computed(() => {
+    const d = detail.value || {};
+    if (d.check_out_at || d.biz_type === 'checkout') {
+        if (d.access_action === 'cancel') return '已取消';
+        if (d.access_action === 'keep') return '未取消';
+    }
+    return d.access_control === 'authorized' ? '已授权' : d.access_control === 'unauthorized' ? '未授权' : '—';
+});
 async function openDetail(record) {
     const res = await accommodationApi.show(record.id);
     detail.value = res.data || {};
@@ -654,6 +646,7 @@ async function openEdit(record) {
     editId.value = d.id;
     formTitle.value = '编辑住宿信息';
     resetPersonForm();
+    hasTransferHistory.value = !!d.has_transfer_history; // 退宿后 biz_type 变 checkout，仍凭此显示调宿信息分组
     fillPersonForm(d);
     if (personForm.room_id) {
         const room = allRooms.value.find((r) => r.id === personForm.room_id);
