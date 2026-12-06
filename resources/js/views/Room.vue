@@ -89,7 +89,7 @@
             <div class="rg-bar"><i :style="{width: r.beds ? Math.min(100, r.occupied / r.beds * 100) + '%' : '0%'}"></i></div>
             <div class="rg-room-ops">
               <el-button link size="small" type="primary" title="编辑房源" @click.stop="openEdit(r)"><QtIcon name="edit" :size="13" /></el-button>
-              <el-button link size="small" type="danger" title="删除房源" @click.stop="onDelete(r)"><QtIcon name="trash" :size="13" /></el-button>
+              <el-button link size="small" type="primary" title="删除房源" @click.stop="onDelete(r)"><QtIcon name="trash" :size="13" /></el-button>
             </div>
           </div>
         </div>
@@ -484,12 +484,12 @@ onMounted(async () => {
 .rg-stat{background:#fff;border:1px solid var(--line,#ebeef5);border-radius:10px;padding:14px 16px}
 .rg-stat-n{font-size:24px;font-weight:700;line-height:1.1}
 .rg-stat-l{font-size:12px;color:var(--text-muted);margin-top:6px}
-.rg-stat.s-full .rg-stat-n{color:#f56c6c}.rg-stat.s-partial .rg-stat-n{color:#67c23a}
+.rg-stat.s-full .rg-stat-n{color:#e6a23c}.rg-stat.s-partial .rg-stat-n{color:#67c23a}
 .rg-stat.s-empty .rg-stat-n{color:#909399}.rg-stat.s-rate .rg-stat-n{color:var(--primary,#409eff)}
 .rg-legend{display:flex;gap:14px;align-items:center;margin-left:auto;flex-wrap:wrap}
 .rg-legend>span{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-muted)}
 .rg-dot{width:11px;height:11px;border-radius:3px;display:inline-block}
-.rg-dot.s-partial{background:#67c23a}.rg-dot.s-full{background:#f56c6c}
+.rg-dot.s-partial{background:#67c23a}.rg-dot.s-full{background:#e6a23c}
 .rg-dot.s-empty{background:#c0c4cc}
 .rg-floor{margin-bottom:20px}
 .rg-floor-h{display:flex;align-items:center;gap:10px;margin-bottom:10px}
@@ -506,7 +506,7 @@ onMounted(async () => {
 .rg-room .rg-bar i{display:block;height:100%;border-radius:3px}
 .rg-room .rg-gender{position:absolute;top:9px;right:9px;font-size:10px;padding:1px 6px;border-radius:8px}
 .rg-gender.m{background:#e8f2ff;color:#409eff}.rg-gender.f{background:#fdeef5;color:#e65a9e}
-.rg-room.rg-full{background:#fef0f0;border-color:#fbc4c4}.rg-room.rg-full .rg-room-no,.rg-room.rg-full .rg-room-occ{color:#f56c6c}.rg-room.rg-full .rg-bar i{background:#f56c6c}
+.rg-room.rg-full{background:#fdf6ec;border-color:#f5dab1}.rg-room.rg-full .rg-room-no,.rg-room.rg-full .rg-room-occ{color:#e6a23c}.rg-room.rg-full .rg-bar i{background:#e6a23c}
 .rg-room.rg-partial{background:#f0f9eb;border-color:#c2e7b0}.rg-room.rg-partial .rg-room-no,.rg-room.rg-partial .rg-room-occ{color:#67c23a}.rg-room.rg-partial .rg-bar i{background:#67c23a}
 .rg-room.rg-empty .rg-room-no{color:var(--text-primary,#303133)}.rg-room.rg-empty .rg-room-occ{color:#909399}
 .rg-room-ops{display:flex;gap:2px;margin-top:6px;margin-right:-6px;justify-content:flex-end}
