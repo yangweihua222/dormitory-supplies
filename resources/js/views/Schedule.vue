@@ -41,7 +41,7 @@
       <div class="cal-grid">
         <div v-for="day in calendarDays" :key="day.date" class="cal-day" :class="{ 'is-today': day.isToday }">
           <div class="cal-head">
-            <span class="cal-date" @click="openDayDetail(day)">{{ day.dayOfMonth }} 日</span>
+            <span class="cal-date" @click="openDayDetail(day)">{{ day.dayOfMonth }} 日 <i class="cal-week" :class="{ 'is-weekend': day.isWeekend }">{{ day.weekday }}</i></span>
             <span v-if="day.cells.length" class="cal-total" @click="openDayDetail(day)" title="当天排班总人数">共 {{ day.cells.length }} 人</span>
             <span v-if="day.cells.length > 4" class="cal-more" @click="openDayDetail(day)">详情</span>
             <span v-if="!isStaff" class="cal-add" @click="openCreate(day.date)" title="当天新增排班">+</span>
@@ -196,6 +196,8 @@ const calendarDays = computed(() => {
         result.push({
             date: dateStr,
             dayOfMonth: d,
+            weekday: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][dayjs(dateStr).day()],
+            isWeekend: [0, 6].includes(dayjs(dateStr).day()),
             isToday: dayjs(dateStr).isSame(dayjs(), 'day'),
             cells,
         });
@@ -487,6 +489,17 @@ onMounted(() => {
 
 .cal-date:hover {
     color: var(--primary);
+}
+
+.cal-week {
+    font-style: normal;
+    font-size: 11px;
+    margin-left: 2px;
+    color: var(--text-muted);
+}
+
+.cal-week.is-weekend {
+    color: #f56c6c;
 }
 
 .cal-total {
