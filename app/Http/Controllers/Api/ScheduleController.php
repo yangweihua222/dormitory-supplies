@@ -218,16 +218,9 @@ class ScheduleController extends Controller
         $start = Carbon::create($year, $month, 1)->startOfMonth();
         $end = $start->copy()->endOfMonth();
 
-        // 月历按周一开头补齐前后相邻月份的补位格，补位格也要能显示排班
-        $leadDays = $start->dayOfWeekIso - 1; // 周一=1 → 1 号前的空位数
-        $totalCells = $leadDays + $start->daysInMonth;
-        $trailDays = (7 - ($totalCells % 7)) % 7;
-        $gridStart = $start->copy()->subDays($leadDays);
-        $gridEnd = $end->copy()->addDays($trailDays);
-
         $user = $request->user();
         $query = Schedule::with(['user', 'shift'])
-            ->whereBetween('date', [$gridStart->format('Y-m-d'), $gridEnd->format('Y-m-d')]);
+            ->whereBetween('date', [$start->format('Y-m-d'), $end->format('Y-m-d')]);
 
         // 月历同样按数据范围：工作人员只看自己，管理员与主管看全部
         if ($user->identity === Identity::Staff) {
@@ -238,7 +231,7 @@ class ScheduleController extends Controller
             ->groupBy(fn ($s) => $s->date->format('Y-m-d'));
 
         $days = [];
-        for ($date = $gridStart->copy(); $date->lte($gridEnd); $date->addDay()) {
+        for ($date = $start->copy(); $date->lte($end); $date->addDay()) {
             $dateStr = $date->format('Y-m-d');
             $daySchedules = $schedules->get($dateStr, collect());
             $sorted = $daySchedules->sortBy(fn ($s) => $s->shift->check_in_time)->values();

@@ -36,34 +36,27 @@
       <span v-if="isStaff" class="staff-hint">排班由管理员统一安排，如需调整请联系管理员</span>
     </div>
 
-    <!-- 日历主视图（月历形式：周一开头按星期对齐，表头彩条+每日彩条，周末橙色） -->
+    <!-- 日历主视图：点条目编辑、点"+"新增(带入当天日期)、点日期/详情/总人数展开当天全部 -->
     <div class="qt-table-wrap" v-loading="loading">
-      <div class="cal-weekbar">
-        <div v-for="(w, i) in weekHeads" :key="'w' + i" class="cal-wb"
-          :class="i === 6 ? 'is-sun' : (i === 5 ? 'is-sat' : '')">{{ w }}</div>
-      </div>
       <div class="cal-grid">
-        <div v-for="day in gridDays" :key="day.date" class="cal-day"
-          :class="{ 'is-today': day.isToday && day.inMonth, 'is-weekend': day.isWeekend && day.inMonth, 'is-out': !day.inMonth }">
-          <div class="cal-strip" :class="!day.inMonth ? 'is-out' : (day.isWeekend ? (day.dayOfWeek === 0 ? 'is-sun' : 'is-sat') : '')">
-            <span class="cal-daynum" @click="openDayDetail(day)">{{ day.inMonth ? day.dayOfMonth : day.monthLabel }}</span>
+        <div v-for="day in calendarDays" :key="day.date" class="cal-day" :class="{ 'is-today': day.isToday }">
+          <div class="cal-head">
+            <span class="cal-date" @click="openDayDetail(day)">{{ day.dayOfMonth }} 日 <i class="cal-week" :class="{ 'is-weekend': day.isWeekend }">{{ day.weekday }}</i></span>
             <span v-if="day.cells.length" class="cal-total" @click="openDayDetail(day)" title="当天排班总人数">共 {{ day.cells.length }} 人</span>
-            <span v-if="!isStaff && day.inMonth" class="cal-add" @click="openCreate(day.date)" title="当天新增排班">+</span>
+            <span v-if="day.cells.length > 4" class="cal-more" @click="openDayDetail(day)">详情</span>
+            <span v-if="!isStaff" class="cal-add" @click="openCreate(day.date)" title="当天新增排班">+</span>
           </div>
-          <div class="cal-body">
-            <template v-if="day.cells.length">
-              <div v-for="cell in day.cells.slice(0, 4)" :key="cell.id" class="cal-cell"
-                @click="(!day.inMonth || isStaff) ? openDayDetail(day) : openEdit(cell, day.date)">
-                <span class="cal-name">{{ cell.username }}</span>
-                <span class="cal-shift">{{ cell.shift_name }}</span>
-                <el-tag :type="cell.status === 'leave' ? 'warning' : 'success'" size="small" disable-transitions>
-                  {{ cell.status === 'leave' ? '请假' : '正常' }}
-                </el-tag>
-              </div>
-              <div v-if="day.cells.length > 4" class="cal-more" @click="openDayDetail(day)">详情</div>
-            </template>
-            <div v-else class="cal-cell cal-empty">—</div>
-          </div>
+          <template v-if="day.cells.length">
+            <div v-for="cell in day.cells.slice(0, 4)" :key="cell.id" class="cal-cell"
+              @click="isStaff ? openDayDetail(day) : openEdit(cell, day.date)">
+              <span class="cal-name">{{ cell.username }}</span>
+              <span class="cal-shift">{{ cell.shift_name }}</span>
+              <el-tag :type="cell.status === 'leave' ? 'warning' : 'success'" size="small" disable-transitions>
+                {{ cell.status === 'leave' ? '请假' : '正常' }}
+              </el-tag>
+            </div>
+          </template>
+          <div v-else class="cal-cell cal-empty">—</div>
         </div>
       </div>
     </div>
@@ -187,46 +180,30 @@ const shifts = ref([]);
 const days = ref([]);
 const query = reactive({ month: dayjs().format('YYYY-MM'), user_id: '', shift_id: '' });
 
-// 接口返回的按日排班映射（后端已返回补位格范围的日期）
-const daysMap = computed(() => new Map((days.value || []).map((d) => [d.date, d.cells])));
-
-// 整张月历网格：上月补位格 + 当月每天 + 次月补位格（周一开头，按星期对齐）
-const gridDays = computed(() => {
+// 日历格子：当月每天 + 按人员/班次筛选后的排班条目
+const calendarDays = computed(() => {
     if (!query.month) return [];
-    const monthStart = dayjs(`${query.month}-01`);
-    const daysInMonth = monthStart.daysInMonth();
-    const lead = (monthStart.day() + 6) % 7;
-    const trail = (7 - ((lead + daysInMonth) % 7)) % 7;
-
-    const buildDay = (d, inMonth) => {
-        const dateStr = d.format('YYYY-MM-DD');
-        const dow = d.day(); // 0=周日
-        const raw = daysMap.value.get(dateStr) || [];
-        return {
-            date: dateStr,
-            dayOfMonth: d.date(),
-            monthLabel: `${d.month() + 1}月${d.date()}日`,
-            dayOfWeek: dow,
-            isWeekend: [0, 6].includes(dow),
-            isToday: d.isSame(dayjs(), 'day'),
-            inMonth,
-            cells: raw.filter((c) =>
-                (!query.user_id || c.user_id === query.user_id) &&
-                (!query.shift_id || c.shift_id === query.shift_id)
-            ),
-        };
-    };
-
+    const daysInMonth = dayjs(`${query.month}-01`).daysInMonth();
+    const map = new Map((days.value || []).map((d) => [d.date, d.cells]));
     const result = [];
-    for (let i = lead - 1; i >= 0; i--) result.push(buildDay(monthStart.subtract(i, 'day'), false));
-    for (let d = 1; d <= daysInMonth; d++) result.push(buildDay(monthStart.date(d), true));
-    const monthEnd = monthStart.endOf('month');
-    for (let i = 1; i <= trail; i++) result.push(buildDay(monthEnd.add(i, 'day'), false));
+    for (let d = 1; d <= daysInMonth; d++) {
+        const dateStr = `${query.month}-${String(d).padStart(2, '0')}`;
+        const raw = map.get(dateStr) || [];
+        const cells = raw.filter((c) =>
+            (!query.user_id || c.user_id === query.user_id) &&
+            (!query.shift_id || c.shift_id === query.shift_id)
+        );
+        result.push({
+            date: dateStr,
+            dayOfMonth: d,
+            weekday: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][dayjs(dateStr).day()],
+            isWeekend: [0, 6].includes(dayjs(dateStr).day()),
+            isToday: dayjs(dateStr).isSame(dayjs(), 'day'),
+            cells,
+        });
+    }
     return result;
 });
-
-// 表头：周一开头（与纸质月历一致）
-const weekHeads = ['一', '二', '三', '四', '五', '六', '日'];
 
 async function load() {
     if (!query.month) return;
@@ -284,8 +261,7 @@ async function loadOptions() {
 const dayDialog = reactive({ visible: false, date: '', title: '', cells: [] });
 function openDayDetail(day) {
     dayDialog.date = day.date;
-    const label = day.inMonth ? `${day.dayOfMonth} 日` : day.monthLabel;
-    dayDialog.title = `${label}排班详情（共 ${day.cells.length} 人）`;
+    dayDialog.title = `${day.dayOfMonth} 日排班详情（共 ${day.cells.length} 人）`;
     dayDialog.cells = day.cells;
     dayDialog.visible = true;
 }
@@ -476,27 +452,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* 表头条（周一~周日）：工作日蓝、周六橙、周日红 */
-.cal-weekbar {
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 8px;
-    padding: 12px 12px 0;
-}
-
-.cal-wb {
-    text-align: center;
-    color: #fff;
-    font-size: 13px;
-    font-weight: 600;
-    padding: 6px 0;
-    border-radius: 6px 6px 0 0;
-    background: #5f9fd6;
-}
-
-.cal-wb.is-sat { background: #f0a44a; }
-.cal-wb.is-sun { background: #e88b7d; }
-
 .cal-grid {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
@@ -507,93 +462,78 @@ onMounted(() => {
 .cal-day {
     border: 1px solid var(--border);
     border-radius: 6px;
-    min-height: 148px;
-    padding: 0;
+    height: 148px;
+    padding: 6px;
     background: #fff;
-    display: flex;
-    flex-direction: column;
+    overflow: hidden;
 }
-
-/* 周末底色微暖（仿纸质月历周末米色） */
-.cal-day.is-weekend { background: #fffaf2; }
 
 .cal-day.is-today {
     border-color: var(--primary);
-    box-shadow: inset 0 0 0 1px var(--primary);
+    background: #f0f7ff;
 }
 
-/* 相邻月份补位格：整体灰调、虚线框，条目只读展示 */
-.cal-day.is-out { border-style: dashed; }
-
-.cal-strip.is-out {
-    background: #d6dae1;
-    color: #7a8699;
-}
-
-.cal-day.is-out .cal-daynum {
-    font-size: 12px;
-    font-weight: 500;
-}
-
-.cal-day.is-out .cal-cell { background: #f5f6f8; }
-
-/* 每日彩条：工作日蓝、周六橙、周日红（与表头呼应） */
-.cal-strip {
+.cal-head {
     display: flex;
     align-items: center;
-    gap: 5px;
-    padding: 5px 8px;
-    background: #5f9fd6;
-    color: #fff;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.cal-date {
+    font-size: 12px;
+    color: var(--text-muted);
+    cursor: pointer;
     flex-shrink: 0;
 }
 
-.cal-strip.is-sat { background: #f0a44a; }
-.cal-strip.is-sun { background: #e88b7d; }
-
-.cal-daynum {
-    font-size: 16px;
-    font-weight: 700;
-    line-height: 1;
-    cursor: pointer;
+.cal-date:hover {
+    color: var(--primary);
 }
 
-.cal-daynum:hover { text-decoration: underline; }
+.cal-week {
+    font-style: normal;
+    font-size: 11px;
+    margin-left: 2px;
+    color: var(--text-muted);
+}
+
+.cal-week.is-weekend {
+    color: #f56c6c;
+}
 
 .cal-total {
     font-size: 11px;
+    color: var(--text-muted);
     margin-left: auto;
     white-space: nowrap;
     cursor: pointer;
-    opacity: 0.95;
 }
 
-.cal-total:hover { text-decoration: underline; }
+.cal-total:hover {
+    color: var(--primary);
+}
 
 .cal-more {
     font-size: 11px;
     color: var(--primary);
+    background: #e8f3ff;
+    border-radius: 8px;
+    padding: 0 5px;
     cursor: pointer;
-    padding: 2px 4px 0;
-    align-self: flex-start;
+    flex-shrink: 0;
 }
-
-.cal-more:hover { text-decoration: underline; }
 
 .cal-add {
     font-size: 15px;
     line-height: 1;
+    color: var(--text-muted);
     cursor: pointer;
     padding: 0 2px;
-    opacity: 0.9;
 }
 
-.cal-add:hover { opacity: 1; }
-
-.cal-body {
-    padding: 6px;
-    flex: 1;
-    min-height: 0;
+.cal-add:hover {
+    color: var(--primary);
 }
 
 .cal-cell {
