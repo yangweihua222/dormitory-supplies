@@ -43,7 +43,9 @@
           :class="i === 6 ? 'is-sun' : (i === 5 ? 'is-sat' : '')">{{ w }}</div>
       </div>
       <div class="cal-grid">
-        <div v-for="n in leadingBlanks" :key="'b' + n" class="cal-day cal-blank"></div>
+        <div v-for="d in leadingDays" :key="'b' + d.date" class="cal-day cal-blank">
+          <span class="cal-blank-date">{{ d.label }}</span>
+        </div>
         <div v-for="day in calendarDays" :key="day.date" class="cal-day"
           :class="{ 'is-today': day.isToday, 'is-weekend': day.isWeekend }">
           <div class="cal-strip" :class="day.isWeekend ? (day.dayOfWeek === 0 ? 'is-sun' : 'is-sat') : ''">
@@ -66,6 +68,9 @@
             </template>
             <div v-else class="cal-cell cal-empty">—</div>
           </div>
+        </div>
+        <div v-for="d in trailingDays" :key="'t' + d.date" class="cal-day cal-blank">
+          <span class="cal-blank-date">{{ d.label }}</span>
         </div>
       </div>
     </div>
@@ -218,10 +223,26 @@ const calendarDays = computed(() => {
 
 // 表头：周一开头（与纸质月历一致）
 const weekHeads = ['一', '二', '三', '四', '五', '六', '日'];
-// 1 号前面的空格数：周一开头的列索引 = (周日为 0 的索引 + 6) % 7
-const leadingBlanks = computed(() => {
-    if (!query.month) return 0;
-    return (dayjs(`${query.month}-01`).day() + 6) % 7;
+// 1 号前面的空位：周一开头的列数 = (周日为 0 的索引 + 6) % 7，显示上月末尾日期（灰色）
+const leadingDays = computed(() => {
+    if (!query.month) return [];
+    const count = (dayjs(`${query.month}-01`).day() + 6) % 7;
+    const start = dayjs(`${query.month}-01`).subtract(count, 'day');
+    return Array.from({ length: count }, (_, i) => {
+        const d = start.add(i, 'day');
+        return { date: d.format('YYYY-MM-DD'), label: `${d.month() + 1}月${d.date()}日` };
+    });
+});
+// 月末之后的空位：显示次月开头的日期（灰色），补齐最后一行
+const trailingDays = computed(() => {
+    if (!query.month) return [];
+    const total = leadingDays.value.length + dayjs(`${query.month}-01`).daysInMonth();
+    const count = (7 - (total % 7)) % 7;
+    const end = dayjs(`${query.month}-01`).endOfMonth();
+    return Array.from({ length: count }, (_, i) => {
+        const d = end.add(i + 1, 'day');
+        return { date: d.format('YYYY-MM-DD'), label: `${d.month() + 1}月${d.date()}日` };
+    });
 });
 
 async function load() {
@@ -502,10 +523,9 @@ onMounted(() => {
 .cal-day {
     border: 1px solid var(--border);
     border-radius: 6px;
-    height: 148px;
+    min-height: 148px;
     padding: 0;
     background: #fff;
-    overflow: hidden;
     display: flex;
     flex-direction: column;
 }
@@ -518,10 +538,16 @@ onMounted(() => {
     box-shadow: inset 0 0 0 1px var(--primary);
 }
 
-/* 1 号前的空白格 */
+/* 上月/次月补位格：虚线框 + 灰色日期 */
 .cal-day.cal-blank {
     border-style: dashed;
     background: transparent;
+}
+
+.cal-blank-date {
+    padding: 6px 8px 0;
+    font-size: 11px;
+    color: #c0c4cc;
 }
 
 /* 每日彩条：工作日蓝、周六橙、周日红（与表头呼应） */
@@ -586,7 +612,6 @@ onMounted(() => {
     padding: 6px;
     flex: 1;
     min-height: 0;
-    overflow: hidden;
 }
 
 .cal-cell {
