@@ -38,25 +38,47 @@
 
     <!-- 日历主视图：点条目编辑、点"+"新增(带入当天日期)、点日期/详情/总人数展开当天全部 -->
     <div class="qt-table-wrap" v-loading="loading">
-      <div class="cal-grid">
-        <div v-for="day in calendarDays" :key="day.date" class="cal-day" :class="{ 'is-today': day.isToday }">
-          <div class="cal-head">
-            <span class="cal-date" @click="openDayDetail(day)">{{ day.dayOfMonth }} 日 <i class="cal-week" :class="{ 'is-weekend': day.isWeekend }">{{ day.weekday }}</i></span>
-            <span v-if="day.cells.length" class="cal-total" @click="openDayDetail(day)" title="当天排班总人数">共 {{ day.cells.length }} 人</span>
-            <span v-if="day.cells.length > 4" class="cal-more" @click="openDayDetail(day)">详情</span>
-            <span v-if="!isStaff" class="cal-add" @click="openCreate(day.date)" title="当天新增排班">+</span>
-          </div>
-          <template v-if="day.cells.length">
-            <div v-for="cell in day.cells.slice(0, 4)" :key="cell.id" class="cal-cell"
-              @click="isStaff ? openDayDetail(day) : openEdit(cell, day.date)">
-              <span class="cal-name">{{ cell.username }}</span>
-              <span class="cal-shift">{{ cell.shift_name }}</span>
-              <el-tag :type="cell.status === 'leave' ? 'warning' : 'success'" size="small" disable-transitions>
-                {{ cell.status === 'leave' ? '请假' : '正常' }}
-              </el-tag>
+      <div class="cal-sheet">
+        <!-- 纸本月历页头：年份 + 月份 -->
+        <div class="cal-title">
+          <span class="cal-title-year">{{ monthYear }}</span>
+          <span class="cal-title-month">{{ monthLabel }}</span>
+          <span class="cal-title-sub">本月排班</span>
+        </div>
+        <!-- 星期表头：一~五蓝、六橙、日橙红 -->
+        <div class="cal-weekbar">
+          <span v-for="(w, i) in weekHeads" :key="w.cn" class="cal-wkh"
+            :class="i === 5 ? 'is-sat' : (i === 6 ? 'is-sun' : '')">
+            <em>{{ w.cn }}</em><i>{{ w.en }}</i>
+          </span>
+        </div>
+        <div class="cal-grid">
+          <!-- 1 号前的空位：纯空白格，不显示任何日期与数据 -->
+          <div v-for="n in leadingBlanks" :key="'blank-' + n" class="cal-day cal-blank"></div>
+          <div v-for="day in calendarDays" :key="day.date" class="cal-day" :class="{ 'is-today': day.isToday }">
+            <div class="cal-strip" :class="day.dayOfWeek === 0 ? 'is-sun' : (day.dayOfWeek === 6 ? 'is-sat' : 'is-week')">
+              <span class="cal-daynum" @click="openDayDetail(day)">{{ String(day.dayOfMonth).padStart(2, '0') }}</span>
+              <span class="cal-strip-right">
+                <span v-if="day.cells.length" class="cal-total" @click="openDayDetail(day)" title="当天排班总人数">共 {{ day.cells.length }} 人</span>
+                <span v-if="!isStaff" class="cal-add" @click="openCreate(day.date)" title="当天新增排班">+</span>
+              </span>
             </div>
-          </template>
-          <div v-else class="cal-cell cal-empty">—</div>
+            <div class="cal-body">
+              <template v-if="day.cells.length">
+                <div v-for="cell in day.cells.slice(0, 4)" :key="cell.id" class="cal-cell"
+                  @click="isStaff ? openDayDetail(day) : openEdit(cell, day.date)">
+                  <span class="cal-name">{{ cell.username }}</span>
+                  <span class="cal-shift">{{ cell.shift_name }}</span>
+                  <el-tag :type="cell.status === 'leave' ? 'warning' : 'success'" size="small" disable-transitions>
+                    {{ cell.status === 'leave' ? '请假' : '正常' }}
+                  </el-tag>
+                </div>
+                <div v-if="day.cells.length > 4" class="cal-more" @click="openDayDetail(day)">
+                  还有 {{ day.cells.length - 4 }} 人 · 详情
+                </div>
+              </template>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -196,6 +218,7 @@ const calendarDays = computed(() => {
         result.push({
             date: dateStr,
             dayOfMonth: d,
+            dayOfWeek: dayjs(dateStr).day(),
             weekday: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][dayjs(dateStr).day()],
             isWeekend: [0, 6].includes(dayjs(dateStr).day()),
             isToday: dayjs(dateStr).isSame(dayjs(), 'day'),
@@ -203,6 +226,22 @@ const calendarDays = computed(() => {
         });
     }
     return result;
+});
+
+// 纸本月历表头：周一开头（与纸质月历一致）
+const weekHeads = [
+    { cn: '一', en: 'Mon' }, { cn: '二', en: 'Tue' }, { cn: '三', en: 'Wed' },
+    { cn: '四', en: 'Thu' }, { cn: '五', en: 'Fri' }, { cn: '六', en: 'Sat' }, { cn: '日', en: 'Sun' },
+];
+// 1 号前面的空位数量：周一为第一列时 (day() + 6) % 7
+const leadingBlanks = computed(() => {
+    if (!query.month) return 0;
+    return (dayjs(`${query.month}-01`).day() + 6) % 7;
+});
+const monthYear = computed(() => (query.month || '').slice(0, 4));
+const monthLabel = computed(() => {
+    const m = Number((query.month || '').slice(5, 7));
+    return m ? `${m}月` : '';
 });
 
 async function load() {
@@ -452,88 +491,177 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/* ===== 纸本月历外观 ===== */
+.cal-sheet {
+    flex: 1;
+    margin: -14px -18px;
+    padding-bottom: 14px;
+    border-radius: 6px;
+    background: #edf4fa;
+    overflow: auto;
+}
+
+.cal-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 14px 20px 10px;
+    background: linear-gradient(180deg, #dbeaf7 0%, #edf4fa 100%);
+}
+
+.cal-title-year {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #b3ccdf;
+}
+
+.cal-title-month {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: #1f5f9e;
+}
+
+.cal-title-sub {
+    font-size: 12px;
+    color: #8aa6bd;
+    margin-left: 2px;
+}
+
+.cal-weekbar {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 8px;
+    padding: 0 12px 8px;
+}
+
+.cal-wkh {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    background: #2e75b6;
+    color: #fff;
+    font-size: 12px;
+    padding: 4px 8px;
+    border-radius: 3px;
+}
+
+.cal-wkh em {
+    font-style: normal;
+    font-weight: 600;
+}
+
+.cal-wkh i {
+    font-style: normal;
+    font-size: 10px;
+    opacity: .8;
+}
+
+.cal-wkh.is-sat {
+    background: #e8a33d;
+}
+
+.cal-wkh.is-sun {
+    background: #e07b52;
+}
+
 .cal-grid {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
     gap: 8px;
-    padding: 12px;
+    padding: 0 12px;
+    align-items: stretch;
 }
 
 .cal-day {
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    height: 148px;
-    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    min-height: 130px;
     background: #fff;
+    border: 1px solid #cfe0ef;
+    border-radius: 3px;
     overflow: hidden;
 }
 
-.cal-day.is-today {
-    border-color: var(--primary);
-    background: #f0f7ff;
+/* 1 号前的空位：纯空白，不放任何日期/数据 */
+.cal-day.cal-blank {
+    background: transparent;
+    border: 1px dashed #dbe7f2;
 }
 
-.cal-head {
+.cal-day.is-today {
+    border-color: #2e75b6;
+    box-shadow: 0 0 0 2px rgba(46, 117, 182, .18);
+}
+
+/* 日期彩条：工作日蓝 / 周六橙 / 周日橙红 */
+.cal-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 3px 8px;
+    background: #2e75b6;
+    color: #fff;
+}
+
+.cal-strip.is-sat {
+    background: #e8a33d;
+}
+
+.cal-strip.is-sun {
+    background: #e07b52;
+}
+
+.cal-daynum {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 20px;
+    letter-spacing: .5px;
+    cursor: pointer;
+}
+
+.cal-strip-right {
     display: flex;
     align-items: center;
     gap: 6px;
-    margin-bottom: 6px;
-}
-
-.cal-date {
-    font-size: 12px;
-    color: var(--text-muted);
-    cursor: pointer;
-    flex-shrink: 0;
-}
-
-.cal-date:hover {
-    color: var(--primary);
-}
-
-.cal-week {
-    font-style: normal;
-    font-size: 11px;
-    margin-left: 2px;
-    color: var(--text-muted);
-}
-
-.cal-week.is-weekend {
-    color: #f56c6c;
+    flex: none;
 }
 
 .cal-total {
     font-size: 11px;
-    color: var(--text-muted);
-    margin-left: auto;
+    color: #eaf3fb;
     white-space: nowrap;
     cursor: pointer;
 }
 
 .cal-total:hover {
-    color: var(--primary);
-}
-
-.cal-more {
-    font-size: 11px;
-    color: var(--primary);
-    background: #e8f3ff;
-    border-radius: 8px;
-    padding: 0 5px;
-    cursor: pointer;
-    flex-shrink: 0;
+    color: #fff;
+    text-decoration: underline;
 }
 
 .cal-add {
-    font-size: 15px;
-    line-height: 1;
-    color: var(--text-muted);
+    width: 16px;
+    height: 16px;
+    line-height: 15px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .24);
+    color: #fff;
+    font-size: 13px;
+    text-align: center;
     cursor: pointer;
-    padding: 0 2px;
 }
 
 .cal-add:hover {
-    color: var(--primary);
+    background: rgba(255, 255, 255, .45);
+}
+
+/* 条目区：淡蓝横纹，仿纸质月历书写线 */
+.cal-body {
+    flex: 1;
+    padding: 4px 5px 5px;
+    background-image: repeating-linear-gradient(180deg, transparent 0, transparent 21px, #eef4fa 21px, #eef4fa 22px);
 }
 
 .cal-cell {
@@ -541,17 +669,30 @@ onMounted(() => {
     align-items: center;
     gap: 6px;
     font-size: 12px;
-    height: 24px;
-    padding: 0 6px;
-    border-radius: 4px;
-    background: var(--bg-soft);
-    margin-bottom: 3px;
+    height: 22px;
+    padding: 0 5px;
+    border-radius: 3px;
+    background: #eaf2fa;
+    margin-bottom: 2px;
     overflow: hidden;
     cursor: pointer;
 }
 
 .cal-cell:hover {
-    background: #e8f3ff;
+    background: #d9e8f7;
+}
+
+.cal-more {
+    margin-top: 2px;
+    padding: 2px 0;
+    font-size: 11px;
+    color: #2e75b6;
+    text-align: center;
+    cursor: pointer;
+}
+
+.cal-more:hover {
+    text-decoration: underline;
 }
 
 .cal-cell :deep(.el-tag) {
@@ -579,6 +720,7 @@ onMounted(() => {
     justify-content: center;
     cursor: default;
 }
+
 
 .day-list {
     max-height: 420px;
