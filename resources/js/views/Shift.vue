@@ -27,7 +27,7 @@
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" min-width="150" />
         <el-table-column prop="updated_at" label="修改时间" min-width="150" />
-        <el-table-column label="操作" width="130" fixed="right">
+        <el-table-column label="操作" width="170" fixed="right">
           <template #default="{ row }">
             <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
             <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
