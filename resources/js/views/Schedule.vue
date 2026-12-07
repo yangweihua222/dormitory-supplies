@@ -559,7 +559,7 @@ onMounted(() => {
 }
 
 .cal-wkh.is-sat {
-    background: #e8a33d;
+    background: #e07b52;
 }
 
 .cal-wkh.is-sun {
@@ -610,8 +610,9 @@ onMounted(() => {
     background: #e8a33d;
 }
 
+/* 周日日期条与周六同色，不用红色 */
 .cal-strip.is-sun {
-    background: #e07b52;
+    background: #e8a33d;
 }
 
 .cal-daynum {
