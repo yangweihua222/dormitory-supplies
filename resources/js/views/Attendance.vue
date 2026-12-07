@@ -42,23 +42,12 @@
         <el-table-column prop="date" label="日期" min-width="110" />
         <el-table-column prop="username" label="签到人" min-width="110" />
         <el-table-column prop="shift_name" label="班次名称" min-width="130" />
-        <el-table-column prop="plan_check_in" label="计划签到" min-width="110" />
-        <el-table-column prop="plan_check_out" label="计划签退" min-width="150" />
         <el-table-column prop="check_in_at" label="签到时间" min-width="150" />
         <el-table-column prop="check_out_at" label="签退时间" min-width="150" />
-        <el-table-column label="统计" min-width="200">
+        <el-table-column label="状态" min-width="200">
           <template #default="{ row }">
             <span v-if="row.late_minutes > 0" class="qt-tag qt-tag-warning" style="margin-right:6px;">迟到 {{ row.late_minutes }} 分钟</span>
             <span v-if="row.early_leave_minutes > 0" class="qt-tag qt-tag-warning" style="margin-right:6px;">早退 {{ row.early_leave_minutes }} 分钟</span>
-            <span v-if="row.status === 'normal'" class="qt-tag qt-tag-success">正常</span>
-            <span v-if="row.status === 'absent'" class="qt-tag qt-tag-danger">缺卡</span>
-            <span v-if="row.status === 'leave'" class="qt-tag qt-tag-info">请假</span>
-            <span v-if="row.status === 'pending'" class="qt-tag">未签到</span>
-            <span v-if="row.status === 'not_out'" class="qt-tag qt-tag-warning">未签退</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" min-width="120">
-          <template #default="{ row }">
             <el-tag :type="statusTagType(row.status)" disable-transitions>{{ row.status_label }}</el-tag>
           </template>
         </el-table-column>
