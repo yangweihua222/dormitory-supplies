@@ -530,11 +530,12 @@ async function onRoomChange() {
     } catch { bedOptions.value = []; }
 }
 
-// 住宿状态可选项（下拉只给三项；已退宿为客观派生展示，不作为手选值）
+// 住宿状态可选项；已退宿仅用于回显历史记录，禁止手动选择
 const stayStatusOptions = [
     { value: 'pending_checkin', label: '待入住' },
     { value: 'normal', label: '已入住' },
     { value: 'pending_checkout', label: '待退宿' },
+    { value: 'moved_out', label: '已退宿', disabled: true },
 ];
 
 // 编辑时：办过调宿 / 办过退宿的记录才展示对应分组（与详情一致）
