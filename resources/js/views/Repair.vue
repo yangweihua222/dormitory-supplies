@@ -32,42 +32,44 @@
     <!-- 列表 -->
     <div class="qt-table-wrap">
       <el-table :data="rows" v-loading="loading" style="width:100%">
-        <el-table-column prop="report_date" label="日期" min-width="110" />
-        <el-table-column prop="location" label="报修地点" min-width="120" />
-        <el-table-column label="报修类别" min-width="100">
+        <el-table-column prop="report_date" label="日期" min-width="80" />
+        <el-table-column prop="location" label="报修地点" min-width="85" />
+        <el-table-column label="报修类别" min-width="70">
           <template #default="{ row }">
             <el-tag type="info" disable-transitions>{{ row.category_label }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="sub_category" label="报修项目" min-width="150" />
-        <el-table-column prop="description" label="问题描述" min-width="200" show-overflow-tooltip>
+        <el-table-column prop="sub_category" label="报修项目" min-width="90" />
+        <el-table-column prop="description" label="问题描述" min-width="120" show-overflow-tooltip>
           <template #default="{ row }"><span>{{ row.description || '—' }}</span></template>
         </el-table-column>
-        <el-table-column prop="repair_date" label="维修日期" min-width="110">
+        <el-table-column prop="repair_date" label="维修日期" min-width="85">
           <template #default="{ row }"><span>{{ row.repair_date || '—' }}</span></template>
         </el-table-column>
-        <el-table-column prop="appoint_text" label="预约时间" min-width="130">
+        <el-table-column prop="appoint_text" label="预约时间" min-width="105">
           <template #default="{ row }"><span>{{ row.appoint_text || '—' }}</span></template>
         </el-table-column>
-        <el-table-column prop="agree_text" label="同意代修" min-width="100" />
-        <el-table-column prop="contact" label="报修人联系方式" min-width="140" />
-        <el-table-column prop="report_text" label="上报平台" min-width="100" />
-        <el-table-column label="跟修人" min-width="100">
+        <el-table-column prop="agree_text" label="同意代修" min-width="75" />
+        <el-table-column prop="contact" label="报修人联系方式" min-width="115" />
+        <el-table-column prop="report_text" label="上报平台" min-width="75" />
+        <el-table-column label="跟修人" min-width="75">
           <template #default="{ row }"><span>{{ row.follower || '—' }}</span></template>
         </el-table-column>
-        <el-table-column label="维修情况" min-width="100">
+        <el-table-column label="维修情况" min-width="80">
           <template #default="{ row }">
             <el-tag :type="row.repair_status_type" disable-transitions>{{ row.repair_status_label }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="created_at" label="创建时间" min-width="150" />
-        <el-table-column prop="updated_at" label="修改时间" min-width="150" />
-        <el-table-column label="操作" width="130" fixed="right">
+        <el-table-column prop="created_at" label="创建时间" min-width="115" />
+        <el-table-column prop="updated_at" label="修改时间" min-width="115" />
+        <el-table-column label="操作" width="110" fixed="right">
           <template #default="{ row }">
-            <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-            <a class="qt-link" :class="{ danger: !isFollower, muted: isFollower }" @click="onDelete(row)">
-              <QtIcon name="trash" :size="13" /> 删除
-            </a>
+            <div class="row-actions">
+              <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+              <a class="qt-link" :class="{ danger: !isFollower, muted: isFollower }" @click="onDelete(row)">
+                <QtIcon name="trash" :size="13" /> 删除
+              </a>
+            </div>
           </template>
         </el-table-column>
         <template #empty><el-empty description="暂无报修记录" /></template>
@@ -86,7 +88,7 @@
       <el-alert v-if="restrictTip" :title="restrictTip" type="warning" :closable="false" show-icon
         style="margin-bottom:14px;" />
 
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
+      <el-form ref="formRef" class="repair-form" :model="form" :rules="rules" label-width="130px" label-position="left">
         <div class="form-grid-2">
           <el-form-item label="报修日期" prop="report_date" :class="{ 'is-locked': lockOthers }">
             <el-date-picker v-model="form.report_date" type="date" value-format="YYYY-MM-DD"
@@ -371,8 +373,20 @@ onMounted(async () => {
 <style scoped>
 .form-grid-2 {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 0 16px;
+}
+.row-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 12px;
+    white-space: nowrap;
+}
+.repair-form :deep(.el-form-item__label) {
+    justify-content: flex-start;
+    text-align: left;
+    white-space: nowrap;
 }
 .field-tip {
     margin-left: 10px;
