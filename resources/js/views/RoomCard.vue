@@ -47,8 +47,10 @@
           <el-table-column prop="updated_at" label="修改时间" min-width="150" />
           <el-table-column label="操作" width="130" fixed="right">
             <template #default="{ row }">
-              <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-              <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+              <div class="row-actions">
+                <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+                <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+              </div>
             </template>
           </el-table-column>
           <template #empty><el-empty description="暂无借用记录" /></template>
@@ -90,8 +92,10 @@
           <el-table-column prop="updated_at" label="修改时间" min-width="150" />
           <el-table-column label="操作" width="130" fixed="right">
             <template #default="{ row }">
-              <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-              <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+              <div class="row-actions">
+                <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+                <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+              </div>
             </template>
           </el-table-column>
           <template #empty><el-empty description="暂无代售记录" /></template>
@@ -138,8 +142,10 @@
           <el-table-column prop="updated_at" label="修改时间" min-width="150" />
           <el-table-column label="操作" width="130" fixed="right">
             <template #default="{ row }">
-              <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-              <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+              <div class="row-actions">
+                <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+                <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+              </div>
             </template>
           </el-table-column>
           <template #empty><el-empty description="暂无退宿房卡记录" /></template>
@@ -229,6 +235,16 @@
     </el-dialog>
   </div>
 </template>
+
+<style scoped>
+.row-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 12px;
+  white-space: nowrap;
+}
+</style>
 
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue';
