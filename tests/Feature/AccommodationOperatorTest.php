@@ -98,6 +98,43 @@ class AccommodationOperatorTest extends TestCase
         $this->assertDatabaseHas('accommodations', ['id' => $a->id, 'created_by_name' => $admin->username]);
     }
 
+    public function test_transfer_and_checkout_persist_card_status_and_flow(): void
+    {
+        $admin = $this->adminUser();
+        $r1 = $this->room('1012');
+        $r2 = $this->room('1013');
+        $a = Accommodation::create([
+            'room_id' => $r1->id, 'student_no' => 'CARD1', 'name' => '房卡办理人',
+            'gender' => 'female', 'biz_type' => 'checkin', 'status' => 'living',
+        ]);
+
+        $this->actingAs($admin)->postJson("/api/accommodations/{$a->id}/transfer", [
+            'room_id' => $r2->id, 'check_in_at' => '2026-09-01', 'bed_no' => 1,
+            'card_transferred' => false,
+        ])->assertOk()
+            ->assertJsonPath('data.card_transferred', false)
+            ->assertJsonPath('data.card_transferred_label', '未调');
+
+        $this->actingAs($admin)->postJson("/api/accommodations/{$a->id}/checkout", [
+            'check_out_at' => '2026-10-01', 'card_returned' => true,
+        ])->assertOk()
+            ->assertJsonPath('data.card_returned', true)
+            ->assertJsonPath('data.card_returned_label', '已退')
+            ->assertJsonPath('data.card_transferred_label', '未调');
+
+        $this->assertDatabaseHas('accommodation_flows', [
+            'accommodation_id' => $a->id, 'action' => 'transfer', 'card_transferred' => false,
+        ]);
+        $this->assertDatabaseHas('accommodation_flows', [
+            'accommodation_id' => $a->id, 'action' => 'checkout', 'card_returned' => true,
+        ]);
+
+        $this->actingAs($admin)->getJson("/api/accommodations/{$a->id}")
+            ->assertOk()
+            ->assertJsonPath('data.card_returned_label', '已退')
+            ->assertJsonPath('data.card_transferred_label', '未调');
+    }
+
     public function test_handover_records_current_user(): void
     {
         $admin = $this->adminUser();

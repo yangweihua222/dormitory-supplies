@@ -14,7 +14,7 @@ class AccommodationFlow extends Model
         'accommodation_id', 'student_no', 'name', 'action', 'action_label',
         'room_id', 'room_no', 'from_room_no', 'bed_no', 'action_at', 'operator',
         'is_belongings_cleared', 'furniture_state', 'has_transfer_application',
-        'has_checkout_order', 'remark',
+        'has_checkout_order', 'card_returned', 'card_transferred', 'remark',
     ];
 
     protected $casts = [
@@ -22,6 +22,8 @@ class AccommodationFlow extends Model
         'is_belongings_cleared' => 'boolean',
         'has_transfer_application' => 'boolean',
         'has_checkout_order' => 'boolean',
+        'card_returned' => 'boolean',
+        'card_transferred' => 'boolean',
     ];
 
     public function accommodation(): \Illuminate\Database\Eloquent\Relations\BelongsTo

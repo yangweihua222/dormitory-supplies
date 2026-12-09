@@ -24,6 +24,7 @@ class Accommodation extends Model
         'foreigner_registration', 'mattress', 'bedding', 'access_control',
         'has_checkout_order', 'is_belongings_cleared', 'furniture_state',
         'access_action', 'has_transfer_application',
+        'card_returned', 'card_transferred',
         'is_procedure_done', 'is_handed_over', 'remark',
         // 住宿 xlsx 档案字段（2026-12-04 迁移）
         'student_category', 'student_status', 'grade', 'leave_year', 'contact',
@@ -42,6 +43,8 @@ class Accommodation extends Model
         'has_checkout_order' => 'boolean',
         'is_belongings_cleared' => 'boolean',
         'has_transfer_application' => 'boolean',
+        'card_returned' => 'boolean',
+        'card_transferred' => 'boolean',
         'is_procedure_done' => 'boolean',
         'is_handed_over' => 'boolean',
     ];

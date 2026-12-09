@@ -146,6 +146,7 @@ class AccommodationController extends Controller
             'check_in_at' => ['required', 'date'],
             'bed_no' => ['required', 'integer', 'min:1'],
             'has_transfer_application' => ['nullable', 'boolean'],
+            'card_transferred' => ['nullable', 'boolean'],
             'is_belongings_cleared' => ['nullable', 'boolean'],
             'furniture_state' => ['nullable', 'in:complete,missing,damaged'],
             'remark' => ['nullable', 'string', 'max:500'],
@@ -176,6 +177,7 @@ class AccommodationController extends Controller
                 'remark' => $data['remark'] ?? $accommodation->remark,
                 // 调宿办理字段（精简弹窗）
                 'has_transfer_application' => $data['has_transfer_application'] ?? null,
+                'card_transferred' => $data['card_transferred'] ?? null,
                 'is_belongings_cleared' => $data['is_belongings_cleared'] ?? null,
                 'furniture_state' => $data['furniture_state'] ?? null,
                 'created_by_name' => $operatorName, // 操作人=本次调宿办理人
@@ -189,6 +191,7 @@ class AccommodationController extends Controller
             'room_no' => $result->room?->room_no,
             'bed_no' => $data['bed_no'],
             'has_transfer_application' => $data['has_transfer_application'] ?? null,
+            'card_transferred' => $data['card_transferred'] ?? null,
             'is_belongings_cleared' => $data['is_belongings_cleared'] ?? null,
             'furniture_state' => $data['furniture_state'] ?? null,
             'remark' => $data['remark'] ?? null,
@@ -208,6 +211,7 @@ class AccommodationController extends Controller
             'check_out_at' => ['required', 'date'],
             'access_action' => ['nullable', 'in:cancel,keep'],
             'has_checkout_order' => ['nullable', 'boolean'],
+            'card_returned' => ['nullable', 'boolean'],
             'is_belongings_cleared' => ['nullable', 'boolean'],
             'furniture_state' => ['nullable', 'in:complete,missing,damaged'],
             'remark' => ['nullable', 'string', 'max:500'],
@@ -220,6 +224,7 @@ class AccommodationController extends Controller
             'created_by_name' => $request->user()?->username, // 操作人=本次退宿办理人
             'access_action' => $data['access_action'] ?? null,
             'has_checkout_order' => $data['has_checkout_order'] ?? null,
+            'card_returned' => $data['card_returned'] ?? null,
             'is_belongings_cleared' => $data['is_belongings_cleared'] ?? null,
             'furniture_state' => $data['furniture_state'] ?? null,
             'remark' => $data['remark'] ?? $accommodation->remark,
@@ -274,9 +279,14 @@ class AccommodationController extends Controller
                 'has_checkout_order' => $extra['has_checkout_order'] ?? null,
                 'remark' => $extra['remark'] ?? $a->remark,
             ];
-            // 床位号列是后补的：线上已建旧表可能没有该列，做列存在判断避免写流水失败
+            // 后补列：线上已建旧表可能没有，做列存在判断避免写流水失败
             if (Schema::hasColumn('accommodation_flows', 'bed_no')) {
                 $payload['bed_no'] = $extra['bed_no'] ?? $a->bed_no;
+            }
+            foreach (['card_returned', 'card_transferred'] as $column) {
+                if (Schema::hasColumn('accommodation_flows', $column)) {
+                    $payload[$column] = $extra[$column] ?? null;
+                }
             }
             AccommodationFlow::create($payload);
         } catch (\Throwable $e) {
@@ -361,20 +371,26 @@ class AccommodationController extends Controller
             if ($biz === 'transfer' && ($data['source_id'] ?? null)) {
                 $origin = Accommodation::findOrFail($data['source_id']);
                 $fromRoomNo = $origin->room?->room_no;
-                $origin->fill([
+                $origin->fill($this->existingColumnsOnly([
                     'room_id' => $data['room_id'],
                     'check_in_at' => $data['check_in_at'] ?? $origin->check_in_at,
                     'check_out_at' => null,
                     'biz_type' => 'transfer',
                     'status' => AccommodationStatus::LIVING,
                     'created_by_name' => $operatorName,
-                ])->save();
+                    'has_transfer_application' => $data['has_transfer_application'] ?? null,
+                    'card_transferred' => $data['card_transferred'] ?? null,
+                    'is_belongings_cleared' => $data['is_belongings_cleared'] ?? null,
+                    'furniture_state' => $data['furniture_state'] ?? null,
+                    'remark' => $data['remark'] ?? $origin->remark,
+                ]))->save();
 
                 $origin->refresh();
                 $this->writeFlow($origin, 'transfer', $origin->check_in_at, [
                     'from_room_no' => $fromRoomNo,
                     'room_no' => $origin->room?->room_no,
                     'bed_no' => $origin->bed_no,
+                    'card_transferred' => $data['card_transferred'] ?? null,
                 ]);
 
                 return $origin;
@@ -526,6 +542,7 @@ class AccommodationController extends Controller
             '学生类别', '学生状态', '年级', '离校年度', '联系方式', '学院', '专业', '学制', '班级', '床位标准', '经费来源', '房间类型', '操作人',
             '安全员责任书', '家具确认单', '外国人住宿登记', '床垫', '床品', '门禁系统',
             '住宿协议状态', '手续办理是否完成', '备注', '创建时间', '修改时间',
+            '调宿房卡', '退宿房卡',
         ];
 
         $spreadsheet = new Spreadsheet;
@@ -578,6 +595,8 @@ class AccommodationController extends Controller
                 $row->remark,
                 $row->created_at?->format('Y-m-d H:i'),
                 $row->updated_at?->format('Y-m-d H:i'),
+                is_null($row->card_transferred) ? null : ($row->card_transferred ? '已调' : '未调'),
+                is_null($row->card_returned) ? null : ($row->card_returned ? '已退' : '未退'),
             ];
             foreach ($values as $c => $v) {
                 $sheet->setCellValue($this->colLetter($c + 1).($r + 2), $v);
@@ -838,6 +857,8 @@ class AccommodationController extends Controller
             'bedding' => ['nullable', 'in:purchased,unpurchased'],
             'access_control' => ['nullable', 'in:authorized,unauthorized'],
             'has_checkout_order' => ['nullable', 'boolean'],
+            'card_returned' => ['nullable', 'boolean'],
+            'card_transferred' => ['nullable', 'boolean'],
             'is_belongings_cleared' => ['nullable', 'boolean'],
             'furniture_state' => ['nullable', 'in:complete,missing,damaged'],
             'access_action' => ['nullable', 'in:cancel,keep'],
@@ -932,6 +953,8 @@ class AccommodationController extends Controller
             // 调宿/退宿办理字段通用：这些值只会由调宿/退宿操作产生（对应记录 biz_type
             // 必为 transfer/checkout，前端编辑时原样带回），checkin 记录恒为 null 不受影响
             'has_checkout_order' => $data['has_checkout_order'] ?? null,
+            'card_returned' => $data['card_returned'] ?? null,
+            'card_transferred' => $data['card_transferred'] ?? null,
             'is_belongings_cleared' => $data['is_belongings_cleared'] ?? null,
             'furniture_state' => $data['furniture_state'] ?? null,
             'access_action' => $data['access_action'] ?? null,
@@ -1135,6 +1158,8 @@ class AccommodationController extends Controller
             'access_control_label' => $this->enumLabel($a->access_control, ['authorized' => '已授权', 'unauthorized' => '未授权']),
             'has_checkout_order' => $a->has_checkout_order,
             'has_checkout_order_label' => is_null($a->has_checkout_order) ? null : ($a->has_checkout_order ? '有' : '无'),
+            'card_returned' => $a->card_returned,
+            'card_returned_label' => is_null($a->card_returned) ? null : ($a->card_returned ? '已退' : '未退'),
             'is_belongings_cleared' => $a->is_belongings_cleared,
             'is_belongings_cleared_label' => is_null($a->is_belongings_cleared) ? null : ($a->is_belongings_cleared ? '是' : '否'),
             'furniture_state' => $a->furniture_state,
@@ -1153,6 +1178,8 @@ class AccommodationController extends Controller
             },
             'has_transfer_application' => $a->has_transfer_application,
             'has_transfer_label' => is_null($a->has_transfer_application) ? null : ($a->has_transfer_application ? '有' : '无'),
+            'card_transferred' => $a->card_transferred,
+            'card_transferred_label' => is_null($a->card_transferred) ? null : ($a->card_transferred ? '已调' : '未调'),
             // 是否办过调宿（退宿后 biz_type 变 checkout，仍需据此展示调宿信息分组）
             'has_transfer_history' => $a->has_transfer_history,
             'is_procedure_done' => (bool) $a->is_procedure_done,

@@ -34,12 +34,14 @@
     <el-descriptions v-if="showTransferDetail" title="调宿信息" :column="2" border class="acm-desc">
       <el-descriptions-item label="调宿时间">{{ detail.check_in_at || '—' }}</el-descriptions-item>
       <el-descriptions-item label="调整申请">{{ detail.has_transfer_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="房卡">{{ detail.card_transferred_label || '—' }}</el-descriptions-item>
     </el-descriptions>
 
     <!-- 退宿信息：仅已填退宿时间或办过退宿时展示 -->
     <el-descriptions v-if="showCheckoutDetail" title="退宿信息" :column="2" border class="acm-desc">
       <el-descriptions-item label="退宿时间">{{ detail.check_out_at || '—' }}</el-descriptions-item>
       <el-descriptions-item label="退宿转单">{{ detail.has_checkout_order_label || '—' }}</el-descriptions-item>
+      <el-descriptions-item label="房卡">{{ detail.card_returned_label || '—' }}</el-descriptions-item>
     </el-descriptions>
 
     <!-- 物品与门禁：门禁系统为统一字段（退宿态显示已取消/未取消）；物品清理/家具仅在办过调宿/退宿后出现 -->
@@ -199,6 +201,13 @@
               </el-radio-group>
             </el-form-item>
           </el-col>
+          <el-col :span="12">
+            <el-form-item label="房卡">
+              <el-radio-group v-model="personForm.card_transferred">
+                <el-radio :value="true">已调</el-radio><el-radio :value="false">未调</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
         </template>
 
         <!-- 退宿信息：已填退宿时间或办过退宿的记录展示，编辑时可修改 -->
@@ -213,6 +222,13 @@
             <el-form-item label="退宿转单">
               <el-radio-group v-model="personForm.has_checkout_order">
                 <el-radio :value="true">有</el-radio><el-radio :value="false">无</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="房卡">
+              <el-radio-group v-model="personForm.card_returned">
+                <el-radio :value="true">已退</el-radio><el-radio :value="false">未退</el-radio>
               </el-radio-group>
             </el-form-item>
           </el-col>
@@ -335,6 +351,13 @@
           </el-form-item>
         </el-col>
         <el-col :span="12">
+          <el-form-item label="房卡">
+            <el-radio-group v-model="personForm.card_transferred">
+              <el-radio :value="true">已调</el-radio><el-radio :value="false">未调</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
           <el-form-item label="物品清理完成">
             <el-radio-group v-model="personForm.is_belongings_cleared">
               <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
@@ -373,6 +396,13 @@
           <el-form-item label="退宿转单">
             <el-radio-group v-model="personForm.has_checkout_order">
               <el-radio :value="true">有</el-radio><el-radio :value="false">无</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="房卡">
+            <el-radio-group v-model="personForm.card_returned">
+              <el-radio :value="true">已退</el-radio><el-radio :value="false">未退</el-radio>
             </el-radio-group>
           </el-form-item>
         </el-col>
@@ -526,6 +556,7 @@ const personForm = reactive({
     // 调宿/退宿精简弹窗字段
     from_room_no: '', room_no: '',
     has_transfer_application: null, has_checkout_order: null,
+    card_returned: null, card_transferred: null,
     is_belongings_cleared: null, furniture_state: '', access_action: null,
 });
 
@@ -609,6 +640,8 @@ function fillPersonForm(d) {
         from_room_no: d.original_room_no || '', room_no: d.room_no || '',
         has_transfer_application: d.has_transfer_application ?? null,
         has_checkout_order: d.has_checkout_order ?? null,
+        card_returned: d.card_returned ?? null,
+        card_transferred: d.card_transferred ?? null,
         is_belongings_cleared: d.is_belongings_cleared ?? null,
         furniture_state: d.furniture_state || '',
         access_action: d.access_action || null,
@@ -745,6 +778,8 @@ async function onPersonSave() {
                 // 调宿/退宿办理字段：编辑时同详情一样按条件展示并允许修改
                 has_transfer_application: personForm.has_transfer_application,
                 has_checkout_order: personForm.has_checkout_order,
+                card_returned: personForm.card_returned,
+                card_transferred: personForm.card_transferred,
                 is_belongings_cleared: personForm.is_belongings_cleared,
                 furniture_state: personForm.furniture_state || null,
                 access_action: personForm.access_action || null,
@@ -754,6 +789,7 @@ async function onPersonSave() {
                 room_id: personForm.room_id, check_in_at: personForm.check_in_at,
                 bed_no: personForm.bed_no ? Number(personForm.bed_no) : null,
                 has_transfer_application: personForm.has_transfer_application,
+                card_transferred: personForm.card_transferred,
                 is_belongings_cleared: personForm.is_belongings_cleared,
                 furniture_state: personForm.furniture_state || null,
                 remark: personForm.remark || null,
@@ -762,6 +798,7 @@ async function onPersonSave() {
             await accommodationApi.checkout(editId.value, {
                 check_out_at: personForm.check_out_at,
                 has_checkout_order: personForm.has_checkout_order,
+                card_returned: personForm.card_returned,
                 is_belongings_cleared: personForm.is_belongings_cleared,
                 furniture_state: personForm.furniture_state || null,
                 remark: personForm.remark || null,
