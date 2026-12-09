@@ -274,6 +274,31 @@ class ApiCrudMatrixBTest extends TestCase
         $this->assertSoftDeleted('todos', ['source_type' => \App\Models\Repair::class, 'source_id' => $id]);
     }
 
+    public function test_repair_list_filters_by_repair_status(): void
+    {
+        $admin = $this->adminUser();
+        $base = [
+            'report_date' => now()->toDateString(), 'location' => '维修情况筛选测试',
+            'category' => 'electric', 'sub_category' => '照明（灯管灯泡）',
+            'description' => '筛选回归', 'appoint_period' => 'am',
+            'is_agree_proxy' => true, 'contact' => '13900000000',
+            'is_reported_platform' => false, 'follower_id' => $admin->id,
+        ];
+
+        foreach (['pending', 'processing', 'done'] as $status) {
+            $this->actingAs($admin)->postJson('/api/repairs', $base + ['repair_status' => $status])
+                ->assertOk()->assertJsonPath('code', 0);
+        }
+
+        $res = $this->actingAs($admin)->getJson('/api/repairs?repair_status=processing')
+            ->assertOk()->assertJsonPath('code', 0);
+
+        $this->assertSame(1, $res->json('data.total'));
+        $this->assertSame(['processing'], array_column($res->json('data.list'), 'repair_status'));
+        $this->actingAs($admin)->getJson('/api/repairs/export?repair_status=done')
+            ->assertOk()->assertDownload();
+    }
+
     public function test_repair_follower_approve_completes_todo_and_repair(): void
     {
         $admin = $this->adminUser();

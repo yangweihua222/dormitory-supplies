@@ -43,10 +43,12 @@
         <el-table-column label="手续完成" width="100">
           <template #default="{ row }"><ValueTag :value="row.is_procedure_done_label" good="是" /></template>
         </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="操作" width="330" fixed="right">
           <template #default="{ row }">
             <a class="qt-link" @click="openShow(row)"><QtIcon name="eye" :size="13" /> 详情</a>
             <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+            <a class="qt-link" @click="openTransfer(row)"><QtIcon name="refresh" :size="13" /> 调宿</a>
+            <a class="qt-link" @click="openCheckout(row)"><QtIcon name="check" :size="13" /> 退宿</a>
             <a v-if="row.can_hand_over" class="qt-link" @click="onHandover(row)">
               <QtIcon name="refresh" :size="13" /> 交接
             </a>
@@ -108,6 +110,8 @@ function search() { load(1); }
 const accDialogs = ref();
 function openShow(row) { accDialogs.value.openDetail(row); }
 function openEdit(row) { accDialogs.value.openEdit(row); }
+function openTransfer(row) { accDialogs.value.openTransfer(row); }
+function openCheckout(row) { accDialogs.value.openCheckout(row); }
 
 async function onHandover(row) {
     await ElMessageBox.confirm(

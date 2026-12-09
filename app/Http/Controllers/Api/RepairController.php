@@ -29,7 +29,7 @@ class RepairController extends Controller
 {
     use ApiResponse;
 
-    /** GET /api/repairs 列表（筛选：报修地点 / 报修类别 / 日期） */
+    /** GET /api/repairs 列表（筛选：报修地点 / 报修类别 / 日期 / 维修情况） */
     public function index(Request $request): JsonResponse
     {
         $query = Repair::with(['follower', 'reporter']);
@@ -171,6 +171,9 @@ class RepairController extends Controller
         }
         if ($date = $request->input('date')) {
             $query->whereDate('report_date', $date);
+        }
+        if ($status = $request->input('repair_status')) {
+            $query->where('repair_status', $status);
         }
 
         $rows = $query->orderByDesc('report_date')->orderBy('id')->get();

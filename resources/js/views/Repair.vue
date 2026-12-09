@@ -16,6 +16,12 @@
         <span class="qt-filter-label">日期</span>
         <el-date-picker v-model="query.date" type="date" value-format="YYYY-MM-DD" placeholder="请选择" style="width:160px" />
       </div>
+      <div class="qt-filter">
+        <span class="qt-filter-label">维修情况</span>
+        <el-select v-model="query.repair_status" placeholder="全部" clearable style="width:140px">
+          <el-option v-for="s in statuses" :key="s.value" :label="s.label" :value="s.value" />
+        </el-select>
+      </div>
       <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
       <el-button @click="onExport"><QtIcon name="download" :size="13" />&nbsp;导出</el-button>
       <el-button type="primary" style="margin-left:auto;" :disabled="isFollower" @click="openCreate">
@@ -190,7 +196,7 @@ const restrictTip = computed(() => {
     return '';
 });
 
-const query = reactive({ location: '', category: '', date: '', page: 1, pageSize: 10 });
+const query = reactive({ location: '', category: '', date: '', repair_status: '', page: 1, pageSize: 10 });
 
 async function load(page = 1) {
     query.page = page;
@@ -330,6 +336,7 @@ async function onExport() {
             location: query.location || undefined,
             category: query.category || undefined,
             date: query.date || undefined,
+            repair_status: query.repair_status || undefined,
         });
         const blob = new Blob([res], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
         const url = URL.createObjectURL(blob);
