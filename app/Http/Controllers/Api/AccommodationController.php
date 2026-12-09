@@ -99,10 +99,13 @@ class AccommodationController extends Controller
     /**
      * GET /api/accommodations/people 按人列表（住宿管理主视图）。
      * 一个列表展示全部在住人员，手续未完成(is_procedure_done=0)优先排前。
-     * 参数：keyword=姓名/学号、page/pageSize；tab 兼容旧过滤(todo=未完成/done=已完成)，不传则不过滤。
+     * 参数：keyword=姓名/学号、stay_status=住宿状态、page/pageSize；tab 兼容旧过滤(todo=未完成/done=已完成)，不传则不过滤。
      */
     public function people(Request $request): JsonResponse
     {
+        $validated = $request->validate([
+            'stay_status' => ['nullable', 'in:pending_checkin,normal,pending_checkout,moved_out'],
+        ]);
         $keyword = trim((string) $request->input('keyword', ''));
 
         $query = Accommodation::with('room');
@@ -111,6 +114,9 @@ class AccommodationController extends Controller
         // 兼容旧版 tab 参数：显式传入才过滤；不传则展示全部（新口径）
         if ($request->filled('tab')) {
             $query->where('is_procedure_done', $request->input('tab') === 'done');
+        }
+        if ($stayStatus = $validated['stay_status'] ?? null) {
+            $this->applyStayStatusFilter($query, $stayStatus);
         }
         if ($keyword !== '') {
             $query->where(function ($q) use ($keyword) {
@@ -235,6 +241,53 @@ class AccommodationController extends Controller
         $this->writeFlow($accommodation->refresh(), 'checkout', $data['check_out_at'], $data);
 
         return $this->ok($this->toRow($accommodation->refresh()), '退宿已保存');
+    }
+
+    /**
+     * 住宿状态筛选：与 Accommodation::stayStatusInfo() 的派生优先级保持一致。
+     * 在 SQL 层过滤后再分页，避免先取全量再过滤导致 total/页码错误。
+     */
+    private function applyStayStatusFilter($query, string $stayStatus): void
+    {
+        if ($stayStatus === 'moved_out') {
+            $query->whereDate('check_out_at', '<=', Carbon::today());
+
+            return;
+        }
+
+        if ($stayStatus === 'pending_checkout') {
+            $query->where(function ($q) {
+                $q->where('check_out_at', '>', Carbon::today())
+                    ->orWhere(function ($q2) {
+                        $q2->whereNull('check_out_at')->where('stay_status', 'pending_checkout');
+                    });
+            });
+
+            return;
+        }
+        $query->whereNull('check_out_at');
+        if ($stayStatus === 'normal') {
+            $query->where(function ($q) {
+                $q->where(function ($q2) {
+                    $q2->where('is_procedure_done', true)->whereNotNull('check_in_at');
+                })->orWhere('stay_status', 'normal');
+            });
+
+            return;
+        }
+        if ($stayStatus === 'pending_checkin') {
+            $query->where(function ($q) {
+                $q->where(function ($q2) {
+                    $q2->where('is_procedure_done', false)->orWhereNull('check_in_at');
+                })->where(function ($q2) {
+                    $q2->where(function ($q3) {
+                        $q3->whereNull('stay_status')->orWhere('stay_status', '!=', 'normal');
+                    })->where(function ($q3) {
+                        $q3->whereNull('stay_status')->orWhere('stay_status', '!=', 'pending_checkout');
+                    });
+                });
+            });
+        }
     }
 
     /**

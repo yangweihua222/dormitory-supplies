@@ -283,6 +283,46 @@ class RoomAccommodationImportTest extends TestCase
         $this->assertSame('已入住', $all->json('data.list.1.stay_status_label'));
     }
 
+    public function test_people_filters_by_all_four_derived_stay_statuses(): void
+    {
+        Carbon::setTestNow('2026-12-09 12:00:00');
+        $admin = $this->adminUser();
+        $room = $this->room('801', 8);
+        $base = ['room_id' => $room->id, 'gender' => 'male', 'biz_type' => 'checkin', 'status' => 'living'];
+        Accommodation::create($base + ['student_no' => 'P', 'name' => '待入住', 'is_procedure_done' => false]);
+        Accommodation::create($base + ['student_no' => 'N1', 'name' => '已入住', 'is_procedure_done' => true, 'check_in_at' => '2026-12-01']);
+        Accommodation::create($base + ['student_no' => 'N2', 'name' => '手选已入住', 'is_procedure_done' => false, 'stay_status' => 'normal']);
+        Accommodation::create($base + ['student_no' => 'C', 'name' => '待退宿', 'check_out_at' => '2026-12-15', 'stay_status' => 'pending_checkout']);
+        Accommodation::create($base + ['student_no' => 'C2', 'name' => '手选待退宿', 'stay_status' => 'pending_checkout']);
+        Accommodation::create($base + ['student_no' => 'O', 'name' => '已退宿', 'check_out_at' => '2026-12-08']);
+
+        $cases = [
+            'pending_checkin' => ['待入住'],
+            'normal' => ['已入住', '手选已入住'],
+            'pending_checkout' => ['待退宿', '手选待退宿'],
+            'moved_out' => ['已退宿'],
+        ];
+        foreach ($cases as $status => $names) {
+            $res = $this->actingAs($admin)->getJson('/api/accommodations/people?stay_status='.$status.'&pageSize=20');
+            $res->assertOk()->assertJsonPath('code', 0);
+            $this->assertSame(count($names), $res->json('data.total'), $status.': '.json_encode($res->json('data.list'), JSON_UNESCAPED_UNICODE));
+            $this->assertEqualsCanonicalizing($names, array_column($res->json('data.list'), 'name'));
+            foreach ($res->json('data.list') as $row) {
+                $this->assertSame($status, $row['stay_status']);
+            }
+        }
+
+        $all = $this->actingAs($admin)->getJson('/api/accommodations/people?pageSize=20');
+        $all->assertOk()->assertJsonPath('data.total', 6);
+        $page = $this->actingAs($admin)->getJson('/api/accommodations/people?stay_status=normal&pageSize=1&page=2');
+        $page->assertOk()->assertJsonPath('data.total', 2)->assertJsonCount(1, 'data.list');
+        $keyword = $this->actingAs($admin)->getJson('/api/accommodations/people?stay_status=normal&keyword=N2');
+        $keyword->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.list.0.name', '手选已入住');
+        $empty = $this->actingAs($admin)->getJson('/api/accommodations/people?stay_status=moved_out&keyword=N1');
+        $empty->assertOk()->assertJsonPath('data.total', 0)->assertJsonPath('data.list', []);
+        Carbon::setTestNow();
+    }
+
     public function test_completed_procedure_overrides_pending_checkin_to_normal(): void
     {
         $admin = $this->adminUser();

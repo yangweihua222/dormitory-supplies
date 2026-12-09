@@ -6,6 +6,12 @@
         <span class="qt-filter-label">姓名/学号</span>
         <el-input v-model.trim="query.keyword" placeholder="输入姓名或学号" clearable style="width:220px" @keyup.enter="search" />
       </div>
+      <div class="qt-filter">
+        <span class="qt-filter-label">住宿状态</span>
+        <el-select v-model="query.stay_status" placeholder="全部" clearable style="width:140px" @change="search">
+          <el-option v-for="item in stayStatusOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </div>
       <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
     </div>
 
@@ -91,7 +97,13 @@ ValueTag.props = ['value', 'good'];
 const rows = ref([]);
 const total = ref(0);
 const loading = ref(false);
-const query = reactive({ keyword: '', page: 1, pageSize: 10 });
+const query = reactive({ keyword: '', stay_status: '', page: 1, pageSize: 10 });
+const stayStatusOptions = [
+    { value: 'pending_checkin', label: '待入住' },
+    { value: 'normal', label: '已入住' },
+    { value: 'pending_checkout', label: '待退宿' },
+    { value: 'moved_out', label: '已退宿' },
+];
 
 async function load(page = 1) {
     query.page = page;
