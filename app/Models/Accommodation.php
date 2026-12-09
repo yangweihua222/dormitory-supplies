@@ -71,7 +71,7 @@ class Accommodation extends Model
     /**
      * 住宿状态（派生）：返回 [status, label]。
      * ① 退宿到期(<=今天) 或 status=moved_out → 已退宿；② 填了退宿时间未到期 → 待退宿；
-     * ③ 手续已完成且有入住时间 → 正常（覆盖手选的「待入住」，待入住本意是手续未办完）；
+     * ③ 手续已完成且有入住时间 → 已入住（覆盖手选的「待入住」，待入住本意是手续未办完）；
      * ④ 否则取安排入住时手选的 stay_status；⑤ 旧数据无手选值时按手续/入住时间兜底。
      * 列表(toRow) 与 房间床位窗(beds) 共用此口径。
      */
@@ -79,7 +79,7 @@ class Accommodation extends Model
     {
         $labelMap = [
             'pending_checkin' => '待入住',
-            'normal' => '正常',
+            'normal' => '已入住',
             'pending_checkout' => '待退宿',
             'moved_out' => '已退宿', // 客观派生（退宿到期/搬出）展示，非手选值
         ];
@@ -93,7 +93,7 @@ class Accommodation extends Model
         // 手续已完成 + 有入住时间：即使手选了「待入住」，也应派生为「正常」
         // （「待入住」本意是手续尚未办完；既已办完手续即为正常在住）
         if ($this->is_procedure_done && $this->check_in_at) {
-            return ['status' => 'normal', 'label' => '正常'];
+            return ['status' => 'normal', 'label' => '已入住'];
         }
         if ($this->stay_status && isset($labelMap[$this->stay_status]) && $this->stay_status !== 'moved_out') {
             return ['status' => $this->stay_status, 'label' => $labelMap[$this->stay_status]];

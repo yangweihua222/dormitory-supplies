@@ -280,7 +280,7 @@ class RoomAccommodationImportTest extends TestCase
         $this->assertCount(2, $all->json('data.list'));
         $this->assertSame('未办', $all->json('data.list.0.name')); // 未完成优先
         $this->assertSame('待入住', $all->json('data.list.0.stay_status_label'));
-        $this->assertSame('正常', $all->json('data.list.1.stay_status_label'));
+        $this->assertSame('已入住', $all->json('data.list.1.stay_status_label'));
     }
 
     public function test_completed_procedure_overrides_pending_checkin_to_normal(): void
@@ -298,12 +298,12 @@ class RoomAccommodationImportTest extends TestCase
         $res = $this->actingAs($admin)->getJson('/api/accommodations/people');
         $res->assertOk()->assertJsonPath('code', 0);
         $this->assertSame('normal', $res->json('data.list.0.stay_status'));
-        $this->assertSame('正常', $res->json('data.list.0.stay_status_label'));
+        $this->assertSame('已入住', $res->json('data.list.0.stay_status_label'));
 
         // 房间床位窗同口径
         $beds = $this->actingAs($admin)->getJson("/api/rooms/{$room->id}/beds");
         $beds->assertOk();
-        $this->assertSame('正常', $beds->json('data.bed_list.0.student.stay_status_label'));
+        $this->assertSame('已入住', $beds->json('data.bed_list.0.student.stay_status_label'));
     }
 
     public function test_store_persists_full_archive_fields(): void
@@ -340,7 +340,7 @@ class RoomAccommodationImportTest extends TestCase
         $res->assertOk()->assertJsonPath('code', 0);
         $id = $res->json('data.id');
         $this->assertDatabaseHas('accommodations', ['id' => $id, 'stay_status' => 'normal']);
-        $this->assertSame('正常', $res->json('data.stay_status_label'));
+        $this->assertSame('已入住', $res->json('data.stay_status_label'));
 
         // 编辑改为「待退宿」应覆盖
         $up = $this->actingAs($admin)->putJson("/api/accommodations/{$id}", [

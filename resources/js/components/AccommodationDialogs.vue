@@ -533,7 +533,7 @@ async function onRoomChange() {
 // 住宿状态可选项（下拉只给三项；已退宿为客观派生展示，不作为手选值）
 const stayStatusOptions = [
     { value: 'pending_checkin', label: '待入住' },
-    { value: 'normal', label: '正常' },
+    { value: 'normal', label: '已入住' },
     { value: 'pending_checkout', label: '待退宿' },
 ];
 
