@@ -90,6 +90,22 @@ class DashboardTest extends TestCase
         $this->assertSame(1, $entries->where('label', '排班日历')->count()); // 只有一个排班日历
     }
 
+    public function test_quick_entries_follow_menu_table_flags_for_new_modules(): void
+    {
+        $user = $this->grantMenus(User::factory()->create(), ['visitor', 'work-record']);
+
+        $entries = collect($this->actingAs($user)->getJson('/api/dashboard')->assertOk()->json('data.quick_entries'));
+        $this->assertSame(['visitor', 'work-record'], $entries->pluck('key')->all());
+
+        Menu::where('key', 'visitor')->update(['is_quick_entry' => false, 'label' => '来访登记', 'icon' => 'user', 'sort' => 999]);
+        Menu::where('key', 'work-record')->update(['label' => '值班工作', 'icon' => 'document']);
+
+        $entries = collect($this->actingAs($user)->getJson('/api/dashboard')->assertOk()->json('data.quick_entries'));
+        $this->assertSame(['work-record'], $entries->pluck('key')->all());
+        $this->assertSame('值班工作', $entries->first()['label']);
+        $this->assertSame('document', $entries->first()['icon']);
+    }
+
     public function test_quick_entries_show_pending_counts_for_open_modules_only(): void
     {
         $admin = $this->adminUser();

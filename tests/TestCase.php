@@ -20,10 +20,17 @@ abstract class TestCase extends BaseTestCase
     /** 建齐菜单字典（menu:xxx 中间件与工作台快速入口都依赖它） */
     protected function seedMenus(): void
     {
+        $quickKeys = [
+            'attendance', 'shift', 'schedule', 'visitor', 'work-record',
+            'leave', 'leavebalance', 'safety', 'volunteer', 'training',
+            'accommodation', 'card', 'repair', 'material', 'inbound', 'outbound',
+            'assess', 'assess-appeal', 'peer-review', 'user',
+        ];
         foreach (self::MENU_KEYS as $i => $key) {
             Menu::updateOrCreate(['key' => $key], [
                 'label' => $key,
                 'sort' => $i + 1,
+                'is_quick_entry' => in_array($key, $quickKeys, true),
             ]);
         }
     }

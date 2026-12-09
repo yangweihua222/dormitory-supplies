@@ -16,6 +16,7 @@ return new class extends Migration
             $table->unsignedBigInteger('parent_id')->nullable()->comment('父菜单（预留）');
             $table->string('icon', 50)->nullable();
             $table->integer('sort')->default(0);
+            $table->boolean('is_quick_entry')->default(false)->comment('是否在工作台展示为快捷入口');
             $table->timestamps();
         });
 

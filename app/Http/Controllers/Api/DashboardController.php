@@ -53,16 +53,9 @@ class DashboardController extends Controller
     }
 
     /**
-     * 快捷入口：显示哪些、什么顺序由本白名单决定（菜单表无「是否快捷入口」字段）；
-     * 但 label / icon 一律从 menus 表读（唯一真源）——改表名后三处自动同步。
-     * 已移除 calendar 残留项：早期「排班日历」已并入 schedule，避免重复出现。
+     * 快捷入口：是否展示、顺序、名称和图标均由 menus 表控制，
+     * is_quick_entry=true 且当前用户有该菜单权限时才展示。
      */
-    private const QUICK_ENTRY_KEYS = [
-        'attendance', 'shift', 'schedule',
-        'leave', 'leavebalance', 'safety', 'volunteer', 'training',
-        'accommodation', 'card', 'repair', 'material', 'inbound', 'outbound',
-        'assess', 'assess-appeal', 'peer-review', 'user',
-    ];
 
     /** 快捷入口待办角标：复用待办流的可见范围，仅统计未完成；交接按来源模块归类。 */
     private function pendingTodoCounts(User $user): array
@@ -94,25 +87,21 @@ class DashboardController extends Controller
     private function quickEntries(User $user, array $pendingCounts): array
     {
         $keys = $user->menuKeys();
-        // 从菜单表一次性取回 label/icon，按 key 建索引；白名单里但表里没有的跳过（防脏数据）
-        $menuMap = Menu::query()
-            ->whereIn('key', self::QUICK_ENTRY_KEYS)
-            ->get(['key', 'label', 'icon'])
-            ->keyBy('key');
+        // 快捷入口名单、顺序和展示信息全部来自菜单表，不再维护代码白名单。
+        $menus = Menu::query()
+            ->where('is_quick_entry', true)
+            ->whereIn('key', $keys)
+            ->whereNull('parent_id')
+            ->orderBy('sort')
+            ->orderBy('id')
+            ->get(['key', 'label', 'icon']);
 
-        $entries = [];
-        foreach (self::QUICK_ENTRY_KEYS as $key) {
-            if (! in_array($key, $keys, true) || ! $menuMap->has($key)) {
-                continue;
-            }
-            $menu = $menuMap->get($key);
-            $entries[] = [
-                'key' => $key,
-                'label' => $menu->label,
-                'icon' => $menu->icon,
-                'pending_count' => $pendingCounts[$key] ?? 0,
-            ];
-        }
+        $entries = $menus->map(fn ($menu) => [
+            'key' => $menu->key,
+            'label' => $menu->label,
+            'icon' => $menu->icon,
+            'pending_count' => $pendingCounts[$menu->key] ?? 0,
+        ])->values()->all();
 
         return $entries;
     }

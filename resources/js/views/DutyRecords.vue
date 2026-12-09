@@ -17,7 +17,7 @@
       </div>
       <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
       <el-button @click="onExport"><QtIcon name="download" :size="13" />&nbsp;导出 Excel</el-button>
-      <el-button type="primary" style="margin-left:auto" @click="openCreate"><QtIcon name="plus" :size="13" />&nbsp;新增{{ title }}</el-button>
+      <el-button type="primary" style="margin-left:auto" @click="openCreate"><QtIcon name="plus" :size="13" />&nbsp;新增</el-button>
     </div>
 
     <div class="qt-table-wrap">
