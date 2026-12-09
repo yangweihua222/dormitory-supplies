@@ -166,7 +166,7 @@
         <el-tab-pane label="代售" name="resell" />
         <el-tab-pane label="退宿" name="checkout" />
       </el-tabs>
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="120px">
+      <el-form ref="formRef" class="card-record-form" :model="form" :rules="rules" label-width="120px" label-position="left">
         <el-form-item label="日期" prop="happened_at">
           <el-date-picker v-model="form.happened_at" type="date" value-format="YYYY-MM-DD"
             placeholder="请选择日期" style="width:100%" />
@@ -243,6 +243,13 @@
   flex-wrap: nowrap;
   gap: 12px;
   white-space: nowrap;
+}
+.card-record-form :deep(.el-form-item__label) {
+  justify-content: flex-start;
+  text-align: left;
+}
+.card-record-form :deep(.el-form-item) {
+  margin-bottom: 18px;
 }
 </style>
 
