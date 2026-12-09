@@ -29,6 +29,8 @@ export const MENU_TREE = [
     {
         label: '值班管理', icon: 'duty', children: [
             { key: 'schedule', label: '排班日历', icon: 'schedule' },
+            { key: 'visitor', label: '人员来访', icon: 'users' },
+            { key: 'work-record', label: '工作记录', icon: 'list' },
         ],
     },
     {
@@ -79,6 +81,8 @@ export const PERMISSION_OPTIONS = [
     { label: '考勤统计', keys: ['attendance'] },
     { label: '班次管理', keys: ['shift'] },
     { label: '排班日历', keys: ['schedule'] },
+    { label: '人员来访', keys: ['visitor'] },
+    { label: '工作记录', keys: ['work-record'] },
     { label: '请假列表', keys: ['leave'] },
     { label: '假勤管理', keys: ['leavebalance'] },
     { label: '房源管理', keys: ['room'] },

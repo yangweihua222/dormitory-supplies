@@ -1,0 +1,80 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\WorkRecordType;
+use App\Models\User;
+use App\Models\VisitorRecord;
+use App\Models\WorkRecord;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class DutyRecordsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_visitor_crud_filters_pagination_and_export(): void
+    {
+        $user = $this->grantMenus(User::factory()->create(), 'visitor');
+        $first = VisitorRecord::create(['visit_date' => '2026-12-09', 'visit_time' => '09:00', 'visitor_name' => '张三', 'created_by' => $user->id]);
+        VisitorRecord::create(['visit_date' => '2026-12-08', 'visit_time' => '10:00', 'visitor_name' => '李四', 'created_by' => $user->id]);
+
+        $this->actingAs($user)->getJson('/api/visitor-records?pageSize=1')->assertOk()
+            ->assertJsonPath('data.total', 2)->assertJsonPath('data.list.0.visitor_name', '张三');
+        $this->actingAs($user)->getJson('/api/visitor-records?date=2026-12-08&visitor_name=李')->assertOk()
+            ->assertJsonPath('data.total', 1)->assertJsonPath('data.list.0.visitor_name', '李四');
+        $this->actingAs($user)->getJson('/api/visitor-records/export?date=2026-12-09')->assertOk()
+            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $id = $first->id;
+        $this->actingAs($user)->putJson("/api/visitor-records/{$id}", [
+            'visit_date' => '2026-12-09', 'visit_time' => '09:30', 'visitor_name' => '张三改',
+            'id_number' => '110101199001011234', 'phone' => '13800138000', 'purpose' => '访问', 'leave_time' => '10:30', 'remark' => '已离开',
+        ])->assertOk()->assertJsonPath('data.visitor_name', '张三改');
+        $this->actingAs($user)->deleteJson("/api/visitor-records/{$id}")->assertOk();
+        $this->assertSoftDeleted('visitor_records', ['id' => $id]);
+    }
+
+    public function test_work_record_crud_type_filter_export_and_images(): void
+    {
+        Storage::fake('local');
+        $user = $this->grantMenus(User::factory()->create(), 'work-record');
+        $upload = UploadedFile::fake()->image('work.jpg');
+        $name = $this->actingAs($user)->postJson('/api/work-records/upload', ['file' => $upload])->assertOk()->json('data.name');
+
+        $record = $this->actingAs($user)->postJson('/api/work-records', [
+            'record_date' => '2026-12-09', 'type' => 'emergency', 'description' => '消防演练',
+            'is_reported' => true, 'handling' => '已完成', 'images' => [$name],
+        ])->assertOk()->assertJsonPath('data.type_label', '应急处置')->assertJsonPath('data.is_reported_label', '是')
+            ->assertJsonCount(1, 'data.images')->json('data.id');
+
+        $this->actingAs($user)->getJson('/api/work-records?type=emergency')->assertOk()->assertJsonPath('data.total', 1);
+        $this->actingAs($user)->getJson('/api/work-records?type=inspection')->assertOk()->assertJsonPath('data.total', 0);
+        $this->actingAs($user)->getJson('/api/work-records/export')->assertOk()
+            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $this->actingAs($user)->getJson('/api/work-records/image?name='.$name)->assertOk();
+        $this->actingAs($user)->putJson("/api/work-records/{$record}", [
+            'record_date' => '2026-12-09', 'type' => 'other', 'description' => '更新', 'is_reported' => false, 'handling' => '已处理', 'images' => [],
+        ])->assertOk()->assertJsonPath('data.type_label', '其他');
+        $this->assertSame(0, \App\Models\Attachment::where('related_type', 'work_record')->where('related_id', $record)->count());
+        Storage::disk('local')->assertMissing("work_record/{$name}");
+        $this->actingAs($user)->deleteJson("/api/work-records/{$record}")->assertOk();
+        $this->assertSoftDeleted('work_records', ['id' => $record]);
+    }
+
+    public function test_new_menus_require_permission(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->getJson('/api/visitor-records')->assertJsonPath('code', 1002);
+        $this->actingAs($user)->getJson('/api/work-records')->assertJsonPath('code', 1002);
+    }
+
+    public function test_work_record_types_match_requirement(): void
+    {
+        $this->assertSame([
+            '上级视察', '应急处置', '设施保障', '公共卫生', '失物招领', '其他',
+        ], array_map(fn ($t) => $t->label(), WorkRecordType::cases()));
+    }
+}

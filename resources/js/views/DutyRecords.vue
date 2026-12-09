@@ -1,0 +1,187 @@
+<template>
+  <div class="qt-page">
+    <div class="qt-filter-bar">
+      <div v-if="mode === 'visitor'" class="qt-filter">
+        <span class="qt-filter-label">日期</span>
+        <el-date-picker v-model="query.date" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" clearable style="width:170px" />
+      </div>
+      <div v-if="mode === 'visitor'" class="qt-filter">
+        <span class="qt-filter-label">来访客姓名</span>
+        <el-input v-model.trim="query.visitor_name" placeholder="输入姓名" clearable style="width:170px" @keyup.enter="search" />
+      </div>
+      <div v-if="mode === 'work'" class="qt-filter">
+        <span class="qt-filter-label">类型</span>
+        <el-select v-model="query.type" placeholder="全部" clearable style="width:170px">
+          <el-option v-for="t in types" :key="t.value" :label="t.label" :value="t.value" />
+        </el-select>
+      </div>
+      <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
+      <el-button @click="onExport"><QtIcon name="download" :size="13" />&nbsp;导出 Excel</el-button>
+      <el-button type="primary" style="margin-left:auto" @click="openCreate"><QtIcon name="plus" :size="13" />&nbsp;新增{{ title }}</el-button>
+    </div>
+
+    <div class="qt-table-wrap">
+      <el-table :data="rows" v-loading="loading" style="width:100%">
+        <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
+        <template v-if="mode === 'visitor'">
+          <el-table-column prop="visit_date" label="日期" width="120" />
+          <el-table-column prop="visit_time" label="时间" width="90" />
+          <el-table-column prop="visitor_name" label="来访客姓名" min-width="120" />
+          <el-table-column prop="id_number" label="证件号码" min-width="170" />
+          <el-table-column prop="phone" label="联系电话" min-width="140" />
+          <el-table-column prop="purpose" label="事由" min-width="200" show-overflow-tooltip />
+          <el-table-column prop="leave_time" label="离开时间" width="110" />
+          <el-table-column prop="remark" label="备注" min-width="180" show-overflow-tooltip />
+        </template>
+        <template v-else>
+          <el-table-column prop="record_date" label="日期" width="120" />
+          <el-table-column label="类型" width="120"><template #default="{ row }"><el-tag disable-transitions>{{ row.type_label }}</el-tag></template></el-table-column>
+          <el-table-column prop="description" label="事件描述" min-width="240" show-overflow-tooltip />
+          <el-table-column label="图片" width="190">
+            <template #default="{ row }">
+              <el-image v-for="(url, i) in row.images || []" :key="url" :src="url" :preview-src-list="row.images" :initial-index="i" fit="cover" class="record-thumb" preview-teleported hide-on-click-modal />
+              <span v-if="!row.images?.length">—</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="是否上报" width="100"><template #default="{ row }"><el-tag :type="row.is_reported ? 'warning' : 'info'" disable-transitions>{{ row.is_reported_label }}</el-tag></template></el-table-column>
+          <el-table-column prop="handling" label="处置情况" min-width="240" show-overflow-tooltip />
+        </template>
+        <el-table-column label="操作" width="150" fixed="right">
+          <template #default="{ row }">
+            <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+            <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+          </template>
+        </el-table-column>
+        <template #empty><el-empty :description="`暂无${title}记录`" /></template>
+      </el-table>
+      <div style="display:flex;justify-content:flex-end;margin-top:14px">
+        <el-pagination background layout="total, sizes, prev, pager, next" :page-sizes="[10,15,20,30]" :total="total" :page-size="query.pageSize" :current-page="query.page"
+          @size-change="(size) => { query.pageSize = size; query.page = 1; load(1); }" @current-change="(p) => load(p)" />
+      </div>
+    </div>
+
+    <el-dialog v-model="dialog.visible" :title="`${dialog.isEdit ? '编辑' : '新增'}${title}`" width="720px" :close-on-click-modal="false" destroy-on-close>
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
+        <div class="form-grid-2">
+          <el-form-item v-if="mode === 'visitor'" label="日期" prop="visit_date">
+            <el-date-picker v-model="form.visit_date" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width:100%" />
+          </el-form-item>
+          <el-form-item v-else label="日期" prop="record_date">
+            <el-date-picker v-model="form.record_date" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width:100%" />
+          </el-form-item>
+          <template v-if="mode === 'visitor'">
+            <el-form-item label="时间" prop="visit_time"><el-time-picker v-model="form.visit_time" format="HH:mm" value-format="HH:mm" placeholder="选择时间" style="width:100%" /></el-form-item>
+            <el-form-item label="来访客姓名" prop="visitor_name"><el-input v-model.trim="form.visitor_name" placeholder="请输入姓名" maxlength="50" /></el-form-item>
+            <el-form-item label="证件号码"><el-input v-model.trim="form.id_number" placeholder="请输入证件号码" maxlength="30" /></el-form-item>
+            <el-form-item label="联系电话"><el-input v-model.trim="form.phone" placeholder="请输入联系电话" maxlength="30" /></el-form-item>
+            <el-form-item label="离开时间"><el-time-picker v-model="form.leave_time" format="HH:mm" value-format="HH:mm" placeholder="选择时间" style="width:100%" /></el-form-item>
+          </template>
+          <template v-else>
+            <el-form-item label="类型" prop="type">
+              <el-select v-model="form.type" placeholder="请选择类型" style="width:100%"><el-option v-for="t in types" :key="t.value" :label="t.label" :value="t.value" /></el-select>
+            </el-form-item>
+            <el-form-item label="是否上报" prop="is_reported"><el-radio-group v-model="form.is_reported"><el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio></el-radio-group></el-form-item>
+          </template>
+        </div>
+        <el-form-item v-if="mode === 'visitor'" label="事由" prop="purpose">
+          <el-input v-model.trim="form.purpose" type="textarea" :rows="3" maxlength="500" placeholder="请输入事由" />
+        </el-form-item>
+        <el-form-item v-else label="事件描述" prop="description">
+          <el-input v-model.trim="form.description" type="textarea" :rows="3" maxlength="1000" placeholder="请输入事件描述" />
+        </el-form-item>
+        <el-form-item v-if="mode === 'work'" label="图片">
+          <el-upload list-type="picture-card" :file-list="imageList" accept="image/jpeg,image/png" :limit="9" :http-request="doUpload" :on-remove="onRemove" :before-upload="beforeUpload">
+            <QtIcon name="plus" :size="18" />
+          </el-upload>
+          <div class="muted" style="font-size:12px">支持 jpg / png，单张不超过 5MB，最多 9 张</div>
+        </el-form-item>
+        <el-form-item v-if="mode === 'visitor'" label="备注" prop="remark">
+          <el-input v-model.trim="form.remark" type="textarea" :rows="3" maxlength="500" placeholder="请输入备注" />
+        </el-form-item>
+        <el-form-item v-else label="处置情况" prop="handling">
+          <el-input v-model.trim="form.handling" type="textarea" :rows="3" maxlength="1000" placeholder="请输入处置情况" />
+        </el-form-item>
+      </el-form>
+      <template #footer><el-button @click="dialog.visible = false">取 消</el-button><el-button type="primary" :loading="dialog.saving" @click="onSave">保 存</el-button></template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import QtIcon from '../components/QtIcon.vue';
+import { visitorRecordApi } from '../api/visitorRecord';
+import { workRecordApi } from '../api/workRecord';
+
+const props = defineProps({ mode: { type: String, required: true } });
+const title = computed(() => props.mode === 'visitor' ? '人员来访' : '工作记录');
+const api = props.mode === 'visitor' ? visitorRecordApi : workRecordApi;
+const rows = ref([]), total = ref(0), loading = ref(false), types = ref([]);
+const query = reactive({ date: '', visitor_name: '', type: '', page: 1, pageSize: 10 });
+const emptyForm = () => props.mode === 'visitor'
+  ? { visit_date: '', visit_time: '', visitor_name: '', id_number: '', phone: '', purpose: '', leave_time: '', remark: '' }
+  : { record_date: '', type: '', description: '', is_reported: false, handling: '', images: [] };
+const form = reactive(emptyForm());
+const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
+const formRef = ref(), imageList = ref([]);
+const rules = computed(() => props.mode === 'visitor' ? {
+  visit_date: [{ required: true, message: '请选择日期', trigger: 'change' }],
+  visit_time: [{ required: true, message: '请选择时间', trigger: 'change' }],
+  visitor_name: [{ required: true, message: '请输入来访客姓名', trigger: 'blur' }],
+} : {
+  record_date: [{ required: true, message: '请选择日期', trigger: 'change' }],
+  type: [{ required: true, message: '请选择类型', trigger: 'change' }],
+  description: [{ required: true, message: '请输入事件描述', trigger: 'blur' }],
+});
+
+async function load(page = 1) {
+  query.page = page; loading.value = true;
+  try {
+    const params = { page, pageSize: query.pageSize };
+    if (props.mode === 'visitor') { params.date = query.date || undefined; params.visitor_name = query.visitor_name || undefined; }
+    else { params.type = query.type || undefined; }
+    const res = await api.list(params); rows.value = res.data.list || []; total.value = res.data.total || 0;
+  } finally { loading.value = false; }
+}
+function search() { load(1); }
+async function onExport() {
+  try {
+    const params = props.mode === 'visitor' ? { date: query.date || undefined, visitor_name: query.visitor_name || undefined } : { type: query.type || undefined };
+    const res = await api.export(params);
+    const url = URL.createObjectURL(new Blob([res], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    const link = document.createElement('a'); link.href = url; link.download = `${title.value}导出_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url); ElMessage.success('导出成功');
+  } catch { ElMessage.error('导出失败，请重试'); }
+}
+function openCreate() { Object.assign(form, emptyForm()); imageList.value = []; dialog.editId = null; dialog.isEdit = false; dialog.visible = true; }
+function openEdit(row) {
+  Object.assign(form, props.mode === 'visitor' ? {
+    visit_date: row.visit_date, visit_time: row.visit_time, visitor_name: row.visitor_name, id_number: row.id_number, phone: row.phone, purpose: row.purpose, leave_time: row.leave_time, remark: row.remark,
+  } : { record_date: row.record_date, type: row.type, description: row.description, is_reported: row.is_reported, handling: row.handling, images: [...(row.images || [])] });
+  imageList.value = (row.images || []).map((url) => ({ name: url.split('name=')[1], url }));
+  dialog.editId = row.id; dialog.isEdit = true; dialog.visible = true;
+}
+async function onSave() {
+  await formRef.value.validate();
+  dialog.saving = true;
+  try {
+    const payload = props.mode === 'visitor' ? { ...form } : { ...form, images: imageList.value.map((f) => f.name) };
+    if (dialog.isEdit) await api.update(dialog.editId, payload); else await api.create(payload);
+    ElMessage.success('保存成功'); dialog.visible = false; await load(query.page);
+  } finally { dialog.saving = false; }
+}
+async function onDelete(row) {
+  try { await ElMessageBox.confirm(`确定删除这条${title.value}记录吗？`, '提示', { type: 'warning' }); } catch { return; }
+  await api.remove(row.id); ElMessage.success('删除成功');
+  if (rows.value.length === 1 && query.page > 1) await load(query.page - 1); else await load(query.page);
+}
+function beforeUpload(file) { if (!['image/jpeg', 'image/png'].includes(file.type)) { ElMessage.error('仅支持 jpg / png'); return false; } if (file.size > 5 * 1024 * 1024) { ElMessage.error('图片不能超过 5MB'); return false; } return true; }
+async function doUpload(file) { const res = await workRecordApi.upload(file.file); imageList.value.push({ name: res.data.name, url: res.data.url }); }
+function onRemove(file) { imageList.value = imageList.value.filter((f) => f.name !== file.name); }
+onMounted(async () => { if (props.mode === 'work') { const res = await workRecordApi.options(); types.value = res.data.types || []; } await load(1); });
+</script>
+
+<style scoped>
+.record-thumb { width: 52px; height: 52px; margin-right: 6px; border-radius: 4px; }
+</style>

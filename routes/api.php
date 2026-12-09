@@ -24,6 +24,8 @@ use App\Http\Controllers\Api\ShiftController;
 use App\Http\Controllers\Api\TodoController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\WorkController;
+use App\Http\Controllers\Api\VisitorRecordController;
+use App\Http\Controllers\Api\WorkRecordController;
 use Illuminate\Support\Facades\Route;
 
 // 认证（技术方案 §4.1）
@@ -76,6 +78,21 @@ Route::middleware('auth')->group(function () {
     Route::post('/schedules/import', [ScheduleController::class, 'import'])->middleware('menu:schedule');
     // 日历数据并入排班管理页，统一用「排班管理」权限
     Route::get('/schedules/calendar', [ScheduleController::class, 'calendar'])->middleware('menu:schedule');
+
+    // 值班管理：人员来访 / 工作记录（独立于已下线的值班日志）
+    Route::get('/visitor-records', [VisitorRecordController::class, 'index'])->middleware('menu:visitor');
+    Route::get('/visitor-records/export', [VisitorRecordController::class, 'export'])->middleware('menu:visitor');
+    Route::post('/visitor-records', [VisitorRecordController::class, 'store'])->middleware('menu:visitor');
+    Route::put('/visitor-records/{visitorRecord}', [VisitorRecordController::class, 'update'])->middleware('menu:visitor');
+    Route::delete('/visitor-records/{visitorRecord}', [VisitorRecordController::class, 'destroy'])->middleware('menu:visitor');
+    Route::get('/work-records', [WorkRecordController::class, 'index'])->middleware('menu:work-record');
+    Route::get('/work-records/options', [WorkRecordController::class, 'options'])->middleware('menu:work-record');
+    Route::get('/work-records/export', [WorkRecordController::class, 'export'])->middleware('menu:work-record');
+    Route::post('/work-records', [WorkRecordController::class, 'store'])->middleware('menu:work-record');
+    Route::put('/work-records/{workRecord}', [WorkRecordController::class, 'update'])->middleware('menu:work-record');
+    Route::delete('/work-records/{workRecord}', [WorkRecordController::class, 'destroy'])->middleware('menu:work-record');
+    Route::post('/work-records/upload', [WorkRecordController::class, 'upload'])->middleware('menu:work-record');
+    Route::get('/work-records/image', [WorkRecordController::class, 'image'])->middleware('menu:work-record');
 
     // 请假列表（需勾选「请假列表」菜单权限；需求 §4.1）
     Route::get('/leaves', [LeaveController::class, 'index'])->middleware('menu:leave');

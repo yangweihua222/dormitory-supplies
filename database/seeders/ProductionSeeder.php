@@ -28,6 +28,8 @@ class ProductionSeeder extends Seeder
         ['key' => 'attendance',    'label' => '考勤统计',     'icon' => 'clock',     'sort' => 3],
         ['key' => 'shift',         'label' => '班次管理',     'icon' => 'shift',     'sort' => 4],
         ['key' => 'schedule',      'label' => '排班日历',     'icon' => 'schedule',  'sort' => 5],
+        ['key' => 'visitor',       'label' => '人员来访',     'icon' => 'users',     'sort' => 6],
+        ['key' => 'work-record',   'label' => '工作记录',     'icon' => 'list',      'sort' => 7],
         ['key' => 'leave',         'label' => '请假列表',     'icon' => 'leave',     'sort' => 8],
         ['key' => 'leavebalance',  'label' => '假勤管理',     'icon' => 'calendar',  'sort' => 9],
         ['key' => 'room',          'label' => '房源管理',     'icon' => 'bed',       'sort' => 10],

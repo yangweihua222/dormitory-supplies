@@ -12,6 +12,7 @@ abstract class TestCase extends BaseTestCase
     public const MENU_KEYS = [
         'dashboard', 'user', 'attendance', 'shift', 'schedule',
         'leave', 'leavebalance', 'room', 'accommodation', 'card', 'repair', 'safety',
+        'visitor', 'work-record',
         'volunteer', 'training', 'material', 'inbound', 'outbound', 'work',
         'assess', 'assess-appeal', 'peer-review',
     ];
