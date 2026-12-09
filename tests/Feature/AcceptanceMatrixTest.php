@@ -73,6 +73,19 @@ class AcceptanceMatrixTest extends TestCase
         ]);
     }
 
+    /** 晚班排班（班次名含「晚」，供交接方向判定的接收人使用） */
+    private function eveningOn(User $user, string $date): Schedule
+    {
+        $shift = Shift::firstOrCreate(['name' => '晚班'], [
+            'check_in_time' => '18:00:00', 'check_out_time' => '22:00:00',
+        ]);
+
+        return Schedule::create([
+            'user_id' => $user->id, 'date' => $date,
+            'shift_id' => $shift->id, 'status' => 'normal',
+        ]);
+    }
+
     private function dutyLogger(string $name, array $menus = ['dutylog', 'dutyrecord']): User
     {
         return $this->grantMenus(User::factory()->create(['username' => $name]), $menus);
@@ -171,8 +184,9 @@ class AcceptanceMatrixTest extends TestCase
     {
         $creator = $this->dutyLogger('值班甲');
         $next = $this->dutyLogger('值班乙');
-        $this->dutyOn($creator, '2026-12-02');
-        $this->dutyOn($next, '2026-12-03');
+        // 新口径：创建人当天早班 → 交给当天晚班的 next
+        $this->dayOff($creator, '2026-12-02'); // 早班
+        $this->eveningOn($next, '2026-12-02');
         $log = $this->makeLog($creator, '2026-12-02');
 
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
@@ -194,9 +208,9 @@ class AcceptanceMatrixTest extends TestCase
         $creator = $this->dutyLogger('值班甲');
         $next = $this->dutyLogger('值班乙');
         $later = User::factory()->create(['username' => '值班丁']);
-        $this->dutyOn($creator, '2026-12-02');
-        $this->dutyOn($next, '2026-12-03');
-        $this->dutyOn($later, '2026-12-04');
+        $this->dayOff($creator, '2026-12-02'); // 早班
+        $this->eveningOn($next, '2026-12-02'); // 当天晚班接收
+        $this->eveningOn($later, '2026-12-02');
         $log = $this->makeLog($creator, '2026-12-02');
 
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
@@ -223,9 +237,9 @@ class AcceptanceMatrixTest extends TestCase
         $creator = $this->dutyLogger('值班甲');
         $a = User::factory()->create(['username' => '值班乙']);
         $b = User::factory()->create(['username' => '值班丙']);
-        $this->dutyOn($creator, '2026-12-02');
-        $this->dutyOn($a, '2026-12-03');
-        $this->dutyOn($b, '2026-12-03');
+        $this->dayOff($creator, '2026-12-02'); // 早班
+        $this->eveningOn($a, '2026-12-02'); // 当天晚班两人共同接收
+        $this->eveningOn($b, '2026-12-02');
         $log = $this->makeLog($creator, '2026-12-02');
 
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
@@ -244,8 +258,8 @@ class AcceptanceMatrixTest extends TestCase
             User::factory()->supervisor()->create(['username' => '主管乙']),
             ['dutylog']
         );
-        $this->dutyOn($creator, '2026-12-02');
-        // 12-03 不排值班
+        // 交接时刻 12-03 01:20，按操作人当天班次定方向：creator 当天早班 → 找当天晚班，无人 → 兜底
+        $this->dayOff($creator, '2026-12-03'); // 早班
 
         Carbon::setTestNow('2026-12-03 01:20:00');
         $log = $this->makeLog($creator, '2026-12-03');

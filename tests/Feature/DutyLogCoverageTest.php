@@ -53,6 +53,22 @@ class DutyLogCoverageTest extends TestCase
         ]);
     }
 
+    /** 按班次名排班（名称含「早」/「晚」决定交接方向） */
+    private function shiftOn(User $user, string $date, string $name): Schedule
+    {
+        $shift = Shift::firstOrCreate(['name' => $name], [
+            'check_in_time' => str_contains($name, '晚') ? '18:00:00' : '08:00:00',
+            'check_out_time' => str_contains($name, '晚') ? '22:00:00' : '17:00:00',
+        ]);
+
+        return Schedule::factory()->create([
+            'user_id' => $user->id,
+            'date' => $date,
+            'shift_id' => $shift->id,
+            'status' => 'normal',
+        ]);
+    }
+
     private function logUser(array $menus = ['dutylog', 'dutyrecord']): User
     {
         return $this->grantMenus(User::factory()->create(), $menus);
@@ -290,7 +306,8 @@ class DutyLogCoverageTest extends TestCase
         $this->assertNotContains($yesterdayOther->id, $ids);
 
         // 昨天他人的日志交接给我 → 出现在操作台
-        $this->dutyOn($me, '2026-12-02');
+        // other 交接时刻 12-02 10:00 判早班侧 → 交当天晚班；把 me 排成 12-02 晚班接收
+        $this->shiftOn($me, '2026-12-02', '晚班');
         $this->actingAs($other)->postJson("/api/duty-logs/{$yesterdayOther->id}/handover")
             ->assertOk()->assertJsonPath('code', 0);
 
@@ -365,16 +382,17 @@ class DutyLogCoverageTest extends TestCase
         $lisi = $this->logUser();           // 第一棒接收人，未完成就转交
         $wangwu = $this->logUser();         // 第二棒接收人，最终完成
 
-        // 张三 12-01 创建日志并交接：新口径派给次日（12-02）排班的李四
+        // 张三 12-01 09:00 交接（早班侧→当天晚班）：李四排 12-01 晚班接收
         Carbon::setTestNow('2026-12-01 09:00:00');
         $log = $this->seedLog($zhangsan, '2026-12-01');
-        $this->dutyOn($lisi, '2026-12-02');
+        $this->shiftOn($lisi, '2026-12-01', '晚班');
         $this->actingAs($zhangsan)->postJson("/api/duty-logs/{$log->id}/handover")
             ->assertOk()->assertJsonPath('code', 0);
 
-        // 李四 12-02 未完成任务，接力转给次日（12-03）排班的王五
+        // 李四 12-02 09:00 接力（早班侧→当天晚班）：王五排 12-02 晚班接收
         Carbon::setTestNow('2026-12-02 09:00:00');
-        $this->dutyOn($wangwu, '2026-12-03');
+        $this->shiftOn($lisi, '2026-12-02', '早班'); // 李四当天班次显式定方向
+        $this->shiftOn($wangwu, '2026-12-02', '晚班');
         $this->actingAs($lisi)->postJson("/api/duty-logs/{$log->id}/continue-handover")
             ->assertOk()->assertJsonPath('code', 0);
 
@@ -475,7 +493,7 @@ class DutyLogCoverageTest extends TestCase
         $creator = $this->logUser();
         $receiver = $this->logUser();
         $nextReceiver = $this->logUser();
-        $this->dutyOn($receiver, '2026-12-03'); // 首次交接派给日志（12-02）次日排班的接收人
+        $this->shiftOn($receiver, '2026-12-02', '晚班'); // 交接时刻 12-02 10:00 判早班 → 当天晚班接收
 
         $log = $this->seedLog($creator, '2026-12-02');
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")
@@ -485,9 +503,9 @@ class DutyLogCoverageTest extends TestCase
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/continue-handover")
             ->assertOk()->assertJsonPath('code', 1002);
 
-        // 次日接收人接力（接力派给操作当天次日的排班人）
+        // 接收人接力：12-03 09:00 早班侧 → 当天晚班
         Carbon::setTestNow('2026-12-03 09:00:00');
-        $this->dutyOn($nextReceiver, '2026-12-04');
+        $this->shiftOn($nextReceiver, '2026-12-03', '晚班');
         $this->actingAs($receiver)->postJson("/api/duty-logs/{$log->id}/continue-handover")
             ->assertOk()->assertJsonPath('code', 0);
 
@@ -516,7 +534,7 @@ class DutyLogCoverageTest extends TestCase
         $creator = $this->logUser();
         $receiver = $this->logUser();
         $outsider = $this->logUser();
-        $this->dutyOn($receiver, '2026-12-03'); // 首次交接派给日志（12-02）次日排班的接收人
+        $this->shiftOn($receiver, '2026-12-02', '晚班'); // 交接时刻 12-02 10:00 判早班 → 当天晚班接收
 
         $log = $this->seedLog($creator, '2026-12-02');
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")

@@ -135,6 +135,25 @@ class Schedule extends Model
         return static::dutyUsersOn(Carbon::parse($date)->addDay());
     }
 
+    /**
+     * 某日指定班次的人员：按班次名称包含 $shiftKeyword（如「早」「晚」）匹配，非请假、按 user 去重。
+     * 交接收件人（2026-12-09 口径「早班→当天晚班、晚班→次日早班」）使用。
+     */
+    public static function shiftUsersOn(Carbon|string $date, string $shiftKeyword): Collection
+    {
+        $day = Carbon::parse($date)->startOfDay();
+
+        return static::with(['user', 'shift'])
+            ->whereBetween('date', [$day, $day->copy()->endOfDay()])
+            ->where('status', '!=', ScheduleStatus::LEAVE->value)
+            ->whereHas('shift', fn ($q) => $q->where('name', 'like', '%'.$shiftKeyword.'%'))
+            ->get()
+            ->pluck('user')
+            ->filter()
+            ->unique('id')
+            ->values();
+    }
+
     public function shift()
     {
         return $this->belongsTo(Shift::class);

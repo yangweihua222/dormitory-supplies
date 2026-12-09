@@ -271,10 +271,11 @@ class AcceptanceVerifyCommand extends Command
         $this->check('完成后交接待办状态为已完成', 'completed',
             Todo::where('type', 'handover')->where('source_id', $l8?->id)->orderByDesc('id')->first()?->status?->value);
 
-        // 兜底：无值班日的日志应转主管（用服务解析验证，不写库）
+        // 兜底：目标班次无排班时转主管（用服务解析验证，不写库）
         $fallbackDate = $t->copy()->addDays(4);
-        [$receivers, $label] = $service->resolveReceivers($fallbackDate);
-        $this->check("{$fallbackDate->toDateString()} 无值班排班 → 转值班日志主管", true, str_contains($label, '无值班人员'));
+        [$receivers, $label] = $service->resolveReceivers($p['gao'], $fallbackDate);
+        $this->check("{$fallbackDate->toDateString()} 目标班次无排班 → 转值班日志主管", true,
+            str_contains($label, '无') && str_contains($label, '排班人员'));
         $this->check('兜底接收人含高秀华', true, $receivers->contains('id', $p['gao']->id));
 
         // 交接权限：未交接日志只有本人/当班人/管理员可点

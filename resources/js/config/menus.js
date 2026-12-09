@@ -43,8 +43,8 @@ export const MENU_TREE = [
     {
         label: '宿舍管理', icon: 'home', children: [
             { key: 'room', label: '房源管理', icon: 'bed' },
-            { key: 'accommodation', label: '住宿管理', icon: 'home' },
-            { key: 'card', label: '房卡管理', icon: 'card' },
+            { key: 'accommodation', label: '住宿办理', icon: 'home' },
+            { key: 'card', label: '房卡借售', icon: 'card' },
         ],
     },
     { key: 'repair', label: '报修管理', icon: 'tool' },
@@ -87,8 +87,8 @@ export const PERMISSION_OPTIONS = [
     { label: '请假列表', keys: ['leave'] },
     { label: '假勤管理', keys: ['leavebalance'] },
     { label: '房源管理', keys: ['room'] },
-    { label: '住宿管理', keys: ['accommodation'] },
-    { label: '房卡管理', keys: ['card'] },
+    { label: '住宿办理', keys: ['accommodation'] },
+    { label: '房卡借售', keys: ['card'] },
     { label: '报修管理', keys: ['repair'] },
     { label: '检查列表', keys: ['safety'] },
     { label: '消防志愿服务', keys: ['volunteer'] },

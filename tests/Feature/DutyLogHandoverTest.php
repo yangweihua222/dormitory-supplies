@@ -16,13 +16,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * 值班日志接力交接（2026-12-03 口径）：
- *  - 首次交接与继续交接同一逻辑：都派给「次日全部有班次（排班）的人员」，
- *    不按班次类型筛选、不剔除本人（哪怕次日仍是交接人自己也照派）
+ * 值班日志接力交接（2026-12-09 口径）：
+ *  - 按点交接的人当天班次决定接收人：早班→当天晚班、晚班→次日早班（首次与继续同一逻辑）
  *  - 接收人可继续交接（循环转交），旧待办软删、首次时间不重置
- *  - 次日无人排班 → 有 dutylog 权限的主管/管理员 → 全部管理员（兜底）
+ *  - 目标班次无人 → 有 dutylog 权限的主管/管理员 → 全部管理员（兜底）
  *  - 详情接口时间线 / 5 天超时提醒幂等
- *  - 跨夜场景暂不特殊处理（用户拍板：先不用考虑跨夜）
  */
 class DutyLogHandoverTest extends TestCase
 {
@@ -40,15 +38,17 @@ class DutyLogHandoverTest extends TestCase
         ]);
     }
 
-    /** 给某天安排排班（有班次即算，不挑类型）；班次按名称全局复用，避免 name 唯一约束冲突 */
-    private function scheduleOn(User $user, string $date, string $shiftName = '值班'): void
+    /** 给某天安排排班（班次名含「早」/「晚」决定交接方向）；班次按名称全局复用，避免 name 唯一约束冲突 */
+    private function scheduleOn(User $user, string $date, string $shiftName = '早班'): void
     {
         $shift = Shift::withTrashed()->where('name', $shiftName)->first();
         if (! $shift) {
+            $in = str_contains($shiftName, '晚') ? '18:00:00' : '08:00:00';
+            $out = str_contains($shiftName, '晚') ? '22:00:00' : '17:00:00';
             $shift = Shift::factory()->create([
                 'name' => $shiftName,
-                'check_in_time' => $shiftName === '值班' ? '22:00:00' : '08:00:00',
-                'check_out_time' => $shiftName === '值班' ? '08:00:00' : '17:00:00',
+                'check_in_time' => $in,
+                'check_out_time' => $out,
             ]);
         }
         Schedule::factory()->create(['user_id' => $user->id, 'date' => $date, 'shift_id' => $shift->id]);
@@ -62,18 +62,20 @@ class DutyLogHandoverTest extends TestCase
         $nextReceiver = User::factory()->create(['username' => '再下一棒']);
         $today = now()->toDateString();
 
-        // 首次交接派给次日（明天）排班的接收人
-        $this->scheduleOn($receiver, now()->addDay()->toDateString());
+        // 创建人当天早班 → 派给当天晚班的接收人
+        $this->scheduleOn($creator, $today, '早班');
+        $this->scheduleOn($receiver, $today, '晚班');
         $log = $this->makeLog($creator, $today);
 
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
         $firstTodo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
         $firstAt = $firstTodo->first_handover_at->copy();
 
-        // 接收人接力（模拟到了明天）：派给操作当天次日的全部排班人
+        // 接收人接力（模拟到了明天）：他当天晚班 → 派给次日早班的人
         \Illuminate\Support\Carbon::setTestNow(now()->addDay());
         try {
-            $this->scheduleOn($nextReceiver, now()->addDay()->toDateString());
+            $this->scheduleOn($receiver, now()->toDateString(), '晚班');
+            $this->scheduleOn($nextReceiver, now()->addDay()->toDateString(), '早班');
             $res = $this->actingAs($receiver)->postJson("/api/duty-logs/{$log->id}/continue-handover");
         } finally {
             \Illuminate\Support\Carbon::setTestNow();
@@ -86,7 +88,7 @@ class DutyLogHandoverTest extends TestCase
         $log->refresh();
         $this->assertSame('pending', $log->status);
 
-        // 新待办派给明天的排班人（接力发生在明天），首次时间继承
+        // 新待办派给次日早班的人（接力发生在明天），首次时间继承
         $newTodo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->latest('id')->first();
         $this->assertNotNull($newTodo);
         $this->assertNotSame($firstTodo->id, $newTodo->id);
@@ -100,7 +102,8 @@ class DutyLogHandoverTest extends TestCase
         $creator = $this->grantMenus(User::factory()->create(['username' => '创建人']), 'dutylog');
         $receiver = $this->grantMenus(User::factory()->create(['username' => '接收人']), 'dutylog');
         $outsider = $this->grantMenus(User::factory()->create(['username' => '无关人']), 'dutylog');
-        $this->scheduleOn($receiver, now()->addDay()->toDateString());
+        $this->scheduleOn($creator, now()->toDateString(), '早班');
+        $this->scheduleOn($receiver, now()->toDateString(), '晚班');
         $log = $this->makeLog($creator, now()->toDateString());
 
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
@@ -118,11 +121,12 @@ class DutyLogHandoverTest extends TestCase
         );
         // 另一个管理员没勾 dutylog，不应进入②级
         User::factory()->create(['username' => '无权限管理员', 'identity' => Identity::Admin]);
+        $this->scheduleOn($creator, now()->toDateString(), '早班'); // 早班→找当天晚班，无人→兜底
         $log = $this->makeLog($creator, now()->toDateString());
 
         $res = $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover");
         $res->assertOk();
-        $this->assertStringContainsString('无排班人员，转交值班日志主管', $res->json('message'));
+        $this->assertStringContainsString('无排班人员（晚班），转交主管', $res->json('message'));
 
         $todo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
         $this->assertStringContainsString('（无排班人员）', $todo->title, '待办标题应标注兜底');
@@ -135,11 +139,12 @@ class DutyLogHandoverTest extends TestCase
     {
         $creator = $this->grantMenus(User::factory()->create(['username' => '创建人']), 'dutylog');
         $admin = User::factory()->create(['username' => '普通管理员', 'identity' => Identity::Admin]);
+        $this->scheduleOn($creator, now()->toDateString(), '早班');
         $log = $this->makeLog($creator, now()->toDateString());
 
         $res = $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover");
         $res->assertOk();
-        $this->assertStringContainsString('无排班人员且无值班日志主管，转交系统管理员', $res->json('message'));
+        $this->assertStringContainsString('无排班人员（晚班）且无主管，转交系统管理员', $res->json('message'));
 
         $todo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
         $this->assertStringContainsString('（无排班人员）', $todo->title);
@@ -151,7 +156,8 @@ class DutyLogHandoverTest extends TestCase
     {
         $creator = $this->grantMenus(User::factory()->create(['username' => '创建人']), 'dutylog');
         $receiver = $this->grantMenus(User::factory()->create(['username' => '接收人']), 'dutylog');
-        $this->scheduleOn($receiver, now()->addDay()->toDateString());
+        $this->scheduleOn($creator, now()->toDateString(), '早班');
+        $this->scheduleOn($receiver, now()->toDateString(), '晚班');
         $log = $this->makeLog($creator, now()->toDateString());
 
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
@@ -168,7 +174,8 @@ class DutyLogHandoverTest extends TestCase
     {
         $creator = $this->grantMenus(User::factory()->create(['username' => '创建人']), 'dutylog');
         $receiver = $this->grantMenus(User::factory()->create(['username' => '接收人']), 'dutylog');
-        $this->scheduleOn($receiver, now()->addDay()->toDateString());
+        $this->scheduleOn($creator, now()->toDateString(), '早班');
+        $this->scheduleOn($receiver, now()->toDateString(), '晚班');
         $log = $this->makeLog($creator, now()->toDateString());
 
         $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
@@ -262,19 +269,21 @@ class DutyLogHandoverTest extends TestCase
         $first = $this->grantMenus(User::factory()->create(['username' => '第一棒']), 'dutylog');
         $latest = User::factory()->create(['username' => '最新一棒']);
 
-        // 6 天前首次交接给第一棒（第一棒排在 6 天前的次日）
+        // 6 天前首次交接给第一棒：creator 当天早班 → 当天晚班的第一棒
         \Illuminate\Support\Carbon::setTestNow(now()->subDays(6));
         try {
             $logDate = now()->toDateString();
-            $this->scheduleOn($first, now()->addDay()->toDateString());
+            $this->scheduleOn($creator, $logDate, '早班');
+            $this->scheduleOn($first, $logDate, '晚班');
             $log = $this->makeLog($creator, $logDate);
             $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
         } finally {
             \Illuminate\Support\Carbon::setTestNow();
         }
 
-        // 今天第一棒接力给最新一棒（排在明天的排班，旧待办软删，新待办继承首次时间）
-        $this->scheduleOn($latest, now()->addDay()->toDateString());
+        // 今天第一棒接力给最新一棒：first 今天晚班 → 次日早班的 latest
+        $this->scheduleOn($first, now()->toDateString(), '晚班');
+        $this->scheduleOn($latest, now()->addDay()->toDateString(), '早班');
         $this->actingAs($first)->postJson("/api/duty-logs/{$log->id}/continue-handover")
             ->assertOk()->assertJsonPath('code', 0);
 

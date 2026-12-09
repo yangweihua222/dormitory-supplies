@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\AccommodationStatus;
-use App\Enums\Identity;
 use App\Enums\RoomType;
 use App\Enums\TodoStatus;
 use App\Enums\TodoType;
@@ -11,10 +10,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Accommodation;
 use App\Models\AccommodationFlow;
 use App\Models\Room;
-use App\Models\Schedule;
 use App\Models\Todo;
 use App\Models\TodoAssignee;
 use App\Models\User;
+use App\Services\HandoverService;
 use App\Support\ApiResponse;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -460,24 +459,12 @@ class AccommodationController extends Controller
                 'created_by_name' => $request->user()?->username, // 操作人=本次交接办理人
             ]));
 
-            // 派发给次日全部排班且有「住宿管理」权限的人（有班次即算，不挑班次类型、不剔除本人）
-            $nextUsers = Schedule::nextDayDutyUsers(Carbon::today())
-                ->filter(fn ($u) => $u->hasMenu('accommodation'))
-                ->values();
+            // 交接口径（2026-12-09）：按点交接的人当天班次接力——早班→当天晚班、晚班→次日早班，
+            // 且接收人须有「住宿」菜单权限；目标班次无人时由服务按两级兜底。
+            [$nextUsers, $sourceLabel] = app(HandoverService::class)
+                ->resolveReceivers($request->user(), now(), 'accommodation', 'accommodation');
 
-            $fallback = false;
-            if ($nextUsers->isEmpty()) {
-                $fallback = true;
-                // 兜底①：有住宿管理权限的主管/管理员（能在工作台处理该待办）
-                $nextUsers = User::withoutBuiltin()
-                    ->whereIn('identity', [Identity::Admin->value, Identity::Supervisor->value])
-                    ->whereHas('menus', fn ($q) => $q->where('key', 'accommodation'))
-                    ->get();
-                // 兜底②：全体管理员（至少能在工作台点完成）
-                if ($nextUsers->isEmpty()) {
-                    $nextUsers = User::withoutBuiltin()->where('identity', Identity::Admin->value)->get();
-                }
-            }
+            $fallback = str_contains($sourceLabel, '无');
             $notified = $nextUsers->pluck('username')->filter()->implode('、');
 
             $todo = Todo::create([
@@ -501,8 +488,8 @@ class AccommodationController extends Controller
             }
 
             return $fallback
-                ? '次日无值班排班，已通知全体管理员：'.($notified ?: '无')
-                : '交接完成，已通知次日值班人：'.($notified ?: '无');
+                ? '目标班次无人排班，已通知主管/管理员：'.($notified ?: '无')
+                : '交接完成（'.$sourceLabel.'）：'.($notified ?: '无');
         });
 
         return $this->ok($this->toRow($accommodation->refresh()), $message ?: '交接完成');
@@ -601,7 +588,7 @@ class AccommodationController extends Controller
             $sheet->getColumnDimension($this->colLetter($c))->setWidth(16);
         }
 
-        $filename = '住宿管理导出_'.now()->format('Ymd_His').'.xlsx';
+        $filename = '住宿办理导出_'.now()->format('Ymd_His').'.xlsx';
         ob_start();
         (new Xlsx($spreadsheet))->save('php://output');
         $content = ob_get_clean();
@@ -651,7 +638,7 @@ class AccommodationController extends Controller
             '3. 必填：学号、姓名、房间号；房间号须先在「房源管理」中存在，否则该行跳过并提示。',
             '4. 性别填「男」或「女」；入/退时间格式 YYYY-MM-DD HH:MM:SS。',
             '5. 判重规则：学号 + 房间号 + 床位号 已存在则跳过，不覆盖历史数据。',
-            '6. 「手续办理是否完成」填「是/否」，留空默认按「否」处理（进入住宿管理待办列表）。',
+            '6. 「手续办理是否完成」填「是/否」，留空默认按「否」处理（进入住宿办理待办列表）。',
             '7. 住宿状态填「正常」的导入为在住；其余状态也按在住处理（现有仅两态）。',
             '8. 可选列取值：外国人住宿登记(已登记/未登记)、床垫(已发/未发)、床品(已购/未购)、门禁系统(已授权/未授权)、安全员责任书/家具确认单/住宿协议(已签/未签)。',
             '9. 老版 26 列底稿不含可选列也能正常导入，对应字段留空，后续可在页面补录。',

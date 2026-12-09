@@ -3,10 +3,12 @@
 namespace App\Services;
 
 use App\Enums\Identity;
+use App\Enums\ScheduleStatus;
 use App\Enums\TodoStatus;
 use App\Enums\TodoType;
 use App\Models\DutyLog;
 use App\Models\Schedule;
+use App\Models\Shift;
 use App\Models\Todo;
 use App\Models\TodoAssignee;
 use App\Models\User;
@@ -16,12 +18,13 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * 值班日志交接公共服务（需求 §3.2.2 接力制）
- * - 交接口径（2026-12-03 用户拍板）：首次交接与继续交接同一逻辑，
- *   都派给「次日全部有班次（排班）的人员」——不按班次类型筛选，哪怕次日仍是本人值班也照派。
- * - 次日无人排班时兜底：有 dutylog 权限的主管/管理员 → 全部管理员。
+ * - 交接口径（2026-12-09 用户拍板）：按「点交接的人」当天班次决定接收人——
+ *   早班 → 当天晚班人员；晚班 → 次日早班人员。首次与继续交接同一逻辑。
+ *   班次名含「早」判早班、含「晚」判晚班；长白班或无排班按点击时刻落在哪一段判定
+ *   （落在晚班时间段内算晚班侧，否则算早班侧）。
+ * - 目标班次无人排班时兜底：有对应菜单权限的主管/管理员 → 全部管理员。
  * - 首次交接时间（循环转交不重新计时）
  * - 超时提醒懒检查（首次交接满 5 天未完成，同一事项仅提醒一次）
- * - 跨夜场景暂不特殊处理（用户拍板：先不用考虑跨夜）。
  */
 class HandoverService
 {
@@ -29,28 +32,34 @@ class HandoverService
     public const OVERDUE_DAYS = 5;
 
     /**
-     * 统一交接接收人解析（首次/继续同一逻辑）。
-     * $baseDate 为交接基准日：首次交接传日志日期，接力传操作当天；接收人取其次日全部排班人员。
-     * 不排除本人（次日仍是自己值班也照派）。
-     * $today 用于生成「当日 / 次日 / 某月某日」的称谓，便于详情与待办里看出派单依据。
+     * 统一交接接收人解析（首次/继续同一逻辑，2026-12-09 口径）。
+     * 以「点交接的人」当天班次为准：早班→当天晚班人员；晚班→次日早班人员。
+     * $menuKey 用于兜底时筛有对应菜单权限的主管/管理员（值班日志=dutylog，住宿=accommodation）。
      * 返回 [接收人集合, 来源说明]。
      */
-    public function resolveReceivers(Carbon $baseDate, ?Carbon $today = null): array
+    public function resolveReceivers(User $actor, Carbon $now, string $menuKey = 'dutylog', ?string $requiredMenu = null): array
     {
-        $today = $today ? $today->copy()->startOfDay() : Carbon::today();
-        $nextDay = $baseDate->copy()->startOfDay()->addDay();
-        $dayWord = $this->dayWord($nextDay, $today);
+        $today = $now->copy()->startOfDay();
+        $isMorning = $this->actorIsMorning($actor, $now);
+        // 早班当天交晚班；晚班次日交早班
+        $targetDate = $isMorning ? $today : $today->copy()->addDay();
+        $targetKind = $isMorning ? '晚班' : '早班';
+        $dayWord = $isMorning ? '当日' : '次日';
 
-        // ① 次日全部有班次（排班）且非请假的人：不挑班次类型，不剔除本人
-        $receivers = Schedule::dutyUsersOn($nextDay);
+        // ① 目标班次当日有排班（非请假）的人：按班次名称匹配（含「早」/「晚」），不剔除本人
+        $receivers = Schedule::shiftUsersOn($targetDate, $targetKind);
+        // 住宿交接要求接收人同时有对应菜单权限
+        if ($receivers->isNotEmpty() && $requiredMenu) {
+            $receivers = $receivers->filter(fn ($u) => $u->hasMenu($requiredMenu))->values();
+        }
         if ($receivers->isNotEmpty()) {
-            return [$receivers, sprintf('%s值班人员', $dayWord)];
+            return [$receivers, sprintf('%s%s人员', $dayWord, $targetKind)];
         }
 
-        // ② 有「值班日志」菜单权限的主管 + 管理员（他们能进值班日志页继续交接）
-        $users = $this->permittedManagers();
+        // ② 有对应菜单权限的主管 + 管理员（他们能进对应页面继续交接）
+        $users = $this->permittedManagers($menuKey);
         if ($users->isNotEmpty()) {
-            return [$users, sprintf('%s无排班人员，转交值班日志主管', $dayWord)];
+            return [$users, sprintf('%s无排班人员（%s），转交主管', $dayWord, $targetKind)];
         }
 
         // ③ 全部管理员（不限菜单权限，至少能在工作台点完成）
@@ -58,24 +67,70 @@ class HandoverService
             ->where('identity', Identity::Admin->value)
             ->get();
 
-        return [$users, sprintf('%s无排班人员且无值班日志主管，转交系统管理员', $dayWord)];
+        return [$users, sprintf('%s无排班人员（%s）且无主管，转交系统管理员', $dayWord, $targetKind)];
     }
 
     /**
-     * 首次交接接收人：与继续交接同一逻辑，派给「日志日期次日」的全部排班人员。
-     * 跨夜场景暂不特殊处理，日志所属日即 log_date。
+     * 判定点交接的人属于早班侧还是晚班侧。
+     * - 当天有排班：班次名含「早」→ 早班侧，含「晚」→ 晚班侧；
+     * - 长白班 / 名称不含早晚 / 当天无排班：按点击时刻落段判定——
+     *   落在任一「晚班」班次的时间段内算晚班侧，否则算早班侧。
+     */
+    public function actorIsMorning(User $actor, Carbon $now): bool
+    {
+        $today = $now->copy()->startOfDay();
+        $schedule = Schedule::with('shift')
+            ->where('user_id', $actor->id)
+            ->whereBetween('date', [$today, $today->copy()->endOfDay()])
+            ->where('status', '!=', ScheduleStatus::LEAVE->value)
+            ->orderBy('id')
+            ->first();
+
+        $name = (string) ($schedule?->shift?->name ?? '');
+        if (str_contains($name, '晚')) {
+            return false;
+        }
+        if (str_contains($name, '早')) {
+            return true;
+        }
+
+        // 长白班 / 无排班 / 其他班次名：按点击时刻落在哪一段
+        return ! $this->timeInEveningShift($now);
+    }
+
+    /** 点击时刻是否落在任一「晚班」班次的时间段内（支持跨夜：签退<=签到视为跨零点） */
+    private function timeInEveningShift(Carbon $now): bool
+    {
+        $time = $now->format('H:i:s');
+        foreach (Shift::where('name', 'like', '%晚%')->get() as $shift) {
+            $in = $shift->check_in_time?->format('H:i:s');
+            $out = $shift->check_out_time?->format('H:i:s');
+            if (! $in || ! $out) {
+                continue;
+            }
+            $crossMidnight = $out <= $in;
+            if ($crossMidnight ? ($time >= $in || $time < $out) : ($time >= $in && $time < $out)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * 首次交接接收人：以点交接的人（$actor）当天班次为准。
      */
     public function resolveFirstReceivers(DutyLog $log, ?User $actor, Carbon $now): array
     {
-        return $this->resolveReceivers($log->log_date, $now);
+        return $this->resolveReceivers($actor ?? $log->creator, $now, 'dutylog');
     }
 
     /**
-     * 继续交接接收人（接力）：与首次交接同一逻辑，派给「操作当天次日」的全部排班人员。
+     * 继续交接接收人（接力）：以当前接收人（$actor）当天班次为准。
      */
     public function resolveContinueReceivers(User $actor, Carbon $now): array
     {
-        return $this->resolveReceivers($now->copy()->startOfDay(), $now);
+        return $this->resolveReceivers($actor, $now, 'dutylog');
     }
 
     /** 日期称谓：当日 / 次日 / 某月某日 */
@@ -112,12 +167,12 @@ class HandoverService
         return [$users, '全体管理员'];
     }
 
-    /** 有 dutylog 菜单权限的主管 + 管理员（排除内置超管） */
-    private function permittedManagers(): Collection
+    /** 有指定菜单权限的主管 + 管理员（排除内置超管） */
+    private function permittedManagers(string $menuKey = 'dutylog'): Collection
     {
         return User::withoutBuiltin()
             ->whereIn('identity', [Identity::Admin->value, Identity::Supervisor->value])
-            ->whereHas('menus', fn ($q) => $q->where('key', 'dutylog'))
+            ->whereHas('menus', fn ($q) => $q->where('key', $menuKey))
             ->get();
     }
 
