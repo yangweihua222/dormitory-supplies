@@ -13,6 +13,7 @@ use App\Models\Shift;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class DashboardTest extends TestCase
@@ -104,6 +105,26 @@ class DashboardTest extends TestCase
         $this->assertSame(['work-record'], $entries->pluck('key')->all());
         $this->assertSame('值班工作', $entries->first()['label']);
         $this->assertSame('document', $entries->first()['icon']);
+    }
+
+    public function test_quick_entries_do_not_fail_before_quick_column_migration(): void
+    {
+        $user = $this->grantMenus(User::factory()->create(), ['room', 'visitor', 'work-record']);
+        Schema::dropColumns('menus', ['is_quick_entry']);
+
+        $res = $this->actingAs($user)->getJson('/api/dashboard');
+
+        $res->assertOk();
+        $this->assertSame(['room', 'visitor', 'work-record'], collect($res->json('data.quick_entries'))->pluck('key')->all());
+    }
+
+    public function test_room_is_included_as_a_quick_entry(): void
+    {
+        $user = $this->grantMenus(User::factory()->create(), ['room', 'visitor', 'work-record']);
+
+        $entries = collect($this->actingAs($user)->getJson('/api/dashboard')->assertOk()->json('data.quick_entries'));
+
+        $this->assertSame(['room', 'visitor', 'work-record'], $entries->pluck('key')->all());
     }
 
     public function test_quick_entries_show_pending_counts_for_open_modules_only(): void

@@ -15,6 +15,7 @@ use App\Support\ApiResponse;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class DashboardController extends Controller
 {
@@ -88,10 +89,19 @@ class DashboardController extends Controller
     {
         $keys = $user->menuKeys();
         // 快捷入口名单、顺序和展示信息全部来自菜单表，不再维护代码白名单。
-        $menus = Menu::query()
-            ->where('is_quick_entry', true)
-            ->whereIn('key', $keys)
-            ->whereNull('parent_id')
+        // 兼容 SQL 尚未执行的旧库：字段不存在时回退历史入口，避免工作台 500。
+        $query = Menu::query()->whereNull('parent_id');
+        if (Schema::hasColumn('menus', 'is_quick_entry')) {
+            $query->where('is_quick_entry', true);
+        } else {
+            $query->whereIn('key', [
+                'attendance', 'shift', 'schedule', 'visitor', 'work-record',
+                'leave', 'leavebalance', 'room', 'safety', 'volunteer', 'training',
+                'accommodation', 'card', 'repair', 'material', 'inbound', 'outbound',
+                'assess', 'assess-appeal', 'peer-review', 'user',
+            ]);
+        }
+        $menus = $query->whereIn('key', $keys)
             ->orderBy('sort')
             ->orderBy('id')
             ->get(['key', 'label', 'icon']);

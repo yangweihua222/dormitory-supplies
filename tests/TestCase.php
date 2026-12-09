@@ -22,7 +22,7 @@ abstract class TestCase extends BaseTestCase
     {
         $quickKeys = [
             'attendance', 'shift', 'schedule', 'visitor', 'work-record',
-            'leave', 'leavebalance', 'safety', 'volunteer', 'training',
+            'leave', 'leavebalance', 'room', 'safety', 'volunteer', 'training',
             'accommodation', 'card', 'repair', 'material', 'inbound', 'outbound',
             'assess', 'assess-appeal', 'peer-review', 'user',
         ];
