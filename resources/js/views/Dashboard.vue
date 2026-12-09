@@ -408,12 +408,25 @@ async function onSignOut() {
     }
 }
 
+/** 完成待办后只刷新快捷入口角标，保留当前待办列表与分页状态。 */
+async function refreshQuickEntryCounts() {
+    try {
+        const res = await http.get('/dashboard');
+        if (res.code === 0) {
+            dashboard.value.quick_entries = res.data.quick_entries || [];
+        }
+    } catch (e) {
+        // error handled by interceptor
+    }
+}
+
 async function completeTodo(id) {
     try {
         const res = await http.post(`/todos/${id}/complete`);
         if (res.code === 0) {
             ElMessage.success('完成成功');
             await loadTodos(todos.value.page || 1);
+            await refreshQuickEntryCounts();
         }
     } catch (e) {
         // handled by interceptor
@@ -429,6 +442,7 @@ async function completeAll() {
         if (res.code === 0) {
             ElMessage.success('一键完成成功');
             await loadTodos(todos.value.page || 1);
+            await refreshQuickEntryCounts();
         }
     } catch (e) {
         // handled by interceptor
