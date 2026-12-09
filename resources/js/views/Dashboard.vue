@@ -5,6 +5,7 @@
       <div v-for="m in quickEntries" :key="m.key" class="qe-card" @click="$router.push(menuPath(m.key))">
         <QtIcon :name="m.icon" :size="22" />
         <span>{{ m.label }}</span>
+        <span v-if="m.pending_count > 0" class="qe-badge">{{ m.pending_count > 99 ? '99+' : m.pending_count }}</span>
       </div>
     </div>
 
@@ -502,6 +503,14 @@ onUnmounted(() => {
 }
 .qe-card:hover { border-color: var(--primary); background: var(--primary-bg); }
 .qe-card span { color: var(--text); }
+.qe-card { position: relative; }
+.qe-badge {
+    position: absolute; top: 6px; right: 6px;
+    min-width: 18px; height: 18px; padding: 0 5px;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 9px; background: var(--danger, #f56c6c); color: #fff !important;
+    font-size: 11px; line-height: 1; font-weight: 600;
+}
 
 /* 左右两卡 */
 .dashboard-row {

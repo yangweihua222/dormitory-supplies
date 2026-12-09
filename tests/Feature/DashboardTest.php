@@ -2,8 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Enums\TodoStatus;
+use App\Enums\TodoType;
+use App\Models\Accommodation;
 use App\Models\Menu;
 use App\Models\Schedule;
+use App\Models\Todo;
+use App\Models\TodoAssignee;
 use App\Models\Shift;
 use App\Models\User;
 use Carbon\Carbon;
@@ -83,6 +88,70 @@ class DashboardTest extends TestCase
         $this->assertSame('clock-new', $entries->firstWhere('key', 'attendance')['icon']);
         $this->assertNull($entries->firstWhere('key', 'calendar')); // 残留 key 已下架
         $this->assertSame(1, $entries->where('label', '排班日历')->count()); // 只有一个排班日历
+    }
+
+    public function test_quick_entries_show_pending_counts_for_open_modules_only(): void
+    {
+        $admin = $this->adminUser();
+        $this->createTodo(TodoType::HANDOVER, ['source_type' => Accommodation::class, 'source_id' => 1]);
+        $this->createTodo(TodoType::HANDOVER, ['source_type' => Todo::class, 'source_id' => 1]); // 非住宿交接不归类
+        $this->createTodo(TodoType::HANDOVER, [
+            'source_type' => Accommodation::class, 'source_id' => 2,
+            'status' => TodoStatus::COMPLETED, 'completed_at' => now(),
+        ]);
+        $this->createTodo(TodoType::CARD_RETURN);
+        $this->createTodo(TodoType::REPAIR);
+        $this->createTodo(TodoType::REPAIR, ['status' => TodoStatus::COMPLETED, 'completed_at' => now()]);
+        $this->createTodo(TodoType::SCRAP); // 物资未开放，不挂角标
+        $this->createTodo(TodoType::HANDOVER_OVERDUE); // 历史类型不计入住宿交接
+
+        $entries = collect($this->actingAs($admin)->getJson('/api/dashboard')->assertOk()->json('data.quick_entries'))->keyBy('key');
+
+        $this->assertSame(1, $entries['accommodation']['pending_count']);
+        $this->assertSame(1, $entries['card']['pending_count']);
+        $this->assertSame(1, $entries['repair']['pending_count']);
+        $this->assertSame(0, $entries['attendance']['pending_count']);
+    }
+
+    public function test_quick_entry_pending_counts_follow_todo_visibility(): void
+    {
+        $staff = $this->grantMenus(User::factory()->create(), ['accommodation', 'card', 'repair']);
+        $other = User::factory()->create();
+        $this->createTodo(TodoType::REPAIR, ['user_id' => $staff->id]);
+        $this->createTodo(TodoType::REPAIR, ['user_id' => $other->id]);
+        $this->createTodo(TodoType::CARD_RETURN); // 未指派给任何人，普通员工不可见
+
+        $entries = collect($this->actingAs($staff)->getJson('/api/dashboard')->assertOk()->json('data.quick_entries'))->keyBy('key');
+
+        $this->assertSame(1, $entries['repair']['pending_count']);
+        $this->assertSame(0, $entries['card']['pending_count']);
+        $this->assertSame(0, $entries['accommodation']['pending_count']);
+    }
+
+    public function test_quick_entry_without_menu_permission_is_not_returned(): void
+    {
+        $staff = $this->grantMenus(User::factory()->create(), 'attendance');
+        $this->createTodo(TodoType::REPAIR);
+
+        $entries = collect($this->actingAs($staff)->getJson('/api/dashboard')->assertOk()->json('data.quick_entries'));
+
+        $this->assertSame(['attendance'], $entries->pluck('key')->all());
+    }
+
+    private function createTodo(TodoType $type, array $attributes = []): Todo
+    {
+        $todo = Todo::create(array_merge([
+            'type' => $type,
+            'title' => '角标测试',
+            'status' => TodoStatus::PENDING,
+            'source_type' => Todo::class,
+            'source_id' => 1,
+        ], $attributes));
+        if (! empty($attributes['user_id'])) {
+            TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $attributes['user_id']]);
+        }
+
+        return $todo;
     }
 
     public function test_duty_users_lists_today_duty_shift_members(): void

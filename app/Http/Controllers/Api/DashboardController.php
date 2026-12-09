@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Enums\TodoStatus;
 use App\Enums\TodoType;
 use App\Http\Controllers\Controller;
+use App\Models\Accommodation;
 use App\Models\AttendanceRecord;
 use App\Models\Menu;
 use App\Models\Schedule;
@@ -24,8 +25,9 @@ class DashboardController extends Controller
         $user = $request->user();
         $today = Carbon::today();
 
-        // 1. 快速入口：按权限过滤的全部菜单项
-        $quickEntries = $this->quickEntries($user);
+        // 1. 快速入口：按权限过滤的全部菜单项，并挂载当前可见的未完成待办数量
+        $pendingCounts = $this->pendingTodoCounts($user);
+        $quickEntries = $this->quickEntries($user, $pendingCounts);
 
         // 2. 今日排班与签到状态
         $signInfo = $this->todaySignInfo($user, $today);
@@ -62,7 +64,34 @@ class DashboardController extends Controller
         'assess', 'assess-appeal', 'peer-review', 'user',
     ];
 
-    private function quickEntries(User $user): array
+    /** 快捷入口待办角标：复用待办流的可见范围，仅统计未完成；交接按来源模块归类。 */
+    private function pendingTodoCounts(User $user): array
+    {
+        $counts = Todo::query()
+            ->visibleTo($user)
+            ->where('status', TodoStatus::PENDING)
+            ->where(function ($q) {
+                $q->where(function ($repair) {
+                    $repair->where('type', TodoType::REPAIR)
+                        ->orWhere('type', TodoType::CARD_RETURN);
+                })
+                    ->orWhere(function ($handover) {
+                        $handover->where('type', TodoType::HANDOVER)
+                            ->where('source_type', Accommodation::class);
+                    });
+            })
+            ->selectRaw('type, COUNT(*) as aggregate')
+            ->groupBy('type')
+            ->pluck('aggregate', 'type');
+
+        return [
+            'accommodation' => (int) $counts->get(TodoType::HANDOVER->value, 0),
+            'card' => (int) $counts->get(TodoType::CARD_RETURN->value, 0),
+            'repair' => (int) $counts->get(TodoType::REPAIR->value, 0),
+        ];
+    }
+
+    private function quickEntries(User $user, array $pendingCounts): array
     {
         $keys = $user->menuKeys();
         // 从菜单表一次性取回 label/icon，按 key 建索引；白名单里但表里没有的跳过（防脏数据）
@@ -81,6 +110,7 @@ class DashboardController extends Controller
                 'key' => $key,
                 'label' => $menu->label,
                 'icon' => $menu->icon,
+                'pending_count' => $pendingCounts[$key] ?? 0,
             ];
         }
 
