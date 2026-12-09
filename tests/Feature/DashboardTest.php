@@ -119,27 +119,27 @@ class DashboardTest extends TestCase
             ->assertJsonPath('data.stats', null);
     }
 
-    /** 交接统计口径=值班日志交接：住宿交接待办不计入 adminStats 与当月交接 */
-    public function test_handover_stats_exclude_accommodation_source(): void
+    /** 交接统计口径=所有交接操作：不同来源模块的 HANDOVER 都计入，超时提醒独立 type 不计入 */
+    public function test_handover_stats_count_all_sources(): void
     {
         $admin = $this->adminUser();
 
-        // 值班日志交接 1 条（已完成）+ 住宿交接 1 条（未完成）
-        \App\Models\Todo::create(['type' => \App\Enums\TodoType::HANDOVER, 'title' => '值班交接',
-            'status' => \App\Enums\TodoStatus::COMPLETED, 'completed_at' => now(),
-            'source_type' => \App\Models\DutyLog::class, 'source_id' => 1, 'created_by' => $admin->id]);
+        // 住宿交接 1 条（已完成）+ 另一来源交接 1 条（未完成）
         \App\Models\Todo::create(['type' => \App\Enums\TodoType::HANDOVER, 'title' => '住宿交接',
-            'status' => \App\Enums\TodoStatus::PENDING,
+            'status' => \App\Enums\TodoStatus::COMPLETED, 'completed_at' => now(),
             'source_type' => \App\Models\Accommodation::class, 'source_id' => 1, 'created_by' => $admin->id]);
-        // 超时提醒待办：自身注明「本条不计入交接链路」，同样不计入
+        \App\Models\Todo::create(['type' => \App\Enums\TodoType::HANDOVER, 'title' => '其他交接',
+            'status' => \App\Enums\TodoStatus::PENDING,
+            'source_type' => \App\Models\Todo::class, 'source_id' => 1, 'created_by' => $admin->id]);
+        // 超时提醒待办：独立 type，不计入交接链路
         \App\Models\Todo::create(['type' => \App\Enums\TodoType::HANDOVER_OVERDUE, 'title' => '超时提醒',
             'status' => \App\Enums\TodoStatus::PENDING,
-            'source_type' => \App\Models\DutyLog::class, 'source_id' => 1, 'created_by' => $admin->id]);
+            'source_type' => \App\Models\Accommodation::class, 'source_id' => 1, 'created_by' => $admin->id]);
 
         $res = $this->actingAs($admin)->getJson('/api/dashboard')->assertOk();
-        $this->assertSame(1, $res->json('data.stats.handover_total'), '住宿交接不计入交接总数');
+        $this->assertSame(2, $res->json('data.stats.handover_total'), '所有来源的交接都计入交接总数');
         $this->assertSame(1, $res->json('data.stats.handover_done'));
-        $this->assertSame(1, $res->json('data.todos.month_handover'), '当月交接只算值班日志交接');
+        $this->assertSame(2, $res->json('data.todos.month_handover'), '当月交接统计所有来源');
     }
 
     /** P1 回归：分子分母统一按本月创建口径，跨月「上月建、本月完成」不得让完成率 >100% */
@@ -152,13 +152,13 @@ class DashboardTest extends TestCase
         // 上月创建、本月完成：旧口径会把这条计入分子（completed_at 本月）但不计入分母（created_at 上月）
         $cross = \App\Models\Todo::create(['type' => \App\Enums\TodoType::HANDOVER, 'title' => '跨月交接',
             'status' => \App\Enums\TodoStatus::COMPLETED, 'completed_at' => '2026-12-02 10:00:00',
-            'source_type' => \App\Models\DutyLog::class, 'source_id' => 1, 'created_by' => $admin->id]);
+            'source_type' => \App\Models\Todo::class, 'source_id' => 1, 'created_by' => $admin->id]);
         \Illuminate\Support\Facades\DB::table('todos')->where('id', $cross->id)
             ->update(['created_at' => '2026-11-20 10:00:00']);
         // 本月创建、本月完成
         $cur = \App\Models\Todo::create(['type' => \App\Enums\TodoType::HANDOVER, 'title' => '本月交接',
             'status' => \App\Enums\TodoStatus::COMPLETED, 'completed_at' => '2026-12-04 10:00:00',
-            'source_type' => \App\Models\DutyLog::class, 'source_id' => 2, 'created_by' => $admin->id]);
+            'source_type' => \App\Models\Todo::class, 'source_id' => 2, 'created_by' => $admin->id]);
         \Illuminate\Support\Facades\DB::table('todos')->where('id', $cur->id)
             ->update(['created_at' => '2026-12-03 10:00:00']);
 

@@ -226,10 +226,10 @@ class ApiCrudMatrixBTest extends TestCase
         $admin = $this->adminUser();
         $u = User::factory()->create();
         $t1 = Todo::create(['type' => \App\Enums\TodoType::HANDOVER, 'title' => '待办1', 'status' => \App\Enums\TodoStatus::PENDING,
-            'source_type' => \App\Models\DutyLog::class, 'source_id' => 1, 'created_by' => $admin->id]);
+            'source_type' => \App\Models\Accommodation::class, 'source_id' => 1, 'created_by' => $admin->id]);
         $t1->assignees()->create(['user_id' => $u->id]);
         $t2 = Todo::create(['type' => \App\Enums\TodoType::HANDOVER, 'title' => '待办2', 'status' => \App\Enums\TodoStatus::PENDING,
-            'source_type' => \App\Models\DutyLog::class, 'source_id' => 2, 'created_by' => $admin->id]);
+            'source_type' => \App\Models\Accommodation::class, 'source_id' => 2, 'created_by' => $admin->id]);
         $t2->assignees()->create(['user_id' => $u->id]);
 
         // 非指派人不能完成

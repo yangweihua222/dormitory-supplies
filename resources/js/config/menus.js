@@ -5,7 +5,6 @@
  * 直接输入 URL 仍可访问（不封死路由）。
  */
 export const DISABLED_MENU_KEYS = [
-    'repair',                                    // 报修管理
     'safety', 'volunteer', 'training',           // 安全管理（检查列表 / 消防志愿 / 消防培训）
     'material', 'inbound', 'outbound',           // 物资管理（物资列表 / 入库 / 出库）
     'assess', 'assess-appeal', 'peer-review',    // 考核管理（月度考核 / 考核申诉 / 同行评议）
@@ -30,8 +29,6 @@ export const MENU_TREE = [
     {
         label: '值班管理', icon: 'duty', children: [
             { key: 'schedule', label: '排班日历', icon: 'schedule' },
-            { key: 'dutylog', label: '值班日志', icon: 'duty' },
-            { key: 'dutyrecord', label: '值班记录', icon: 'list' },
         ],
     },
     {
@@ -82,8 +79,6 @@ export const PERMISSION_OPTIONS = [
     { label: '考勤统计', keys: ['attendance'] },
     { label: '班次管理', keys: ['shift'] },
     { label: '排班日历', keys: ['schedule'] },
-    { label: '值班日志', keys: ['dutylog'] },
-    { label: '值班记录', keys: ['dutyrecord'] },
     { label: '请假列表', keys: ['leave'] },
     { label: '假勤管理', keys: ['leavebalance'] },
     { label: '房源管理', keys: ['room'] },

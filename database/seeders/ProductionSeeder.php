@@ -28,7 +28,6 @@ class ProductionSeeder extends Seeder
         ['key' => 'attendance',    'label' => '考勤统计',     'icon' => 'clock',     'sort' => 3],
         ['key' => 'shift',         'label' => '班次管理',     'icon' => 'shift',     'sort' => 4],
         ['key' => 'schedule',      'label' => '排班日历',     'icon' => 'schedule',  'sort' => 5],
-        ['key' => 'dutylog',       'label' => '值班日志',     'icon' => 'duty',      'sort' => 6],
         ['key' => 'leave',         'label' => '请假列表',     'icon' => 'leave',     'sort' => 8],
         ['key' => 'leavebalance',  'label' => '假勤管理',     'icon' => 'calendar',  'sort' => 9],
         ['key' => 'room',          'label' => '房源管理',     'icon' => 'bed',       'sort' => 10],
@@ -45,7 +44,6 @@ class ProductionSeeder extends Seeder
         ['key' => 'assess-appeal', 'label' => '考核申诉',     'icon' => 'edit',      'sort' => 21],
         ['key' => 'peer-review',   'label' => '同行评议',     'icon' => 'users',     'sort' => 22],
         ['key' => 'work',          'label' => '工作管理',     'icon' => 'chart',     'sort' => 23],
-        ['key' => 'dutyrecord',    'label' => '值班记录',     'icon' => 'list',      'sort' => 24],
     ];
 
     public function run(): void

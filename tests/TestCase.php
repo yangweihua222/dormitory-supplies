@@ -10,10 +10,10 @@ abstract class TestCase extends BaseTestCase
 {
     /** 与 ProductionSeeder 的菜单字典保持一致 */
     public const MENU_KEYS = [
-        'dashboard', 'user', 'attendance', 'shift', 'schedule', 'dutylog',
+        'dashboard', 'user', 'attendance', 'shift', 'schedule',
         'leave', 'leavebalance', 'room', 'accommodation', 'card', 'repair', 'safety',
         'volunteer', 'training', 'material', 'inbound', 'outbound', 'work',
-        'assess', 'assess-appeal', 'peer-review', 'dutyrecord',
+        'assess', 'assess-appeal', 'peer-review',
     ];
 
     /** 建齐菜单字典（menu:xxx 中间件与工作台快速入口都依赖它） */

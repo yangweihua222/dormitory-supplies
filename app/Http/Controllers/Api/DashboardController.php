@@ -56,7 +56,7 @@ class DashboardController extends Controller
      * 已移除 calendar 残留项：早期「排班日历」已并入 schedule，避免重复出现。
      */
     private const QUICK_ENTRY_KEYS = [
-        'attendance', 'shift', 'schedule', 'dutylog',
+        'attendance', 'shift', 'schedule',
         'leave', 'leavebalance', 'safety', 'volunteer', 'training',
         'accommodation', 'card', 'repair', 'material', 'inbound', 'outbound',
         'assess', 'assess-appeal', 'peer-review', 'user',
@@ -177,17 +177,15 @@ class DashboardController extends Controller
         $monthStart = $today->copy()->startOfMonth();
         $monthEnd = $today->copy()->endOfMonth();
 
-        // 交接统计口径=值班日志交接（source_type=DutyLog）；
-        // 住宿交接（source_type=Accommodation）与超时提醒待办（HANDOVER_OVERDUE，自身注明不计入交接链路）均不计入
+        // 交接统计口径=所有交接操作：type=HANDOVER 即计入，不区分来源模块
+        // ——住宿交接及将来其他模块的交接都算；超时提醒待办（HANDOVER_OVERDUE）独立 type 不计入。
         $handoverTotal = Todo::where('type', TodoType::HANDOVER)
-            ->where('source_type', \App\Models\DutyLog::class)
             ->whereBetween('created_at', [$monthStart, $monthEnd])
             ->count();
 
         // 分子与分母统一按「本月创建的交接」口径：分子在分母集合内再筛已完成，
         // 保证 已完成 ≤ 总数、完成率恒 ≤100%（否则跨月「上月建、本月完成」会让分子越界）。
         $handoverDone = Todo::where('type', TodoType::HANDOVER)
-            ->where('source_type', \App\Models\DutyLog::class)
             ->where('status', TodoStatus::COMPLETED)
             ->whereBetween('created_at', [$monthStart, $monthEnd])
             ->count();

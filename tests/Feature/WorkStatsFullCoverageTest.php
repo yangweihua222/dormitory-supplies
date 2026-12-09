@@ -204,7 +204,7 @@ class WorkStatsFullCoverageTest extends TestCase
             for ($k = 0; $k < $total; $k++) {
                 $t = Todo::create(['type' => TodoType::HANDOVER, 'title' => "h{$i}-{$k}",
                     'status' => ($i === 0 && $k < 2) || ($i === 3 && $k < 3) ? TodoStatus::COMPLETED : TodoStatus::PENDING,
-                    'source_type' => \App\Models\DutyLog::class, 'source_id' => $k + 1, 'created_by' => $admin->id]);
+                    'source_type' => \App\Models\Accommodation::class, 'source_id' => $k + 1, 'created_by' => $admin->id]);
                 $t->created_at = $date.' 10:00:00';
                 $t->updated_at = $date.' 10:00:00';
                 $t->save();
@@ -219,8 +219,8 @@ class WorkStatsFullCoverageTest extends TestCase
         $this->assertSame(100, collect($days)->firstWhere('date', now()->subDays(3)->toDateString())['pct']);
     }
 
-    /** 每日交接完成率只统计值班日志交接：住宿交接待办(type=HANDOVER, source=Accommodation)不进图 */
-    public function test_handover_days_exclude_accommodation_source(): void
+    /** 每日交接完成率统计所有交接操作：住宿交接(type=HANDOVER, source=Accommodation)也进图 */
+    public function test_handover_days_include_accommodation_source(): void
     {
         $admin = $this->adminUser();
         $t = Todo::create(['type' => TodoType::HANDOVER, 'title' => '住宿交接',
@@ -229,7 +229,11 @@ class WorkStatsFullCoverageTest extends TestCase
         $t->created_at = now()->toDateString().' 10:00:00';
         $t->save();
 
-        $this->assertSame([], $this->stats()->json('data.handover_days'), '只有住宿交接时图表为空');
+        $days = $this->stats()->json('data.handover_days');
+        $this->assertCount(1, $days, '住宿交接也计入每日交接图');
+        $this->assertSame(now()->toDateString(), $days[0]['date']);
+        $this->assertSame(1, $days[0]['total']);
+        $this->assertSame(0, $days[0]['done']);
     }
 
     // ===== 10/11 报修 / 房卡（已由 WorkStatsExtraTest 精确覆盖，此处验证年度切换联动） =====

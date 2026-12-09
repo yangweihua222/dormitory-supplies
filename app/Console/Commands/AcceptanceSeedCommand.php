@@ -3,22 +3,15 @@
 namespace App\Console\Commands;
 
 use App\Enums\Identity;
-use App\Enums\TodoStatus;
 use App\Http\Controllers\Api\AttendanceController;
-use App\Http\Controllers\Api\DutyLogController;
 use App\Http\Controllers\Api\LeaveController;
-use App\Http\Controllers\Api\TodoController;
 use App\Models\AttendanceMakeup;
 use App\Models\AttendanceRecord;
-use App\Models\DutyLog;
 use App\Models\Leave;
 use App\Models\LeaveBalance;
 use App\Models\Schedule;
 use App\Models\Shift;
-use App\Models\Todo;
-use App\Models\TodoAssignee;
 use App\Models\User;
-use App\Services\HandoverService;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Http\Request;
@@ -30,8 +23,6 @@ use Illuminate\Http\Request;
  * - 排班：写 schedules（业务前置数据）
  * - 打卡 / 补卡：调用 AttendanceController 真实方法（含迟到早退计算、窗口校验）
  * - 请假 / 审批：调用 LeaveController 真实方法（含年假扣减、排班联动）
- * - 值班日志 / 交接 / 交接完成：调用 DutyLogController + HandoverService 真实逻辑
- * - 超时提醒：调用 HandoverService::runOverdueCheck（懒检查原逻辑）
  *
  * 数据以「相对今天的日期」生成，任何一天执行都成立。
  * 重复执行前用 --reset 清理上一批（只删 manifest 里记录的本命令生成的数据）。
@@ -40,14 +31,14 @@ class AcceptanceSeedCommand extends Command
 {
     protected $signature = 'qiantai:acceptance-seed {--reset : 先清理上次生成的数据再重建}';
 
-    protected $description = '生成可登录核对的验收数据（排班/值班/交接/超时/请假/考勤/补卡，走真实业务逻辑）';
+    protected $description = '生成可登录核对的验收数据（排班/请假/考勤/补卡，走真实业务逻辑）';
 
     private string $manifestPath;
 
     private array $m = [
         'users' => [], 'schedules' => [], 'records' => [],
         'makeups' => [], 'leaves' => [], 'balances' => [],
-        'logs' => [], 'todos' => [], 'schedule_keys' => [],
+        'schedule_keys' => [],
     ];
 
     private array $warnings = [];
@@ -131,15 +122,11 @@ class AcceptanceSeedCommand extends Command
         // 请假：申请 + 审批 / 驳回
         $leaves = $this->leaves($people, $today);
 
-        // 值班日志 + 交接链路 + 超时
-        $duty = $this->dutyLogs($people, $today);
-
         return [
             'today' => $today->format('Y-m-d'),
             'people' => $people,
             'attendance' => $attendance,
             'leaves' => $leaves,
-            'duty' => $duty,
             'warnings' => $this->warnings,
         ];
     }
@@ -176,8 +163,8 @@ class AcceptanceSeedCommand extends Command
         }
 
         // 两个演示账号的菜单：普通员工 / 主管（主管额外带用户管理，便于验证越权与放行）
-        $this->grant($out['li'], ['dashboard', 'attendance', 'leave', 'dutylog', 'dutyrecord']);
-        $this->grant($out['wang'], ['dashboard', 'user', 'attendance', 'leave', 'dutylog', 'dutyrecord', 'schedule', 'shift']);
+        $this->grant($out['li'], ['dashboard', 'attendance', 'leave']);
+        $this->grant($out['wang'], ['dashboard', 'user', 'attendance', 'leave', 'schedule', 'shift']);
 
         return $out;
     }
@@ -394,148 +381,6 @@ class AcceptanceSeedCommand extends Command
         return $out;
     }
 
-    private function dutyLogs(array $p, Carbon $today): array
-    {
-        $c = app(DutyLogController::class);
-        $service = app(HandoverService::class);
-        $out = [];
-
-        // ① 值班人本人填写 → 顺延次日班（今日值班人 徐婷婷 → 次日 徐长东）
-        $log = $this->log($c, $p['xu_wan'], $today, 'service', [
-            'project' => '电梯日常巡检', 'progress' => '已完成 1-6 层巡检，运行正常',
-            'publish' => true, 'done' => false,
-        ], $today->copy()->setTime(22, 40));
-        Carbon::setTestNow($today->copy()->setTime(23, 30));
-        $this->assertOk('首次交接（值班人自填）', $c->handover($this->req($p['xu_wan']), $log, $service));
-        $out['first_to_next'] = $log->id;
-        $this->trackLogTodo($log);
-        Carbon::setTestNow();
-
-        // ② 今日未交接（供用户自己点「交接」验证）
-        $pendingLog = $this->log($c, $p['xu_wan'], $today, 'service', [
-            'project' => '大厅空调滤网更换', 'progress' => '待明日备件到位后处理',
-            'publish' => false, 'done' => false,
-        ], $today->copy()->setTime(9, 20));
-        $out['pending_handover'] = $pendingLog->id;
-
-        // ③ 两级接力：T-2 值班人郑涛 → T-1 巫昊 → T 徐婷婷
-        $chain = $this->log($c, $p['zheng'], $today->copy()->subDays(2), 'exception', [
-            'event_desc' => '夜间配电室报警器间歇鸣响，已联系维保',
-            'report' => true, 'process' => '现场确认无明火，已记录并通知维保次日上门',
-        ], $today->copy()->subDays(2)->setTime(22, 30));
-        Carbon::setTestNow($today->copy()->subDays(2)->setTime(23, 40));
-        $this->assertOk('交接（郑涛→巫昊）', $c->handover($this->req($p['zheng']), $chain, $service));
-        $this->trackLogTodo($chain);
-
-        Carbon::setTestNow($today->copy()->subDay()->setTime(8, 30));
-        $chain->refresh();
-        $todo = $this->currentTodo($chain);
-        if ($todo) {
-            $this->assertOk('接力（巫昊→徐婷婷）', $c->continueHandover($this->req($p['yue']), $chain, $service));
-        } else {
-            $this->warnings[] = '接力链路：未找到待处理交接待办，已跳过接力';
-        }
-        Carbon::setTestNow();
-        $this->trackLogTodo($chain);
-        $out['chain'] = ['log' => $chain->id, 'steps' => 2];
-
-        // ④ 超时：T-7 值班人张洋 → T-6 郑涵，首次交接 7 天前，至今未完成
-        $overdue = $this->log($c, $p['zhang'], $today->copy()->subDays(7), 'service', [
-            'project' => '消防通道堆物清理', 'progress' => '已清理一半，剩余待协调',
-            'publish' => true, 'done' => false,
-        ], $today->copy()->subDays(7)->setTime(22, 20));
-        Carbon::setTestNow($today->copy()->subDays(7)->setTime(23, 50));
-        $this->assertOk('交接（超时场景）', $c->handover($this->req($p['zhang']), $overdue, $service));
-        $this->trackLogTodo($overdue);
-        Carbon::setTestNow($today->copy()->setTime(13, 0));
-        app(HandoverService::class)->runOverdueCheck();
-        $this->trackLogTodo($overdue);
-        Carbon::setTestNow();
-        $out['overdue'] = ['log' => $overdue->id, 'first_handover_at' => optional($service->firstHandoverAt($overdue))->format('Y-m-d H:i')];
-
-        // ⑤ 管理员代填 → 派当日值班人（张洋）
-        $proxy = $this->log($c, $p['liu'], $today, 'reception', [
-            'visitor' => '市卫健委检查组', 'contact' => '010-88886666',
-            'consult_type' => '线下来访', 'matter_type' => '咨询类',
-            'matter' => '检查消防与住宿登记台账', 'need_transfer' => false, 'done' => false,
-        ], $today->copy()->setTime(9, 50));
-        Carbon::setTestNow($today->copy()->setTime(10, 0));
-        $this->assertOk('交接（管理员代填）', $c->handover($this->req($p['liu']), $proxy, $service));
-        $this->trackLogTodo($proxy);
-        Carbon::setTestNow();
-        $out['proxy'] = $proxy->id;
-
-        // ⑥ 前台接待需要移交 → 生成咨询移交待办（给高秀科）
-        $transfer = $this->log($c, $p['zheng'], $today, 'reception', [
-            'visitor' => '学生家长 王女士', 'contact' => '13900001111',
-            'consult_type' => '电话接听', 'matter_type' => '投诉类',
-            'matter' => '反映宿舍夜间噪音，要求协调换房',
-            'need_transfer' => true, 'done' => false, 'transfer_to_user_id' => $p['gao']->id,
-        ], $today->copy()->setTime(11, 5));
-        $out['transfer'] = $transfer->id;
-        $this->trackLogTodo($transfer);
-
-        // ⑦ 已完成日志（无交接）
-        $done = $this->log($c, $p['yue'], $today, 'exception', [
-            'event_desc' => '一层大厅照明灯闪烁，已更换灯管',
-            'report' => false, 'process' => '现场更换灯管，恢复正常',
-        ], $today->copy()->setTime(8, 10), 'done');
-        $out['done'] = $done->id;
-
-        // ⑧ 交接后被接收人完成 → 日志归档（验证待办完成反写）
-        $closed = $this->log($c, $p['xu_wan'], $today, 'service', [
-            'project' => '访客登记系统自检', 'progress' => '功能正常',
-            'publish' => false, 'done' => false,
-        ], $today->copy()->setTime(9, 5));
-        Carbon::setTestNow($today->copy()->setTime(9, 40));
-        $this->assertOk('交接（待完成场景）', $c->handover($this->req($p['xu_wan']), $closed, $service));
-        $this->trackLogTodo($closed);
-        Carbon::setTestNow($today->copy()->setTime(12, 30));
-        $todo = $this->currentTodo($closed);
-        if ($todo) {
-            $this->assertOk('接收人完成待办', app(TodoController::class)->complete($this->req($p['xu_chang']), $todo->id));
-        }
-        Carbon::setTestNow();
-        $out['closed'] = $closed->id;
-
-        return $out;
-    }
-
-    private function log(DutyLogController $c, User $creator, Carbon $date, string $category, array $detail, Carbon $at, string $status = 'pending'): DutyLog
-    {
-        Carbon::setTestNow($at);
-        $res = $c->store($this->req($creator, [
-            'log_date' => $date->toDateString(),
-            'category' => $category,
-            'status' => $status,
-            'creator_id' => $creator->id,
-            'detail' => $detail,
-        ]));
-        $data = $this->assertOk("日志（{$category} / {$creator->username}）", $res);
-        $log = DutyLog::find($data['id']);
-        $this->track('logs', $log->id);
-
-        return $log;
-    }
-
-    private function currentTodo(DutyLog $log): ?Todo
-    {
-        return Todo::where('type', 'handover')
-            ->where('source_type', DutyLog::class)
-            ->where('source_id', $log->id)
-            ->where('status', TodoStatus::PENDING)
-            ->orderByDesc('id')
-            ->first();
-    }
-
-    /** 记录该日志派生出的全部待办（用于清理） */
-    private function trackLogTodo(DutyLog $log): void
-    {
-        foreach (Todo::withTrashed()->where('source_type', DutyLog::class)->where('source_id', $log->id)->pluck('id') as $id) {
-            $this->track('todos', $id);
-        }
-    }
-
     // ---------------------------------------------------------------- 工具
 
     private function req(?User $actor, array $payload = []): Request
@@ -589,20 +434,6 @@ class AcceptanceSeedCommand extends Command
         $m = $m['ids'] ?? $m;
         $this->line('  清理上一批验收数据…');
 
-        $logIds = array_values($m['logs'] ?? []);
-        $todoIds = array_values($m['todos'] ?? []);
-
-        if ($todoIds) {
-            TodoAssignee::whereIn('todo_id', $todoIds)->delete();
-            Todo::withTrashed()->whereIn('id', $todoIds)->forceDelete();
-        }
-        if ($logIds) {
-            foreach (Todo::withTrashed()->where('source_type', DutyLog::class)->whereIn('source_id', $logIds)->pluck('id') as $tid) {
-                TodoAssignee::where('todo_id', $tid)->delete();
-                Todo::withTrashed()->whereKey($tid)->forceDelete();
-            }
-            DutyLog::whereIn('id', $logIds)->delete();
-        }
         if (! empty($m['makeups'])) {
             AttendanceMakeup::whereIn('id', array_values($m['makeups']))->delete();
         }

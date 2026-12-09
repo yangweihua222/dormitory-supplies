@@ -5,16 +5,13 @@ namespace App\Console\Commands;
 use App\Enums\TodoStatus;
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\DashboardController;
-use App\Http\Controllers\Api\DutyLogController;
 use App\Http\Controllers\Api\LeaveController;
 use App\Models\AttendanceMakeup;
-use App\Models\DutyLog;
 use App\Models\Leave;
 use App\Models\LeaveBalance;
 use App\Models\Schedule;
 use App\Models\Todo;
 use App\Models\User;
-use App\Services\HandoverService;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Http\Request;
@@ -28,7 +25,7 @@ class AcceptanceVerifyCommand extends Command
 {
     protected $signature = 'qiantai:acceptance-verify';
 
-    protected $description = '核对验收数据（工作台/用户/考勤/请假/值班交接）是否真实符合业务规则';
+    protected $description = '核对验收数据（工作台/用户/考勤/请假）是否真实符合业务规则';
 
     private array $rows = [];
 
@@ -64,9 +61,6 @@ class AcceptanceVerifyCommand extends Command
         $this->group('请假管理');
         $this->leave($p, $t);
 
-        $this->group('值班管理 · 日志与交接');
-        $this->duty($p, $t);
-
         $this->report($t);
 
         $this->newLine();
@@ -98,12 +92,10 @@ class AcceptanceVerifyCommand extends Command
         $admin = $this->data($c->index($this->req($p['liu'])));
         $this->check('管理员工作台返回交接统计', true, isset($admin['stats']['handover_total']));
         $this->check('今日值班人员为徐婷婷', true, in_array('徐婷婷', array_column($admin['duty_users'], 'name'), true));
-        $this->check('管理员待办可见他人交接（徐长东名下）', true,
-            collect($admin['todos']['list'])->contains(fn ($x) => str_contains($x['title'], '值班日志交接')));
 
         $staff = $this->data($c->index($this->req($p['li'])));
         $this->check('普通员工工作台无管理员统计块', null, $staff['stats']);
-        $this->check('普通员工快速入口只含已授权菜单', ['attendance', 'dutylog', 'leave'],
+        $this->check('普通员工快速入口只含已授权菜单', ['attendance', 'leave'],
             array_column($staff['quick_entries'], 'key'));
 
         $supervisor = $this->data($c->index($this->req($p['wang'])));
@@ -112,10 +104,6 @@ class AcceptanceVerifyCommand extends Command
         $dutyUser = $this->data($c->index($this->req($p['xu_wan'])));
         $this->check('今日值班人今日班次为值班（22:00-08:00）', '值班', $dutyUser['sign_info']['shift_name']);
         $this->check('值班计划签退标注次日 08:00', '次日08:00:00', $dutyUser['sign_info']['plan_check_out']);
-
-        $xu = $this->data($c->index($this->req($p['xu_chang'])));
-        $this->check('徐长东待办里有交接过来的日志', true,
-            collect($xu['todos']['list'])->contains(fn ($x) => str_contains($x['title'], '值班日志交接')));
     }
 
     private function users(array $p): void
@@ -213,109 +201,7 @@ class AcceptanceVerifyCommand extends Command
         $this->check('主管可见全部请假', 3, $sup['total']);
     }
 
-    private function duty(array $p, Carbon $t): void
-    {
-        $ids = array_values($this->manifest()['ids']['logs'] ?? []);
-        $logs = DutyLog::whereIn('id', $ids)->orderBy('id')->get();
-        $this->check('本批生成 8 条值班日志且全部落库', 8, $logs->count());
-
-        $service = app(HandoverService::class);
-
-        // ① 值班人自填 → 顺延次日
-        $l1 = $this->findLog($logs, $t->toDateString(), '电梯日常巡检');
-        $todo = $this->latestHandoverTodo($l1);
-        $this->check('值班人自填日志已标记交接', true, (bool) $l1?->handoff_done);
-        $this->check('交接对象为次日值班人 徐长东', ['徐长东'], $this->todoNames($todo));
-
-        // ② 未交接
-        $l2 = $this->findLog($logs, $t->toDateString(), '大厅空调滤网更换');
-        $this->check('第二条日志仍为未交接（可自行验证交接按钮）', false, (bool) $l2?->handoff_done);
-
-        // ③ 两级接力
-        $l3 = $this->findLog($logs, $t->copy()->subDays(2)->toDateString(), '夜间配电室报警器');
-        $detail = $this->data(app(DutyLogController::class)->detail($this->req($p['liu']), $l3, $service));
-        $this->check('接力链路共 2 次交接', 2, $detail['handover_count']);
-        $this->check('接力两跳后停在今日值班人 徐婷婷', ['徐婷婷'], $this->todoNames($this->latestHandoverTodo($l3)));
-        $this->check('交接链路保留首次交接时间', true, ! empty($detail['first_handover_at']));
-
-        // ④ 超时
-        $l4 = $this->findLog($logs, $t->copy()->subDays(7)->toDateString(), '消防通道堆物清理');
-        $overdue = Todo::where('type', 'handover_overdue')->where('source_id', $l4?->id)->first();
-        $this->check('超时日志已生成提醒待办', true, (bool) $overdue);
-        $this->check('提醒标题含「超时」与「时限 5 天」', true,
-            $overdue && str_contains($overdue->title, '超时') && str_contains($overdue->title, '时限 5 天'));
-        $this->check('提醒正文写明当前接收人', true,
-            $overdue && str_contains($overdue->content, '当前接收人'));
-        $d4 = $this->data(app(DutyLogController::class)->detail($this->req($p['liu']), $l4, $service));
-        $this->check('详情标记该日志已超时', true, (bool) $d4['is_overdue']);
-
-        // ⑤ 管理员代填 → 当日值班人
-        $l5 = $this->findLog($logs, $t->toDateString(), '市卫健委检查组');
-        $todo5 = $this->latestHandoverTodo($l5);
-        $this->check('管理员代填派给当日值班人 徐婷婷', ['徐婷婷'], $this->todoNames($todo5));
-        $this->check('派单依据写明「当日值班人员」', true,
-            $todo5 && str_contains((string) $todo5->content, '当日值班人员'));
-
-        // ⑥ 咨询移交
-        $l6 = $this->findLog($logs, $t->toDateString(), '宿舍夜间噪音');
-        $consult = Todo::where('type', 'consult_transfer')->where('source_id', $l6?->id)->first();
-        $this->check('咨询移交生成待办并派给高秀华', ['高秀华'], $this->todoNames($consult));
-
-        // ⑦ 已完成
-        $l7 = $this->findLog($logs, $t->toDateString(), '照明灯闪烁');
-        $this->check('已完成日志状态为 done', 'done', $l7?->status);
-
-        // ⑧ 交接后被完成
-        $l8 = $this->findLog($logs, $t->toDateString(), '访客登记系统自检');
-        $this->check('接收人点完成后日志归档为 done', 'done', $l8?->status);
-        $this->check('完成后交接待办状态为已完成', 'completed',
-            Todo::where('type', 'handover')->where('source_id', $l8?->id)->orderByDesc('id')->first()?->status?->value);
-
-        // 兜底：目标班次无排班时转主管（用服务解析验证，不写库）
-        $fallbackDate = $t->copy()->addDays(4);
-        [$receivers, $label] = $service->resolveReceivers($p['gao'], $fallbackDate);
-        $this->check("{$fallbackDate->toDateString()} 目标班次无排班 → 转值班日志主管", true,
-            str_contains($label, '无') && str_contains($label, '排班人员'));
-        $this->check('兜底接收人含高秀华', true, $receivers->contains('id', $p['gao']->id));
-
-        // 交接权限：未交接日志只有本人/当班人/管理员可点
-        $detail2 = $this->data(app(DutyLogController::class)->detail($this->req($p['li']), $l2, $service));
-        $this->check('无关员工看不到「交接」按钮', false, (bool) $detail2['can_handover']);
-        $detail2 = $this->data(app(DutyLogController::class)->detail($this->req($p['zhang']), $l2, $service));
-        $this->check('创建人本人可以看到「交接」按钮', true, (bool) $detail2['can_handover']);
-    }
-
     // ---------------------------------------------------------------- 工具
-
-    private function findLog($logs, string $date, string $keyword): ?DutyLog
-    {
-        return $logs->first(function ($l) use ($date, $keyword) {
-            if ($l->log_date->toDateString() !== $date) {
-                return false;
-            }
-            $text = json_encode($l->detail, JSON_UNESCAPED_UNICODE) ?: '';
-
-            return str_contains($text, $keyword);
-        });
-    }
-
-    private function latestHandoverTodo(?DutyLog $log): ?Todo
-    {
-        if (! $log) {
-            return null;
-        }
-
-        return Todo::with('assignees.user')
-            ->where('type', 'handover')
-            ->where('source_id', $log->id)
-            ->orderByDesc('id')
-            ->first();
-    }
-
-    private function todoNames(?Todo $todo): array
-    {
-        return $todo ? $todo->assignees->map(fn ($a) => $a->user?->username)->filter()->values()->all() : [];
-    }
 
     private function manifest(): array
     {

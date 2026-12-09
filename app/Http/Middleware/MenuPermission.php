@@ -8,7 +8,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * 菜单权限校验（技术方案 §4.2）：当前用户必须勾选了指定菜单 key。
- * 用法：->middleware('menu:user')；多个 key 用逗号分隔，任一通过即可，例：menu:dutylog,dutyrecord
+ * 用法：->middleware('menu:user')；多个 key 用逗号分隔，任一通过即可，例：menu:room,accommodation
  * （Laravel 会把逗号拆分后作为多个参数传入，故用可变参数接收）
  */
 class MenuPermission

@@ -6,7 +6,6 @@ use App\Enums\Identity;
 use App\Enums\TodoStatus;
 use App\Enums\TodoType;
 use App\Models\AttendanceRecord;
-use App\Models\DutyLog;
 use App\Models\Leave;
 use App\Models\Menu;
 use App\Models\Schedule;
@@ -14,13 +13,12 @@ use App\Models\Shift;
 use App\Models\Todo;
 use App\Models\TodoAssignee;
 use App\Models\User;
-use App\Services\HandoverService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * 五模块验收矩阵（工作台 / 用户管理 / 考勤 / 值班 / 请假）
+ * 四模块验收矩阵（工作台 / 用户管理 / 考勤 / 请假）
  *
  * 与真实库里的 acceptance-seed 数据互补：这里锁的是「边界与越权」，
  * 走完整 HTTP 路由（含 menu 中间件、数据范围、事务、模型事件）。
@@ -73,206 +71,6 @@ class AcceptanceMatrixTest extends TestCase
         ]);
     }
 
-    /** 晚班排班（班次名含「晚」，供交接方向判定的接收人使用） */
-    private function eveningOn(User $user, string $date): Schedule
-    {
-        $shift = Shift::firstOrCreate(['name' => '晚班'], [
-            'check_in_time' => '18:00:00', 'check_out_time' => '22:00:00',
-        ]);
-
-        return Schedule::create([
-            'user_id' => $user->id, 'date' => $date,
-            'shift_id' => $shift->id, 'status' => 'normal',
-        ]);
-    }
-
-    private function dutyLogger(string $name, array $menus = ['dutylog', 'dutyrecord']): User
-    {
-        return $this->grantMenus(User::factory()->create(['username' => $name]), $menus);
-    }
-
-    private function makeLog(User $creator, string $date, string $category = 'service'): DutyLog
-    {
-        return DutyLog::create([
-            'log_date' => $date,
-            'category' => $category,
-            'creator_id' => $creator->id,
-            'status' => 'pending',
-            'detail' => $category === 'service'
-                ? ['project' => '电梯巡检', 'progress' => '正常', 'publish' => true, 'done' => false]
-                : ['visitor' => '张三', 'contact' => '1', 'consult_type' => '电话接听',
-                    'matter_type' => '咨询类', 'matter' => '咨询', 'need_transfer' => false, 'done' => false],
-        ]);
-    }
-
-    // ------------------------------------------------------------ 值班：超时边界
-
-    /** 5 天阈值精确到分钟：4 天 23:59 不提醒，5 天 00:01 必提醒 */
-    public function test_overdue_threshold_is_exact_to_the_minute(): void
-    {
-        $creator = $this->dutyLogger('值班甲');
-        $next = User::factory()->create(['username' => '值班乙']);
-        $this->dutyOn($creator, '2026-12-02');
-        $this->dutyOn($next, '2026-12-03');
-        $this->adminUser(); // 超时提醒需要至少一个管理员作为接收人
-
-        Carbon::setTestNow('2026-12-02 23:00:00');
-        $log = $this->makeLog($creator, '2026-12-02');
-        $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
-
-        $service = app(HandoverService::class);
-
-        // 差 1 分钟不满 5 天：不提醒
-        Carbon::setTestNow('2026-12-07 22:59:00');
-        $this->assertSame(0, $service->runOverdueCheck());
-
-        // 刚过 5 天 1 分钟：提醒
-        Carbon::setTestNow('2026-12-07 23:01:00');
-        $this->assertSame(1, $service->runOverdueCheck());
-
-        // 再跑一次：幂等
-        $this->assertSame(0, $service->runOverdueCheck());
-        $this->assertSame(1, Todo::where('type', TodoType::HANDOVER_OVERDUE)->count());
-    }
-
-    /** 超时提醒只进管理员待办，普通员工看不到 */
-    public function test_overdue_reminder_is_visible_to_admin_only(): void
-    {
-        $creator = $this->dutyLogger('值班甲');
-        $next = User::factory()->create(['username' => '值班乙']);
-        $staff = $this->grantMenus(User::factory()->create(['username' => '普通丙']), ['dutylog']);
-        $admin = $this->adminUser();
-        $this->dutyOn($creator, '2026-12-02');
-        $this->dutyOn($next, '2026-12-03');
-
-        Carbon::setTestNow('2026-12-02 23:00:00');
-        $log = $this->makeLog($creator, '2026-12-02');
-        $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
-
-        Carbon::setTestNow('2026-12-09 10:00:00');
-        $this->actingAs($admin)->getJson('/api/todos')->assertOk();
-
-        $todo = Todo::where('type', TodoType::HANDOVER_OVERDUE)->first();
-        $this->assertNotNull($todo);
-
-        $adminFeed = $this->actingAs($admin)->getJson('/api/todos')->json('data.list');
-        $this->assertTrue(collect($adminFeed)->contains('id', $todo->id));
-
-        $staffFeed = $this->actingAs($staff)->getJson('/api/todos')->json('data.list');
-        $this->assertFalse(collect($staffFeed)->contains('id', $todo->id));
-    }
-
-    // ------------------------------------------------------------ 值班：交接状态机
-
-    /** 同一日志不能重复发起交接 */
-    public function test_handover_twice_is_rejected(): void
-    {
-        $creator = $this->dutyLogger('值班甲');
-        $next = User::factory()->create(['username' => '值班乙']);
-        $this->dutyOn($creator, '2026-12-02');
-        $this->dutyOn($next, '2026-12-03');
-        $log = $this->makeLog($creator, '2026-12-02');
-
-        $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
-        $res = $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover");
-        $this->assertSame(3002, $res->json('code'));
-        $this->assertSame(1, Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->count());
-    }
-
-    /** 已完成的日志不能再交接、不能再接力 */
-    public function test_done_log_cannot_be_handed_over_again(): void
-    {
-        $creator = $this->dutyLogger('值班甲');
-        $next = $this->dutyLogger('值班乙');
-        // 新口径：创建人当天早班 → 交给当天晚班的 next
-        $this->dayOff($creator, '2026-12-02'); // 早班
-        $this->eveningOn($next, '2026-12-02');
-        $log = $this->makeLog($creator, '2026-12-02');
-
-        $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
-        $todo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
-        $this->actingAs($next)->postJson("/api/todos/{$todo->id}/complete")->assertOk();
-
-        $this->assertSame('done', $log->fresh()->status);
-
-        $res = $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover");
-        $this->assertSame(3002, $res->json('code'));
-
-        $res = $this->actingAs($next)->postJson("/api/duty-logs/{$log->id}/continue-handover");
-        $this->assertSame(3002, $res->json('code'));
-    }
-
-    /** 交接完成后再接力必须被拒（当前已无待处理交接待办） */
-    public function test_continue_after_completion_is_rejected(): void
-    {
-        $creator = $this->dutyLogger('值班甲');
-        $next = $this->dutyLogger('值班乙');
-        $later = User::factory()->create(['username' => '值班丁']);
-        $this->dayOff($creator, '2026-12-02'); // 早班
-        $this->eveningOn($next, '2026-12-02'); // 当天晚班接收
-        $this->eveningOn($later, '2026-12-02');
-        $log = $this->makeLog($creator, '2026-12-02');
-
-        $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
-        $todo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
-        $this->actingAs($next)->postJson("/api/todos/{$todo->id}/complete")->assertOk();
-
-        $res = $this->actingAs($next)->postJson("/api/duty-logs/{$log->id}/continue-handover");
-        $this->assertSame(3002, $res->json('code'));
-    }
-
-    /** 未交接的日志不能直接接力 */
-    public function test_continue_without_handover_is_rejected(): void
-    {
-        $creator = $this->dutyLogger('值班甲');
-        $log = $this->makeLog($creator, '2026-12-02');
-
-        $res = $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/continue-handover");
-        $this->assertSame(3002, $res->json('code'));
-    }
-
-    /** 次日有两名值班人 → 只生成一条待办，两人都是接收人 */
-    public function test_multiple_next_day_duty_users_share_one_todo(): void
-    {
-        $creator = $this->dutyLogger('值班甲');
-        $a = User::factory()->create(['username' => '值班乙']);
-        $b = User::factory()->create(['username' => '值班丙']);
-        $this->dayOff($creator, '2026-12-02'); // 早班
-        $this->eveningOn($a, '2026-12-02'); // 当天晚班两人共同接收
-        $this->eveningOn($b, '2026-12-02');
-        $log = $this->makeLog($creator, '2026-12-02');
-
-        $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover")->assertOk();
-
-        $todos = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->get();
-        $this->assertCount(1, $todos);
-        $ids = $todos->first()->assignees->pluck('user_id')->sort()->values()->all();
-        $this->assertSame([$a->id, $b->id], $ids);
-    }
-
-    /** 凌晨跨天提交、且当天没人值班 → 兜底给有值班日志权限的主管 */
-    public function test_after_midnight_without_next_duty_falls_back_to_supervisor(): void
-    {
-        $creator = $this->dutyLogger('值班甲');
-        $supervisor = $this->grantMenus(
-            User::factory()->supervisor()->create(['username' => '主管乙']),
-            ['dutylog']
-        );
-        // 交接时刻 12-03 01:20，按操作人当天班次定方向：creator 当天早班 → 找当天晚班，无人 → 兜底
-        $this->dayOff($creator, '2026-12-03'); // 早班
-
-        Carbon::setTestNow('2026-12-03 01:20:00');
-        $log = $this->makeLog($creator, '2026-12-03');
-
-        $res = $this->actingAs($creator)->postJson("/api/duty-logs/{$log->id}/handover");
-        $res->assertOk();
-        $this->assertStringContainsString('无排班人员', $res->json('message'));
-
-        $todo = Todo::where('type', TodoType::HANDOVER)->where('source_id', $log->id)->first();
-        $this->assertTrue($todo->assignees->contains('user_id', $supervisor->id));
-        $this->assertStringContainsString('无排班人员', $todo->title);
-    }
-
     // ------------------------------------------------------------ 工作台
 
     /** 工作台：员工无统计块、看不到他人待办；管理员两者都有 */
@@ -280,14 +78,14 @@ class AcceptanceMatrixTest extends TestCase
     {
         $admin = $this->adminUser();
         $staff = $this->grantMenus(User::factory()->create(['username' => '普通甲']), ['attendance']);
-        $supervisor = $this->grantMenus(User::factory()->supervisor()->create(['username' => '主管乙']), ['dutylog']);
+        $supervisor = $this->grantMenus(User::factory()->supervisor()->create(['username' => '主管乙']), ['accommodation']);
 
         $todo = Todo::create([
             'type' => TodoType::HANDOVER,
             'title' => '给别人处理的待办',
             'content' => '',
             'status' => TodoStatus::PENDING,
-            'source_type' => DutyLog::class,
+            'source_type' => \App\Models\Accommodation::class,
             'source_id' => 1,
             'created_by' => $admin->id,
         ]);

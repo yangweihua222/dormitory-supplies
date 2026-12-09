@@ -158,7 +158,7 @@ class BusinessChainTest extends TestCase
         $u2 = User::factory()->create();
         $mk = function (User $assignee) use ($admin) {
             $t = Todo::create(['type' => TodoType::HANDOVER, 'title' => 't', 'status' => 'pending',
-                'source_type' => \App\Models\DutyLog::class, 'source_id' => 1, 'created_by' => $admin->id]);
+                'source_type' => \App\Models\Accommodation::class, 'source_id' => 1, 'created_by' => $admin->id]);
             $t->assignees()->create(['user_id' => $assignee->id]);
             return $t;
         };

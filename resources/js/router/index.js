@@ -19,8 +19,6 @@ const routes = [
             { path: 'attendance', name: 'attendance', component: () => import('../views/Attendance.vue'), meta: { menu: 'attendance', title: '考勤统计' } },
             { path: 'shift', name: 'shift', component: () => import('../views/Shift.vue'), meta: { menu: 'shift', title: '班次管理' } },
             { path: 'schedule', name: 'schedule', component: () => import('../views/Schedule.vue'), meta: { menu: 'schedule', title: '排班日历' } },
-            { path: 'dutylog', name: 'dutylog', component: () => import('../views/DutyLog.vue'), meta: { menu: 'dutylog', title: '值班日志' } },
-            { path: 'dutyrecord', name: 'dutyrecord', component: () => import('../views/DutyRecord.vue'), meta: { menu: 'dutyrecord', title: '值班记录' } },
             // 排班日历已合并进排班管理，旧地址重定向过去（兼容历史书签）
             { path: 'calendar', redirect: '/schedule' },
             { path: 'leave', name: 'leave', component: () => import('../views/Leave.vue'), meta: { menu: 'leave', title: '请假列表' } },
@@ -58,8 +56,6 @@ export function menuPath(key) {
         attendance: '/attendance',
         shift: '/shift',
         schedule: '/schedule',
-        dutylog: '/dutylog',
-        dutyrecord: '/dutyrecord',
         calendar: '/schedule',
         leave: '/leave',
         leavebalance: '/leavebalance',

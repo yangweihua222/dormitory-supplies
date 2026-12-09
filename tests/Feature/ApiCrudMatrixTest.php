@@ -57,7 +57,7 @@ class ApiCrudMatrixTest extends TestCase
         $guarded = [
             ['GET', '/api/work/stats'], ['GET', '/api/attendance'],
             ['GET', '/api/shifts'], ['GET', '/api/schedules'], ['GET', '/api/schedules/calendar'],
-            ['GET', '/api/duty-logs'], ['GET', '/api/leaves'], ['GET', '/api/leave-balances'],
+            ['GET', '/api/leaves'], ['GET', '/api/leave-balances'],
             ['GET', '/api/rooms'], ['GET', '/api/accommodations'], ['GET', '/api/room-cards'],
             ['GET', '/api/repairs'], ['GET', '/api/safety-checks'], ['GET', '/api/fire-volunteers'],
             ['GET', '/api/fire-trainings'], ['GET', '/api/materials'],
@@ -76,7 +76,7 @@ class ApiCrudMatrixTest extends TestCase
         $admin = $this->adminUser();
         $guarded = [
             '/api/work/stats', '/api/attendance', '/api/shifts', '/api/schedules',
-            '/api/schedules/calendar', '/api/duty-logs', '/api/leaves', '/api/leave-balances',
+            '/api/schedules/calendar', '/api/leaves', '/api/leave-balances',
             '/api/rooms', '/api/accommodations', '/api/room-cards?type=borrow',
             '/api/repairs', '/api/safety-checks', '/api/fire-volunteers',
             '/api/fire-trainings', '/api/materials',

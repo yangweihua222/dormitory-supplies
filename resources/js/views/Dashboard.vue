@@ -188,11 +188,11 @@ import { isMenuDisabled } from '../config/menus';
 const auth = useAuthStore();
 const router = useRouter();
 
-/** 点待办标题：能定位到来源记录的直接跳过去（当前值班日志交接支持） */
+/** 点待办标题：能定位到来源记录的直接跳过去 */
 function onTodoClick(t) {
     if (!t.link) return;
     const key = t.link.split('?')[0].replace('/', '');
-    if (!auth.hasMenu(key === 'dutylog' ? 'dutylog' : key)) {
+    if (!auth.hasMenu(key)) {
         ElMessage.warning('你没有该模块的访问权限');
         return;
     }

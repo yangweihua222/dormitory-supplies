@@ -92,10 +92,8 @@ class Todo extends Model
                 'completed_at' => $t->completed_at?->format('m-d H:i'),
                 'remind_at' => $t->remind_at?->format('m-d H:i'),
                 'assignees' => $t->assignees->map(fn ($a) => ['id' => $a->user_id, 'name' => $a->user?->username])->toArray(),
-                // 点待办直达来源记录（当前仅值班日志支持定位高亮）
-                'link' => $t->source_type === DutyLog::class && $t->source_id
-                    ? "/dutylog?focus={$t->source_id}"
-                    : null,
+                // 点待办直达来源记录（值班日志功能已下线，暂无来源支持定位高亮）
+                'link' => null,
             ])->all(),
             'pending' => $pending->count(),
             'done' => $done->count(),
@@ -141,14 +139,13 @@ class Todo extends Model
     }
 
     /**
-     * 当月交接数量（口径=值班日志交接）：只算 type=HANDOVER 且 source=DutyLog；
-     * 住宿交接（source=Accommodation）不计入；超时提醒待办（HANDOVER_OVERDUE）自身注明
-     * 「本条不计入交接链路」，同样不计入。管理员看全部人，其他角色看本人（需求 §1.1）。
+     * 当月交接数量（口径=所有交接操作）：type=HANDOVER 即计入，不区分来源模块
+     * ——住宿交接及将来其他模块的交接都算；超时提醒待办（HANDOVER_OVERDUE）是独立 type，
+     * 本就不计入。管理员看全部人，其他角色看本人（需求 §1.1）。
      */
     public static function monthHandoverCount(User $user): int
     {
         $query = self::where('type', TodoType::HANDOVER)
-            ->where('source_type', DutyLog::class)
             ->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()]);
 
         if (! $user->isAdmin()) {
@@ -178,32 +175,12 @@ class Todo extends Model
                 return;
             }
 
-            // 交接类 → 值班日志置「已完成」/ 住宿记录置「手续已办理」
+            // 交接类 → 住宿记录置「手续已办理」（值班日志功能已下线，不再反写）
             if ($todo->type === TodoType::HANDOVER) {
-                if ($todo->source_type === DutyLog::class) {
-                    DutyLog::whereKey($todo->source_id)
-                        ->where('status', '!=', 'done')
-                        ->update([
-                            'status' => 'done',
-                            'handoff_done' => true,
-                            'handed_over_at' => now(),
-                        ]);
-                } elseif ($todo->source_type === Accommodation::class) {
+                if ($todo->source_type === Accommodation::class) {
                     Accommodation::whereKey($todo->source_id)
                         ->where('is_procedure_done', false)
                         ->update(['is_procedure_done' => true]);
-                }
-
-                return;
-            }
-
-            // 咨询移交待办 → 前台接待日志「是否完成」置是、状态置已完成
-            if ($todo->type === TodoType::CONSULT_TRANSFER && $todo->source_type === DutyLog::class) {
-                $log = DutyLog::find($todo->source_id);
-                if ($log && empty($log->detail['done'])) {
-                    $detail = $log->detail ?? [];
-                    $detail['done'] = true;
-                    $log->update(['detail' => $detail, 'status' => 'done']);
                 }
 
                 return;

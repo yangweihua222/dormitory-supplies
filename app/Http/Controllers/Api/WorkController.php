@@ -13,7 +13,6 @@ use App\Enums\TodoType;
 use App\Http\Controllers\Controller;
 use App\Models\Assessment;
 use App\Models\AttendanceRecord;
-use App\Models\DutyLog;
 use App\Models\FireTraining;
 use App\Models\FireVolunteer;
 use App\Models\Material;
@@ -182,9 +181,8 @@ class WorkController extends Controller
             'by_user' => $byUser,
         ];
 
-        // —— §9.1-6 每日交接完成率（最近 7 个有交接的日期；口径=值班日志交接，住宿交接不计入）——
+        // —— §9.1-6 每日交接完成率（最近 7 个有交接的日期；口径=所有交接操作，不区分来源模块）——
         $handoverDays = Todo::query()->where('type', TodoType::HANDOVER)
-            ->where('source_type', DutyLog::class)
             ->selectRaw('DATE(created_at) d, COUNT(*) total, SUM(status = ?) done', [TodoStatus::COMPLETED->value])
             ->groupBy('d')->orderByDesc('d')->limit(7)->get()
             ->map(fn ($r) => [
