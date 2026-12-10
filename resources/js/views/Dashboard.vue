@@ -739,9 +739,12 @@ onUnmounted(() => {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
     display: flex; flex-direction: column;
     gap: 8px;
 }
+.todo-list::-webkit-scrollbar { display: none; }
 .empty-tips { padding: 40px 0; text-align: center; font-size: 13px; }
 .todo-row {
     display: flex; align-items: center; justify-content: space-between;
