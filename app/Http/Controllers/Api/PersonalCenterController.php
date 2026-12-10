@@ -10,6 +10,7 @@ use App\Models\LeaveBalance;
 use App\Models\Notice;
 use App\Models\Schedule;
 use App\Models\Todo;
+use App\Models\User;
 use App\Support\ApiResponse;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -26,6 +27,7 @@ class PersonalCenterController extends Controller
         $user = $request->user();
         $today = Carbon::today();
         $monthStart = $today->copy()->startOfMonth();
+        $workload = $this->workload($user, $monthStart, $today);
 
         $assigned = Todo::query()->whereHas('assignees', fn ($q) => $q->where('user_id', $user->id));
         $monthly = (clone $assigned)->whereBetween('todos.created_at', [$monthStart, $today->copy()->endOfDay()]);
@@ -103,6 +105,7 @@ class PersonalCenterController extends Controller
                 'month' => $monthStart->format('Y-m'), 'month_total' => $monthTotal, 'month_done' => $monthDone,
                 'rate' => $monthTotal ? round($monthDone / $monthTotal * 100) : 0,
                 'pending' => $pending, 'week_done' => $weekDone, 'by_type' => $byType, 'recent' => $recent,
+                'modules' => $workload['modules'], 'recent_activity' => $workload['recent'],
             ],
             'attendance' => [
                 'month' => $monthStart->format('Y-m'), 'expected' => $expected, 'actual' => $actual,
@@ -113,6 +116,82 @@ class PersonalCenterController extends Controller
             'week_schedules' => $week,
             'notices' => $latestNotices,
         ]);
+    }
+
+    /** 按本人拥有的菜单权限统计本月实际业务量，与待办生成与否无关。 */
+    private function workload(User $user, Carbon $monthStart, Carbon $today): array
+    {
+        $end = $today->copy()->endOfDay();
+        $modules = [];
+        $recent = [];
+        $metric = fn (string $key, string $label, int $count) => ['key' => $key, 'label' => $label, 'count' => $count];
+
+        if ($user->hasMenu('visitor')) {
+            $base = \App\Models\VisitorRecord::where('created_by', $user->id)
+                ->whereBetween('created_at', [$monthStart, $end]);
+            $modules[] = ['key' => 'visitor', 'label' => '人员来访', 'metrics' => [$metric('count', '本月来访', (clone $base)->count())]];
+            foreach ((clone $base)->orderByDesc('created_at')->limit(5)->get() as $row) {
+                $recent[] = ['id' => 'visitor-'.$row->id, 'title' => '人员来访：'.$row->visitor_name, 'occurred_at' => $row->created_at?->format('Y-m-d H:i')];
+            }
+        }
+
+        if ($user->hasMenu('work-record')) {
+            $base = \App\Models\WorkRecord::where('created_by', $user->id)
+                ->whereBetween('created_at', [$monthStart, $end]);
+            $modules[] = ['key' => 'work-record', 'label' => '工作记录', 'metrics' => [$metric('count', '本月记录', (clone $base)->count())]];
+            foreach ((clone $base)->orderByDesc('created_at')->limit(5)->get() as $row) {
+                $recent[] = ['id' => 'work-'.$row->id, 'title' => '工作记录：'.\Illuminate\Support\Str::limit($row->description ?: $row->record_date, 40), 'occurred_at' => $row->created_at?->format('Y-m-d H:i')];
+            }
+        }
+
+        if (Schema::hasTable('accommodation_events') && ($user->hasMenu('room') || $user->hasMenu('accommodation'))) {
+            $actions = ['arrange_checkin' => '安排入住', 'checkin_complete' => '入住办理', 'transfer' => '调宿', 'checkout' => '退宿', 'handover' => '交接'];
+            $metrics = [];
+            foreach ($actions as $action => $label) {
+                $query = \App\Models\AccommodationEvent::where('operator_id', $user->id)
+                    ->where('action', $action)->whereBetween('occurred_at', [$monthStart, $end]);
+                $count = $action === 'handover' ? (clone $query)->count() : (clone $query)->distinct('student_no')->count('student_no');
+                $metrics[] = $metric($action, $label, $count);
+            }
+            $modules[] = ['key' => 'accommodation', 'label' => '宿舍管理', 'metrics' => $metrics];
+            $rows = \App\Models\AccommodationEvent::with('accommodation')->where('operator_id', $user->id)
+                ->whereBetween('occurred_at', [$monthStart, $end])->orderByDesc('occurred_at')->limit(5)->get();
+            foreach ($rows as $row) {
+                $recent[] = ['id' => 'accommodation-'.$row->id, 'title' => ($actions[$row->action] ?? '住宿办理').'：'.$row->student_name.' '.($row->room_no ?: ''), 'occurred_at' => $row->occurred_at?->format('Y-m-d H:i')];
+            }
+        }
+
+        if ($user->hasMenu('card')) {
+            $metrics = [];
+            foreach (['borrow' => '借用', 'resell' => '代售', 'checkout' => '退宿'] as $type => $label) {
+                $base = \App\Models\RoomCard::where('created_by', $user->id)->where('type', $type)
+                    ->whereBetween('created_at', [$monthStart, $end]);
+                $metrics[] = $metric($type, $label, (clone $base)->count());
+                foreach ((clone $base)->orderByDesc('created_at')->limit(5)->get() as $row) {
+                    $recent[] = ['id' => 'card-'.$row->id, 'title' => '房卡'.$label, 'occurred_at' => $row->created_at?->format('Y-m-d H:i')];
+                }
+            }
+            $modules[] = ['key' => 'card', 'label' => '房卡借售', 'metrics' => $metrics];
+        }
+
+        if ($user->hasMenu('repair')) {
+            $followed = \App\Models\Repair::where('follower_id', $user->id)
+                ->where('report_date', '>=', $monthStart->toDateString())
+                ->where('report_date', '<', $today->copy()->addDay()->toDateString())->count();
+            $completed = Schema::hasColumn('repairs', 'completed_at')
+                ? \App\Models\Repair::where('completed_by', $user->id)->whereBetween('completed_at', [$monthStart, $end])->count() : 0;
+            $modules[] = ['key' => 'repair', 'label' => '报修管理', 'metrics' => [$metric('followed', '本月跟修', $followed), $metric('completed', '本月完成', $completed)]];
+            if (Schema::hasColumn('repairs', 'completed_at')) {
+                foreach (\App\Models\Repair::where('completed_by', $user->id)->whereBetween('completed_at', [$monthStart, $end])
+                    ->orderByDesc('completed_at')->limit(5)->get() as $row) {
+                    $recent[] = ['id' => 'repair-'.$row->id, 'title' => '报修完成：'.$row->location, 'occurred_at' => $row->completed_at?->format('Y-m-d H:i')];
+                }
+            }
+        }
+
+        usort($recent, fn ($a, $b) => ($b['occurred_at'] ?? '') <=> ($a['occurred_at'] ?? ''));
+
+        return ['modules' => $modules, 'recent' => array_slice($recent, 0, 8)];
     }
 
     private function typeLabel(string|\App\Enums\TodoType $type): string

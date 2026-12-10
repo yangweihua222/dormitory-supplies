@@ -56,6 +56,7 @@ class TodoController extends Controller
 
         $todo->status = TodoStatus::COMPLETED;
         $todo->completed_at = Carbon::now();
+        $todo->setRelation('completionActor', $user);
         $todo->save();
 
         // 记录该指派人的完成时间
@@ -83,6 +84,7 @@ class TodoController extends Controller
         foreach ($query->get() as $todo) {
             $todo->status = TodoStatus::COMPLETED;
             $todo->completed_at = $now;
+            $todo->setRelation('completionActor', $user);
             $todo->save();
             $todo->assignees()->where('user_id', $user->id)->update(['completed_at' => $now]);
             $affected++;

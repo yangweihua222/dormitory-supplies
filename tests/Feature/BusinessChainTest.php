@@ -40,6 +40,9 @@ class BusinessChainTest extends TestCase
         $r->assertOk()->assertJsonPath('code', 0);
         $after = Todo::where('type', TodoType::HANDOVER)->count();
         $this->assertGreaterThan($before, $after, '交接应生成待办');
+        $this->assertDatabaseHas('accommodation_events', ['accommodation_id' => $acc->id, 'action' => 'handover', 'operator_id' => $admin->id]);
+        $this->actingAs($admin)->postJson("/api/accommodations/{$acc->id}/handover")->assertJsonPath('code', 3002);
+        $this->assertSame(1, \App\Models\AccommodationEvent::where('accommodation_id', $acc->id)->where('action', 'handover')->count(), '交接不得重复计数');
     }
 
     // ===== 物资数量不符待办 =====

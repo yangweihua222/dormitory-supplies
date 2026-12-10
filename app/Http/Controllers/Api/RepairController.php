@@ -125,6 +125,8 @@ class RepairController extends Controller
             }
         }
 
+        $becameDone = ($repair->repair_status->value ?? $repair->repair_status) !== 'done'
+            && ($data['repair_status'] ?? null) === 'done';
         $followerTouched = array_key_exists('follower_id', $data);
 
         DB::transaction(function () use ($repair, $data, $user, $followerTouched) {
@@ -134,6 +136,10 @@ class RepairController extends Controller
                 $this->syncRepairTodo($repair, $repair->follower_id, $user->id);
             }
         });
+
+        if ($becameDone) {
+            app(\App\Support\WorkloadRecorder::class)->repairCompleted($repair->id, $user->id, false);
+        }
 
         return $this->ok($this->toRow($repair->refresh()), '已保存');
     }

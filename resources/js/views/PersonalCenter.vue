@@ -3,19 +3,20 @@
     <div class="pc-grid">
       <div class="qt-card pc-card pc-work">
         <div class="pc-title"><QtIcon name="chart" :size="16" /> 工作完成情况 <span class="muted">{{ center.work?.month }}</span></div>
-        <div class="work-metrics">
-          <div><b>{{ center.work?.month_done || 0 }}</b><span>本月已完成</span></div>
-          <div><b>{{ center.work?.pending || 0 }}</b><span>当前待完成</span></div>
-          <div><b class="c-rate">{{ center.work?.rate || 0 }}%</b><span>本月完成率</span></div>
-          <div><b>{{ center.work?.week_done || 0 }}</b><span>近7日完成</span></div>
+        <div v-for="module in center.work?.modules || []" :key="module.key" class="work-module">
+          <div class="work-module-title">{{ module.label }}</div>
+          <div class="work-metrics" :style="{ gridTemplateColumns: `repeat(${module.metrics.length}, minmax(0, 1fr))` }">
+            <div v-for="item in module.metrics" :key="item.key"><b>{{ item.count }}</b><span>{{ item.label }}</span></div>
+          </div>
         </div>
-        <div class="recent-title">最近完成</div>
-        <div v-for="r in center.work?.recent || []" :key="r.id" class="recent-row">
+        <div v-if="!center.work?.modules?.length" class="muted pc-empty">暂无可用工作量模块</div>
+        <div class="recent-title">最近办理</div>
+        <div v-for="r in center.work?.recent_activity || []" :key="r.id" class="recent-row">
           <span class="recent-dot" />
           <span class="recent-name">{{ r.title }}</span>
-          <span class="muted">{{ r.completed_at }}</span>
+          <span class="muted">{{ r.occurred_at }}</span>
         </div>
-        <div v-if="!center.work?.recent?.length" class="muted pc-empty">近30天暂无完成记录</div>
+        <div v-if="!center.work?.recent_activity?.length" class="muted pc-empty">本月暂无办理记录</div>
       </div>
 
       <div class="qt-card pc-card">
@@ -184,6 +185,8 @@ onMounted(loadAll);
 .pc-work { grid-row: span 2; display: flex; flex-direction: column; }
 .pc-title { display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 600; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border-light); }
 .pc-title .el-button { margin-left: auto; }
+.work-module + .work-module { margin-top: 14px; }
+.work-module-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
 .work-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; }
 .work-metrics div { display: flex; flex-direction: column; align-items: center; background: #f6f8fa; padding: 10px 4px; border-radius: 5px; }
 .work-metrics b { font-size: 21px; }.work-metrics span { font-size: 12px; color: var(--text-muted); margin-top: 4px; }

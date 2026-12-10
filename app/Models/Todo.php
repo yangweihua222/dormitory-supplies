@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\RepairStatus;
 use App\Enums\TodoStatus;
 use App\Enums\TodoType;
 use Illuminate\Database\Eloquent\Builder;
@@ -168,9 +167,8 @@ class Todo extends Model
 
             // 维修类 → 报修「维修情况」置「已完成」
             if ($todo->type === TodoType::REPAIR && $todo->source_type === Repair::class) {
-                Repair::whereKey($todo->source_id)
-                    ->where('repair_status', '!=', RepairStatus::DONE)
-                    ->update(['repair_status' => RepairStatus::DONE]);
+                app(\App\Support\WorkloadRecorder::class)
+                    ->repairCompleted($todo->source_id, $todo->getRelation('completionActor')?->id);
 
                 return;
             }
@@ -178,9 +176,12 @@ class Todo extends Model
             // 交接类 → 住宿记录置「手续已办理」（值班日志功能已下线，不再反写）
             if ($todo->type === TodoType::HANDOVER) {
                 if ($todo->source_type === Accommodation::class) {
-                    Accommodation::whereKey($todo->source_id)
-                        ->where('is_procedure_done', false)
-                        ->update(['is_procedure_done' => true]);
+                    $accommodation = Accommodation::find($todo->source_id);
+                    if ($accommodation && ! $accommodation->is_procedure_done) {
+                        $accommodation->update(['is_procedure_done' => true]);
+                        $operator = $todo->getRelation('completionActor')?->id ? \App\Models\User::find($todo->getRelation('completionActor')?->id) : null;
+                        \App\Support\WorkloadRecorder::accommodation($accommodation, 'checkin_complete', $operator);
+                    }
                 }
 
                 return;

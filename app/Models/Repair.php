@@ -19,11 +19,13 @@ class Repair extends Model
         'report_date', 'location', 'category', 'sub_category', 'description',
         'repair_date', 'appoint_period', 'is_agree_proxy', 'contact',
         'is_reported_platform', 'reporter_id', 'follower_id', 'repair_status',
+        'completed_at', 'completed_by',
     ];
 
     protected function casts(): array
     {
         return [
+            'completed_at' => 'datetime',
             'category' => RepairCategory::class,
             'repair_status' => RepairStatus::class,
             'appoint_period' => AppointPeriod::class,

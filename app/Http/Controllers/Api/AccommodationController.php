@@ -15,6 +15,7 @@ use App\Models\TodoAssignee;
 use App\Models\User;
 use App\Services\HandoverService;
 use App\Support\ApiResponse;
+use App\Support\WorkloadRecorder;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -203,6 +204,8 @@ class AccommodationController extends Controller
             'remark' => $data['remark'] ?? null,
         ]);
 
+        WorkloadRecorder::accommodation($result, 'transfer', $request->user());
+
         return $this->ok($this->toRow($result), '调宿已保存');
     }
 
@@ -239,6 +242,8 @@ class AccommodationController extends Controller
         ]))->save();
 
         $this->writeFlow($accommodation->refresh(), 'checkout', $data['check_out_at'], $data);
+
+        WorkloadRecorder::accommodation($accommodation->refresh(), 'checkout', $request->user());
 
         return $this->ok($this->toRow($accommodation->refresh()), '退宿已保存');
     }
@@ -465,6 +470,13 @@ class AccommodationController extends Controller
             return Accommodation::create($this->existingColumnsOnly($payload))->refresh();
         });
 
+        // 全站统一住宿工作量留痕；不按入口页面重复计数。
+        WorkloadRecorder::accommodation($result, match ($data['biz_type']) {
+            'checkin' => 'arrange_checkin',
+            'transfer' => 'transfer',
+            'checkout' => 'checkout',
+        }, $request->user());
+
         // 入住流水（退宿/调宿走各自接口写流水，避免重复）
         if ($data['biz_type'] === 'checkin') {
             $this->writeFlow($result, 'checkin', $data['check_in_at'] ?? null, $data);
@@ -485,6 +497,7 @@ class AccommodationController extends Controller
         $data = $request->validate($this->rules(), $this->messages());
 
         $operatorName = $request->user()?->username;
+        $procedureWasDone = (bool) $accommodation->is_procedure_done;
         DB::transaction(function () use ($accommodation, $data, $operatorName) {
             // 编辑仍在住的记录（含换房间）时，目标房间同样受床位上限约束（排除本条记录自身）
             if ($accommodation->status === AccommodationStatus::LIVING) {
@@ -503,6 +516,11 @@ class AccommodationController extends Controller
             $payload['created_by_name'] = $operatorName; // 最后编辑人=当前登录人
             $accommodation->fill($this->existingColumnsOnly($payload))->save();
         });
+
+        // 仅从未办结变为已办结时记一次入住办理，重复保存不重复计数。
+        if (! $procedureWasDone && $accommodation->refresh()->is_procedure_done) {
+            WorkloadRecorder::accommodation($accommodation, 'checkin_complete', $request->user());
+        }
 
         return $this->ok($this->toRow($accommodation->refresh()), '已保存');
     }
@@ -555,6 +573,8 @@ class AccommodationController extends Controller
             foreach ($nextUsers as $u) {
                 TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $u->id]);
             }
+
+            WorkloadRecorder::accommodation($accommodation, 'handover', $request->user());
 
             return $fallback
                 ? '目标班次无人排班，已通知主管/管理员：'.($notified ?: '无')

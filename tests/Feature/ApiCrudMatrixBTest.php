@@ -312,6 +312,25 @@ class ApiCrudMatrixBTest extends TestCase
         $rid = $r->json('data.id');
         $todo = Todo::where('source_type', \App\Models\Repair::class)->where('source_id', $rid)->firstOrFail();
         $this->actingAs($admin)->postJson("/api/todos/{$todo->id}/complete")->assertOk();
-        $this->assertSame('done', \App\Models\Repair::find($rid)->repair_status->value);
+        $repair = \App\Models\Repair::find($rid);
+        $this->assertSame('done', $repair->repair_status->value);
+        $this->assertSame($admin->id, $repair->completed_by);
+        $this->assertNotNull($repair->completed_at);
+    }
+
+    public function test_editing_repair_to_done_records_completer_once(): void
+    {
+        $admin = $this->adminUser();
+        $p = ['report_date' => now()->toDateString(), 'location' => '204', 'category' => 'water',
+            'sub_category' => '漏水', 'description' => '编辑完成留痕', 'appoint_period' => 'am',
+            'is_agree_proxy' => false, 'contact' => '13800000000', 'is_reported_platform' => false,
+            'follower_id' => $admin->id];
+        $id = $this->actingAs($admin)->postJson('/api/repairs', $p)->json('data.id');
+        $this->actingAs($admin)->putJson("/api/repairs/{$id}", $p + ['repair_status' => 'done'])->assertOk();
+        $completedAt = \App\Models\Repair::find($id)->completed_at;
+        $this->assertNotNull($completedAt);
+        $this->assertSame($admin->id, \App\Models\Repair::find($id)->completed_by);
+        $this->actingAs($admin)->putJson("/api/repairs/{$id}", $p + ['repair_status' => 'done'])->assertOk();
+        $this->assertEquals($completedAt, \App\Models\Repair::find($id)->completed_at, '重复保存不得覆盖完成时间');
     }
 }

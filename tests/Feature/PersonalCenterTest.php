@@ -52,6 +52,35 @@ class PersonalCenterTest extends TestCase
             ->assertJsonCount(2, 'data.work.by_type');
     }
 
+    public function test_workload_modules_follow_permissions_and_count_only_my_current_month(): void
+    {
+        Carbon::setTestNow('2026-12-10 18:00:00');
+        $me = $this->grantMenus($this->staffUser(), ['room', 'card', 'repair']);
+        $other = $this->staffUser();
+        $room = \App\Models\Room::create(['room_code' => '101', 'room_no' => '101', 'type' => 'dorm', 'beds' => 4]);
+        $acc = \App\Models\Accommodation::create(['room_id' => $room->id, 'student_no' => 'S1', 'name' => '张三', 'gender' => 'male', 'biz_type' => 'checkin', 'status' => 'living']);
+        foreach (['arrange_checkin', 'arrange_checkin', 'checkin_complete', 'handover'] as $action) {
+            \App\Models\AccommodationEvent::create(['accommodation_id' => $acc->id, 'action' => $action, 'operator_id' => $me->id, 'student_no' => 'S1', 'student_name' => '张三', 'occurred_at' => now()]);
+        }
+        \App\Models\AccommodationEvent::create(['accommodation_id' => $acc->id, 'action' => 'checkout', 'operator_id' => $other->id, 'student_no' => 'S2', 'occurred_at' => now()]);
+        \App\Models\AccommodationEvent::create(['accommodation_id' => $acc->id, 'action' => 'checkout', 'operator_id' => $me->id, 'student_no' => 'S3', 'occurred_at' => '2026-11-30 23:59:59']);
+        foreach (['borrow', 'resell', 'checkout'] as $type) {
+            \App\Models\RoomCard::create(['type' => $type, 'happened_at' => today(), 'quantity' => 1, 'is_returned' => false, 'pay_method' => 'wechat', 'card_status' => 'active', 'created_by' => $me->id]);
+        }
+        \App\Models\RoomCard::create(['type' => 'borrow', 'happened_at' => today(), 'quantity' => 1, 'is_returned' => false, 'created_by' => $other->id]);
+        Repair::create(['report_date' => today(), 'location' => '101', 'category' => 'water', 'sub_category' => '漏水', 'description' => '维修', 'reporter_id' => $me->id, 'follower_id' => $me->id, 'repair_status' => 'done', 'completed_at' => now(), 'completed_by' => $me->id]);
+        Repair::create(['report_date' => today(), 'location' => '102', 'category' => 'water', 'sub_category' => '漏水', 'description' => '维修', 'reporter_id' => $me->id, 'follower_id' => $other->id, 'repair_status' => 'pending']);
+
+        $response = $this->actingAs($me)->getJson('/api/me/center')->assertOk()
+            ->assertJsonCount(3, 'data.work.modules')
+            ->assertJsonPath('data.work.modules.0.key', 'accommodation');
+        $modules = collect($response->json('data.work.modules'))->keyBy('key');
+        $this->assertSame([1, 1, 0, 0, 1], collect($modules['accommodation']['metrics'])->pluck('count')->all());
+        $this->assertSame([1, 1, 1], collect($modules['card']['metrics'])->pluck('count')->all());
+        $this->assertSame([1, 1], collect($modules['repair']['metrics'])->pluck('count')->all());
+        $this->assertNotEmpty($response->json('data.work.recent_activity'));
+    }
+
     public function test_center_attendance_excludes_leave_and_ongoing_and_week_is_seven_days(): void
     {
         Carbon::setTestNow('2026-12-10 16:00:00');
