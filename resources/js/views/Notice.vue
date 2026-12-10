@@ -64,7 +64,6 @@
               <a class="qt-link" @click="openDetail(row)"><QtIcon name="eye" :size="13" /> 详情</a>
               <template v-if="canManage">
                 <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-                <a v-if="row.status === 'published'" class="qt-link" @click="onWithdraw(row)">撤回</a>
                 <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
               </template>
             </div>
@@ -228,13 +227,6 @@ async function onSave() {
     } finally {
         dialog.saving = false;
     }
-}
-
-async function onWithdraw(row) {
-    await ElMessageBox.confirm(`撤回后「${row.title}」将对普通用户不可见，确定撤回吗？`, '提示', { type: 'warning' });
-    const res = await http.post(`/notices/${row.id}/withdraw`);
-    ElMessage.success(res.message || '已撤回');
-    load(query.page);
 }
 
 async function onDelete(row) {
