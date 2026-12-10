@@ -1,0 +1,218 @@
+<template>
+  <section class="personal-center">
+    <div class="pc-heading">
+      <div><h2>个人中心</h2><span class="muted">仅展示本人工作与个人信息</span></div>
+      <el-button :loading="loading" size="small" @click="loadAll">刷新</el-button>
+    </div>
+    <div class="pc-grid">
+      <div class="qt-card pc-card pc-work">
+        <div class="pc-title"><QtIcon name="chart" :size="16" /> 工作完成情况 <span class="muted">{{ center.work?.month }}</span></div>
+        <div class="work-metrics">
+          <div><b>{{ center.work?.month_done || 0 }}</b><span>本月已完成</span></div>
+          <div><b>{{ center.work?.pending || 0 }}</b><span>当前待完成</span></div>
+          <div><b class="c-rate">{{ center.work?.rate || 0 }}%</b><span>本月完成率</span></div>
+          <div><b>{{ center.work?.week_done || 0 }}</b><span>近7日完成</span></div>
+        </div>
+        <div class="type-list">
+          <div v-for="t in center.work?.by_type || []" :key="t.type" class="type-row">
+            <span>{{ t.type_label }}</span><el-progress :percentage="t.total ? Math.round(t.done / t.total * 100) : 0" :stroke-width="8" /><em>{{ t.done }}/{{ t.total }}</em>
+          </div>
+          <div v-if="!center.work?.by_type?.length" class="muted pc-empty">本月暂无指派的待办</div>
+        </div>
+        <div class="recent-title">最近完成</div>
+        <div v-for="r in center.work?.recent || []" :key="r.id" class="recent-row"><span>{{ r.title }}</span><span class="muted">{{ r.completed_at }}</span></div>
+        <div v-if="!center.work?.recent?.length" class="muted pc-empty">近30天暂无完成记录</div>
+      </div>
+
+      <div class="qt-card pc-card">
+        <div class="pc-title"><QtIcon name="list" :size="16" /> 备忘录 <el-button size="small" type="primary" plain @click="openMemo()">新增</el-button></div>
+        <div v-for="m in memos.slice(0, 3)" :key="m.id" class="memo-row" :class="{ pinned: m.is_pinned }">
+          <div class="memo-title"><el-tag v-if="m.is_pinned" size="small" type="warning">置顶</el-tag><b>{{ m.title }}</b></div>
+          <div class="memo-content">{{ m.content }}</div>
+          <div class="memo-foot"><span class="muted">{{ m.updated_at }}</span><span><a class="qt-link" @click="openMemo(m)">编辑</a><a class="qt-link danger" @click="removeMemo(m)">删除</a></span></div>
+        </div>
+        <div v-if="!memos.length" class="muted pc-empty">暂无备忘录</div>
+        <el-button v-if="memos.length > 3" link type="primary" @click="memoDialog = true">查看全部</el-button>
+      </div>
+
+      <div class="qt-card pc-card">
+        <div class="pc-title"><QtIcon name="list" :size="16" /> 个人总结 <el-button size="small" type="primary" plain @click="openSummary()">上传</el-button></div>
+        <div v-for="s in summaries.slice(0, 3)" :key="s.id" class="summary-row">
+          <div class="summary-name"><QtIcon name="list" :size="15" /><span :title="s.title">{{ s.title }}</span></div>
+          <div class="muted">{{ periodLabel(s.period_type) }} · {{ s.period_start }} 至 {{ s.period_end }}</div>
+          <div class="summary-file"><span>{{ s.attachment?.original_name || '未上传文件' }}</span>
+            <span><a class="qt-link" @click="fileAction(s, false)">预览/下载</a><a class="qt-link" @click="openSummary(s)">编辑</a><a class="qt-link danger" @click="removeSummary(s)">删除</a></span>
+          </div>
+        </div>
+        <div v-if="!summaries.length" class="muted pc-empty">暂无个人总结</div>
+        <el-button v-if="summaries.length > 3" link type="primary" @click="summaryDialog = true">查看全部</el-button>
+      </div>
+
+      <div class="qt-card pc-card">
+        <div class="pc-title"><QtIcon name="clock" :size="16" /> 出勤率 <span class="muted">{{ center.attendance?.month }}</span></div>
+        <div class="attendance-rate"><b>{{ center.attendance?.rate || 0 }}%</b><span>已签到 {{ center.attendance?.actual || 0 }} / 应到 {{ center.attendance?.expected || 0 }} 班次</span></div>
+        <div class="attendance-grid">
+          <div><span>迟到</span><b>{{ center.attendance?.late || 0 }}</b></div><div><span>早退</span><b>{{ center.attendance?.early || 0 }}</b></div>
+          <div><span>缺勤</span><b>{{ center.attendance?.absent || 0 }}</b></div><div><span>请假</span><b>{{ center.attendance?.leave || 0 }}</b></div>
+        </div>
+        <div class="muted pc-note">已结束且未请假的排班计入应到；未结束班次 {{ center.attendance?.ongoing || 0 }} 个暂不计入。</div>
+        <div class="leave-balance"><span>剩余请假天数</span><b v-if="center.leave_balance">{{ center.leave_balance.remain_days }} 天</b><b v-else>暂未设置</b></div>
+      </div>
+
+      <div class="qt-card pc-card">
+        <div class="pc-title"><QtIcon name="calendar" :size="16" /> 未来一周排班</div>
+        <div class="week-table">
+          <div v-for="d in center.week_schedules || []" :key="d.date" class="week-row">
+            <div class="week-date"><b>{{ d.date.slice(5) }}</b><span class="muted">{{ d.weekday }}</span></div>
+            <div class="week-shifts"><div v-for="s in d.schedules" :key="s.id"><el-tag :type="s.on_leave ? 'info' : 'success'" size="small">{{ s.on_leave ? '请假' : s.shift_name }}</el-tag><span>{{ s.shift_time }}</span></div><span v-if="!d.schedules.length" class="muted">休息</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="qt-card pc-card">
+        <div class="pc-title"><QtIcon name="bell" :size="16" /> 通知公告 <el-button size="small" link type="primary" @click="goNotices">查看全部</el-button></div>
+        <div v-for="n in center.notices || []" :key="n.id" class="notice-row"><el-tag v-if="n.is_pinned" size="small" type="warning">置顶</el-tag><a class="qt-link notice-title" @click="openNotice(n)">{{ n.title }}</a><span v-if="!n.is_read" class="unread-dot" title="未读" /><span class="muted notice-date">{{ n.published_at?.slice(0, 10) }}</span></div>
+        <div v-if="!center.notices?.length" class="muted pc-empty">暂无通知公告</div>
+      </div>
+    </div>
+
+    <el-dialog v-model="memoForm.visible" :title="memoForm.id ? '编辑备忘录' : '新增备忘录'" width="560px" :close-on-click-modal="false">
+      <el-form ref="memoRef" :model="memoForm" :rules="memoRules" label-width="80px">
+        <el-form-item label="标题" prop="title"><el-input v-model.trim="memoForm.title" maxlength="100" show-word-limit /></el-form-item>
+        <el-form-item label="内容" prop="content"><el-input v-model="memoForm.content" type="textarea" :rows="6" maxlength="5000" show-word-limit /></el-form-item>
+        <el-form-item label="置顶"><el-switch v-model="memoForm.is_pinned" /></el-form-item>
+      </el-form>
+      <template #footer><el-button @click="memoForm.visible = false">取消</el-button><el-button type="primary" :loading="saving" @click="saveMemo">保存</el-button></template>
+    </el-dialog>
+
+    <el-dialog v-model="memoDialog" title="全部备忘录" width="680px">
+      <div v-for="m in memos" :key="m.id" class="memo-row"><div class="memo-title"><el-tag v-if="m.is_pinned" size="small" type="warning">置顶</el-tag><b>{{ m.title }}</b></div><div class="memo-content">{{ m.content }}</div><div class="memo-foot"><span class="muted">{{ m.updated_at }}</span><span><a class="qt-link" @click="openMemo(m); memoDialog = false">编辑</a><a class="qt-link danger" @click="removeMemo(m)">删除</a></span></div></div>
+    </el-dialog>
+
+    <el-dialog v-model="summaryForm.visible" :title="summaryForm.id ? '编辑个人总结' : '上传个人总结'" width="620px" :close-on-click-modal="false">
+      <el-form ref="summaryRef" :model="summaryForm" :rules="summaryRules" label-width="90px">
+        <el-form-item label="标题" prop="title"><el-input v-model.trim="summaryForm.title" maxlength="100" /></el-form-item>
+        <el-form-item label="周期类型" prop="period_type"><el-select v-model="summaryForm.period_type" style="width:100%"><el-option v-for="o in periodOptions" :key="o.value" :label="o.label" :value="o.value" /></el-select></el-form-item>
+        <el-form-item label="开始日期" prop="period_start"><el-date-picker v-model="summaryForm.period_start" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
+        <el-form-item label="结束日期" prop="period_end"><el-date-picker v-model="summaryForm.period_end" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
+        <el-form-item label="总结说明"><el-input v-model="summaryForm.description" type="textarea" :rows="3" maxlength="2000" /></el-form-item>
+        <el-form-item label="总结文件"><input ref="fileInput" type="file" accept=".pdf,.doc,.docx" @change="onFile" /><div class="muted pc-note">支持 PDF / Word，最大 10MB{{ summaryForm.file_name ? '；已选择：' + summaryForm.file_name : '' }}</div></el-form-item>
+      </el-form>
+      <template #footer><el-button @click="summaryForm.visible = false">取消</el-button><el-button type="primary" :loading="saving" @click="saveSummary">保存</el-button></template>
+    </el-dialog>
+
+    <el-dialog v-model="summaryDialog" title="全部个人总结" width="760px">
+      <el-table :data="summaries" style="width:100%"><el-table-column label="标题" min-width="180"><template #default="{row}">{{ row.title }}</template></el-table-column><el-table-column label="周期" width="210"><template #default="{row}">{{ row.period_start }} 至 {{ row.period_end }}</template></el-table-column><el-table-column label="文件" min-width="160"><template #default="{row}">{{ row.attachment?.original_name }}</template></el-table-column><el-table-column label="操作" width="190" fixed="right"><template #default="{row}"><div class="row-actions"><a class="qt-link" @click="fileAction(row, false)">下载</a><a class="qt-link" @click="openSummary(row); summaryDialog=false">编辑</a><a class="qt-link danger" @click="removeSummary(row)">删除</a></div></template></el-table-column></el-table>
+    </el-dialog>
+
+    <el-dialog v-model="noticeVisible" title="通知公告" width="680px"><div class="notice-detail-title">{{ currentNotice.title }}</div><div class="notice-detail-content">{{ currentNotice.content }}</div><template #footer><el-button type="primary" @click="noticeVisible=false">关闭</el-button></template></el-dialog>
+  </section>
+</template>
+
+<script setup>
+import { onMounted, reactive, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import QtIcon from '../components/QtIcon.vue';
+import http from '../api';
+
+const props = defineProps({ refreshToken: { type: Number, default: 0 } });
+const emit = defineEmits(['changed']);
+const router = useRouter();
+const center = ref({ work: {}, attendance: {}, notices: [], week_schedules: [] });
+const memos = ref([]), summaries = ref([]), loading = ref(false), saving = ref(false);
+const memoDialog = ref(false), summaryDialog = ref(false), noticeVisible = ref(false), currentNotice = ref({});
+const periodOptions = [{ value: 'week', label: '周总结' }, { value: 'month', label: '月总结' }, { value: 'custom', label: '自定义' }];
+const periodLabel = v => periodOptions.find(o => o.value === v)?.label || v;
+const emptyMemo = () => ({ id: null, title: '', content: '', is_pinned: false });
+const memoForm = reactive({ visible: false, ...emptyMemo() });
+const memoRef = ref(), summaryRef = ref(), fileInput = ref();
+const memoRules = { title: [{ required: true, message: '请输入标题', trigger: 'blur' }], content: [{ required: true, message: '请输入内容', trigger: 'blur' }] };
+const emptySummary = () => ({ id: null, title: '', period_type: 'week', period_start: '', period_end: '', description: '', file: null, file_name: '' });
+const summaryForm = reactive({ visible: false, ...emptySummary() });
+const summaryRules = { title: [{ required: true, message: '请输入标题', trigger: 'blur' }], period_type: [{ required: true, message: '请选择周期', trigger: 'change' }], period_start: [{ required: true, message: '请选择开始日期', trigger: 'change' }], period_end: [{ required: true, message: '请选择结束日期', trigger: 'change' }] };
+
+async function loadAll() {
+  loading.value = true;
+  try {
+    const [c, m, s] = await Promise.all([http.get('/me/center'), http.get('/me/memos?pageSize=100'), http.get('/me/summaries?pageSize=100')]);
+    if (c.code === 0) center.value = c.data;
+    if (m.code === 0) memos.value = m.data.list || m.data.data || [];
+    if (s.code === 0) summaries.value = s.data.list || s.data.data || [];
+  } finally { loading.value = false; }
+}
+function openMemo(m = null) { Object.assign(memoForm, emptyMemo(), m ? { ...m } : {}, { visible: true }); }
+async function saveMemo() {
+  if (!await memoRef.value?.validate().catch(() => false)) return;
+  saving.value = true;
+  try { const res = memoForm.id ? await http.put(`/me/memos/${memoForm.id}`, memoForm) : await http.post('/me/memos', memoForm); if (res.code === 0) { ElMessage.success('已保存'); memoForm.visible = false; await loadAll(); emit('changed'); } } finally { saving.value = false; }
+}
+async function removeMemo(m) { if (!await ElMessageBox.confirm(`确定删除备忘录“${m.title}”？`, '提示', { type: 'warning' }).then(() => true).catch(() => false)) return; const res = await http.delete(`/me/memos/${m.id}`); if (res.code === 0) { ElMessage.success('已删除'); await loadAll(); } }
+function openSummary(s = null) { Object.assign(summaryForm, emptySummary(), s ? { ...s } : {}, { visible: true }); if (fileInput.value) fileInput.value.value = ''; }
+function onFile(e) { summaryForm.file = e.target.files?.[0] || null; summaryForm.file_name = summaryForm.file?.name || ''; }
+async function saveSummary() {
+  if (!await summaryRef.value?.validate().catch(() => false)) return;
+  if (!summaryForm.id && !summaryForm.file) return ElMessage.warning('请选择总结文件');
+  saving.value = true;
+  try {
+    let attachmentId = null;
+    if (summaryForm.file) { const fd = new FormData(); fd.append('file', summaryForm.file); const up = await http.post('/me/summaries/upload', fd); if (up.code !== 0) return; attachmentId = up.data.id; }
+    const payload = { title: summaryForm.title, period_type: summaryForm.period_type, period_start: summaryForm.period_start, period_end: summaryForm.period_end, description: summaryForm.description, ...(attachmentId ? { attachment_id: attachmentId } : {}) };
+    const res = summaryForm.id ? await http.put(`/me/summaries/${summaryForm.id}`, payload) : await http.post('/me/summaries', payload);
+    if (res.code === 0) { ElMessage.success('已保存'); summaryForm.visible = false; await loadAll(); }
+  } finally { saving.value = false; }
+}
+async function removeSummary(s) { if (!await ElMessageBox.confirm(`确定删除总结“${s.title}”？`, '提示', { type: 'warning' }).then(() => true).catch(() => false)) return; const res = await http.delete(`/me/summaries/${s.id}`); if (res.code === 0) { ElMessage.success('已删除'); await loadAll(); } }
+async function fileAction(s, download) {
+  if (!s.attachment_id) return ElMessage.warning('该总结没有文件');
+  const isPdf = /\.pdf$/i.test(s.attachment?.original_name || '');
+  const res = await http.get(`/me/summaries/${s.id}/${download || !isPdf ? 'download' : 'preview'}`, { responseType: 'blob' });
+  const url = URL.createObjectURL(res);
+  if (!download && isPdf) { window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 60000); return; }
+  const a = document.createElement('a'); a.href = url; a.download = s.attachment?.original_name || s.title; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function openNotice(n) { const res = await http.get(`/notices/${n.id}`); if (res.code === 0) { currentNotice.value = res.data; noticeVisible.value = true; await loadAll(); } }
+function goNotices() { router.push('/notice'); }
+watch(() => props.refreshToken, () => loadAll());
+onMounted(loadAll);
+</script>
+
+<style scoped>
+.personal-center { display: flex; flex-direction: column; gap: 12px; }
+.pc-heading { display: flex; align-items: center; justify-content: space-between; }
+.pc-heading h2 { margin: 0 10px 0 0; font-size: 19px; display: inline-block; }
+.pc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.pc-card { min-height: 180px; padding: 14px; }
+.pc-work { grid-row: span 2; }
+.pc-title { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 600; margin-bottom: 14px; }
+.pc-title .el-button { margin-left: auto; }
+.work-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; }
+.work-metrics div { display: flex; flex-direction: column; align-items: center; background: #f6f8fa; padding: 10px 4px; border-radius: 5px; }
+.work-metrics b { font-size: 21px; }.work-metrics span { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+.c-rate { color: var(--danger); }
+.type-row { display: grid; grid-template-columns: 76px 1fr 42px; gap: 8px; align-items: center; margin-bottom: 9px; font-size: 12px; }
+.type-row em { font-style: normal; text-align: right; color: var(--text-muted); }
+.recent-title { font-weight: 600; font-size: 13px; margin: 16px 0 8px; }
+.recent-row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }
+.recent-row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-empty { text-align: center; padding: 26px 0; font-size: 13px; }
+.pc-note { font-size: 12px; line-height: 1.6; margin-top: 8px; }
+.memo-row, .summary-row { padding: 10px 0; border-bottom: 1px solid var(--border-light); }
+.memo-title, .summary-name { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.memo-content { font-size: 12px; color: var(--text-muted); line-height: 1.6; margin: 6px 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+.memo-foot, .summary-file { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.memo-foot > span:last-child, .summary-file > span:last-child { display: flex; gap: 10px; flex-shrink: 0; }
+.summary-row .muted { font-size: 12px; margin: 6px 0; }
+.summary-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.summary-file > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attendance-rate { display: flex; align-items: baseline; gap: 12px; }.attendance-rate b { font-size: 30px; color: var(--primary); }.attendance-rate span { font-size: 12px; color: var(--text-muted); }
+.attendance-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+.attendance-grid div { display: flex; flex-direction: column; align-items: center; background: #f6f8fa; padding: 8px; border-radius: 4px; font-size: 12px; }.attendance-grid b { font-size: 17px; margin-top: 3px; }
+.leave-balance { display: flex; justify-content: space-between; border-top: 1px solid var(--border-light); margin-top: 12px; padding-top: 12px; font-size: 13px; }.leave-balance b { color: var(--primary); }
+.week-row { display: flex; gap: 14px; padding: 7px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }.week-date { width: 72px; display: flex; gap: 7px; }.week-shifts { flex: 1; }.week-shifts > div { display: inline-flex; align-items: center; gap: 8px; margin-right: 14px; }
+.notice-row { display: flex; align-items: center; gap: 6px; padding: 9px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }.notice-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.notice-date { flex-shrink: 0; }.unread-dot { width: 7px; height: 7px; background: #f56c6c; border-radius: 50%; flex-shrink: 0; }
+.notice-detail-title { font-size: 18px; font-weight: 600; margin-bottom: 16px; }.notice-detail-content { white-space: pre-wrap; line-height: 1.9; }
+.row-actions { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+@media (max-width: 1250px) { .pc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pc-work { grid-row: auto; } }
+@media (max-width: 760px) { .pc-grid { grid-template-columns: 1fr; } }
+</style>

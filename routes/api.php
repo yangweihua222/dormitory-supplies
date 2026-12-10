@@ -13,14 +13,18 @@ use App\Http\Controllers\Api\LeaveBalanceController;
 use App\Http\Controllers\Api\LeaveController;
 use App\Http\Controllers\Api\MaterialController;
 use App\Http\Controllers\Api\MaterialStockController;
+use App\Http\Controllers\Api\MemoController;
 use App\Http\Controllers\Api\MenuController;
+use App\Http\Controllers\Api\NoticeController;
 use App\Http\Controllers\Api\PeerReviewController;
+use App\Http\Controllers\Api\PersonalCenterController;
 use App\Http\Controllers\Api\RepairController;
 use App\Http\Controllers\Api\RoomCardController;
 use App\Http\Controllers\Api\RoomController;
 use App\Http\Controllers\Api\SafetyCheckController;
 use App\Http\Controllers\Api\ScheduleController;
 use App\Http\Controllers\Api\ShiftController;
+use App\Http\Controllers\Api\SummaryController;
 use App\Http\Controllers\Api\TodoController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\WorkController;
@@ -44,6 +48,7 @@ Route::middleware('auth')->group(function () {
 
     // 工作台（全员可见）
     Route::get('/dashboard', [DashboardController::class, 'index']);
+    Route::get('/me/center', [PersonalCenterController::class, 'index']);
 
     // 考勤签到（工作台入口，全员可用）
     Route::post('/attendance/sign-in', [AttendanceController::class, 'signIn']);
@@ -247,6 +252,32 @@ Route::middleware('auth')->group(function () {
     Route::get('/todos', [TodoController::class, 'index']);
     Route::post('/todos/{todo}/complete', [TodoController::class, 'complete']);
     Route::post('/todos/complete-all', [TodoController::class, 'completeAll']);
+
+    // 个人备忘（仅本人；置顶优先）
+    Route::get('/me/memos', [MemoController::class, 'index']);
+    Route::post('/me/memos', [MemoController::class, 'store']);
+    Route::put('/me/memos/{id}', [MemoController::class, 'update']);
+    Route::delete('/me/memos/{id}', [MemoController::class, 'destroy']);
+
+    // 个人工作总结（仅本人；附件走 /me/summaries/upload）
+    Route::get('/me/summaries', [SummaryController::class, 'index']);
+    Route::post('/me/summaries', [SummaryController::class, 'store']);
+    Route::post('/me/summaries/upload', [SummaryController::class, 'upload']);
+    Route::put('/me/summaries/{id}', [SummaryController::class, 'update']);
+    Route::delete('/me/summaries/{id}', [SummaryController::class, 'destroy']);
+    Route::get('/me/summaries/{id}/download', [SummaryController::class, 'download']);
+    Route::get('/me/summaries/{id}/preview', [SummaryController::class, 'preview']);
+
+    // 公告通知：阅读用 menu:notice，管理（含发布）用 menu:notice-publish，超管恒可
+    Route::get('/notices', [NoticeController::class, 'index'])->middleware('menu:notice');
+    Route::post('/notices/read-all', [NoticeController::class, 'readAll'])->middleware('menu:notice');
+    Route::get('/notices/{id}', [NoticeController::class, 'show'])->middleware('menu:notice');
+    Route::post('/notices/{id}/read', [NoticeController::class, 'read'])->middleware('menu:notice');
+    Route::post('/notices', [NoticeController::class, 'store'])->middleware('menu:notice-publish');
+    Route::put('/notices/{id}', [NoticeController::class, 'update'])->middleware('menu:notice-publish');
+    Route::delete('/notices/{id}', [NoticeController::class, 'destroy'])->middleware('menu:notice-publish');
+    Route::post('/notices/{id}/publish', [NoticeController::class, 'publish'])->middleware('menu:notice-publish');
+    Route::post('/notices/{id}/withdraw', [NoticeController::class, 'withdraw'])->middleware('menu:notice-publish');
 
     // 人员字典（跨模块下拉用：值班日志 / 排班 / 考勤 / 假勤都要选人）
     // 只校验登录，不占用「用户管理」菜单权限，否则其他模块会误报无权限

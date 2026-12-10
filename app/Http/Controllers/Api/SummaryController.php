@@ -1,0 +1,310 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Enums\SummaryPeriod;
+use App\Http\Controllers\Controller;
+use App\Models\Attachment;
+use App\Models\PersonalSummary;
+use App\Support\ApiResponse;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+
+/** 个人工作总结（/me/summaries）：本人隔离 + 附件（pdf/doc/docx ≤10MB） */
+class SummaryController extends Controller
+{
+    use ApiResponse;
+
+    /** GET /api/me/summaries —— 含附件 original_name / size */
+    public function index(Request $request): JsonResponse
+    {
+        if (! Schema::hasTable('personal_summaries')) {
+            return $this->ok(['list' => [], 'total' => 0, 'page' => 1, 'pageSize' => 10]);
+        }
+        $paginator = PersonalSummary::with('attachment')
+            ->where('user_id', $request->user()->id)
+            ->orderByDesc('period_end')
+            ->orderByDesc('id')
+            ->paginate((int) $request->input('pageSize', 10));
+
+        $paginator->setCollection($paginator->getCollection()->map(fn (PersonalSummary $s) => $this->toRow($s)));
+
+        return $this->page($paginator);
+    }
+
+    /** POST /api/me/summaries/upload —— 先传附件，返回附件 id */
+    public function upload(Request $request): JsonResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:pdf,doc,docx', 'max:10240'],
+        ], [
+            'file.required' => '请选择要上传的文件',
+            'file.mimes' => '仅支持 pdf / doc / docx 格式',
+            'file.max' => '文件大小不能超过 10MB',
+        ]);
+
+        $attachment = $this->storeFile($request->file('file'), $request->user()->id);
+
+        return $this->ok([
+            'id' => $attachment->id,
+            'original_name' => $attachment->original_name,
+            'size' => $attachment->size,
+        ], '上传成功');
+    }
+
+    /** POST /api/me/summaries */
+    public function store(Request $request): JsonResponse
+    {
+        $data = $this->validateData($request);
+        $user = $request->user();
+
+        $pending = null;
+        if (! $request->hasFile('file') && ! empty($data['attachment_id'])) {
+            $pending = $this->findUsableAttachment((int) $data['attachment_id'], $user->id);
+            if (! $pending) {
+                return $this->fail(3001, '附件不存在或无权使用');
+            }
+        }
+
+        $summary = DB::transaction(function () use ($data, $request, $user, $pending) {
+            $summary = PersonalSummary::create([
+                'user_id' => $user->id,
+                'title' => $data['title'],
+                'period_type' => $data['period_type'],
+                'period_start' => $data['period_start'],
+                'period_end' => $data['period_end'],
+                'description' => $data['description'] ?? null,
+                'attachment_id' => null,
+            ]);
+
+            if ($request->hasFile('file')) {
+                $this->attachFile($summary, $request->file('file'), $user->id);
+            } elseif ($pending) {
+                $this->attachExisting($summary, $pending);
+            }
+
+            return $summary;
+        });
+
+        return $this->ok($this->toRow($summary->load('attachment')), '已创建');
+    }
+
+    /** PUT /api/me/summaries/{id} —— 换新附件时清理旧附件记录与文件 */
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $summary = $this->own($request, $id);
+        if (! $summary) {
+            return $this->fail(1002, '无权限');
+        }
+
+        $data = $this->validateData($request);
+        $user = $request->user();
+
+        $pending = null;
+        if (! $request->hasFile('file') && ! empty($data['attachment_id'])
+            && (int) $data['attachment_id'] !== (int) $summary->attachment_id) {
+            $pending = $this->findUsableAttachment((int) $data['attachment_id'], $user->id);
+            if (! $pending) {
+                return $this->fail(3001, '附件不存在或无权使用');
+            }
+        }
+
+        DB::transaction(function () use ($summary, $data, $request, $user, $pending) {
+            $summary->fill([
+                'title' => $data['title'],
+                'period_type' => $data['period_type'],
+                'period_start' => $data['period_start'],
+                'period_end' => $data['period_end'],
+                'description' => $data['description'] ?? null,
+            ])->save();
+
+            if ($request->hasFile('file')) {
+                $old = $summary->attachment;
+                $this->attachFile($summary, $request->file('file'), $user->id);
+                $this->deleteAttachment($old);
+            } elseif ($pending) {
+                $old = $summary->attachment;
+                $this->attachExisting($summary, $pending);
+                $this->deleteAttachment($old);
+            }
+        });
+
+        return $this->ok($this->toRow($summary->refresh()->load('attachment')), '已保存');
+    }
+
+    /** DELETE /api/me/summaries/{id} */
+    public function destroy(Request $request, int $id): JsonResponse
+    {
+        $summary = $this->own($request, $id);
+        if (! $summary) {
+            return $this->fail(1002, '无权限');
+        }
+
+        DB::transaction(function () use ($summary) {
+            $attachments = $summary->attachments()->get()->keyBy('id');
+            if ($summary->attachment_id && ! $attachments->has($summary->attachment_id)) {
+                $attachments->put($summary->attachment_id, $summary->attachment);
+            }
+            foreach ($attachments as $attachment) {
+                $this->deleteAttachment($attachment);
+            }
+            $summary->delete();
+        });
+
+        return $this->ok(null, '已删除');
+    }
+
+    /** GET /api/me/summaries/{id}/download */
+    public function download(Request $request, int $id)
+    {
+        return $this->serve($request, $id, false);
+    }
+
+    /** GET /api/me/summaries/{id}/preview —— PDF inline，doc/docx 只能 attachment */
+    public function preview(Request $request, int $id)
+    {
+        return $this->serve($request, $id, true);
+    }
+
+    // —— 内部方法 ——
+
+    private function validateData(Request $request): array
+    {
+        return $request->validate([
+            'title' => ['required', 'string', 'max:100'],
+            'period_type' => ['required', 'in:'.implode(',', array_column(SummaryPeriod::options(), 'value'))],
+            'period_start' => ['required', 'date'],
+            'period_end' => ['required', 'date', 'after_or_equal:period_start'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'attachment_id' => ['nullable', 'integer'],
+            'file' => ['nullable', 'file', 'mimes:pdf,doc,docx', 'max:10240'],
+        ], [
+            'title.required' => '请输入标题',
+            'title.max' => '标题最多 100 个字符',
+            'period_type.required' => '请选择周期类型',
+            'period_type.in' => '周期类型只能是周报 / 月报 / 自定义',
+            'period_start.required' => '请选择周期开始日期',
+            'period_end.required' => '请选择周期结束日期',
+            'period_end.after_or_equal' => '结束日期不能早于开始日期',
+            'file.mimes' => '仅支持 pdf / doc / docx 格式',
+            'file.max' => '文件大小不能超过 10MB',
+        ]);
+    }
+
+    private function own(Request $request, int $id): ?PersonalSummary
+    {
+        return PersonalSummary::where('id', $id)->where('user_id', $request->user()->id)->first();
+    }
+
+    /** 校验待挂接的附件：必须是本人上传且尚未挂到其它总结 */
+    private function findUsableAttachment(int $attachmentId, int $userId): ?Attachment
+    {
+        return Attachment::where('id', $attachmentId)
+            ->where('uploader_id', $userId)
+            ->where('related_type', 'personal_summary')
+            ->where(function ($q) {
+                $q->whereNull('related_id')->orWhere('related_id', 0);
+            })
+            ->first();
+    }
+
+    /** 文件落 Storage local/personal_summary/ 并建附件记录（related_id=0 表示待挂接） */
+    private function storeFile(UploadedFile $file, int $userId): Attachment
+    {
+        $path = $file->store('personal_summary', 'local');
+
+        return Attachment::create([
+            'related_type' => 'personal_summary',
+            'related_id' => 0,
+            'path' => $path,
+            'original_name' => $file->getClientOriginalName(),
+            'size' => $file->getSize(),
+            'uploader_id' => $userId,
+        ]);
+    }
+
+    private function attachFile(PersonalSummary $summary, UploadedFile $file, int $userId): void
+    {
+        $this->attachExisting($summary, $this->storeFile($file, $userId));
+    }
+
+    private function attachExisting(PersonalSummary $summary, Attachment $attachment): void
+    {
+        $attachment->update(['related_id' => $summary->id]);
+        $summary->update(['attachment_id' => $attachment->id]);
+    }
+
+    private function deleteAttachment(?Attachment $attachment): void
+    {
+        if (! $attachment) {
+            return;
+        }
+        if ($attachment->path && Storage::disk('local')->exists($attachment->path)) {
+            Storage::disk('local')->delete($attachment->path);
+        }
+        $attachment->delete();
+    }
+
+    private function serve(Request $request, int $id, bool $preview)
+    {
+        $summary = $this->own($request, $id);
+        if (! $summary) {
+            return $this->fail(1002, '无权限');
+        }
+
+        $attachment = $summary->attachment;
+        if (! $attachment || ! $attachment->path || ! Storage::disk('local')->exists($attachment->path)) {
+            return $this->fail(3001, '附件不存在', 404);
+        }
+
+        $name = $attachment->original_name ?: basename($attachment->path);
+        $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        if (! in_array($ext, ['pdf', 'doc', 'docx'], true)) {
+            $ext = strtolower(pathinfo($attachment->path, PATHINFO_EXTENSION));
+        }
+        $mime = match ($ext) {
+            'pdf' => 'application/pdf',
+            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'doc' => 'application/msword',
+            default => 'application/octet-stream',
+        };
+        // PDF 可 inline；doc/docx 浏览器无法 inline，统一 attachment
+        $disposition = ($preview && $ext === 'pdf') ? 'inline' : 'attachment';
+
+        return response()->file(Storage::disk('local')->path($attachment->path), [
+            'Content-Type' => $mime,
+            'Content-Disposition' => $disposition."; filename*=UTF-8''".rawurlencode($name),
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    private function toRow(PersonalSummary $summary): array
+    {
+        $attachment = $summary->attachment;
+
+        return [
+            'id' => $summary->id,
+            'user_id' => $summary->user_id,
+            'title' => $summary->title,
+            'period_type' => $summary->period_type?->value,
+            'period_type_label' => $summary->period_type?->label(),
+            'period_start' => $summary->period_start?->format('Y-m-d'),
+            'period_end' => $summary->period_end?->format('Y-m-d'),
+            'description' => $summary->description,
+            'attachment_id' => $summary->attachment_id,
+            'attachment' => $attachment ? [
+                'id' => $attachment->id,
+                'original_name' => $attachment->original_name,
+                'size' => $attachment->size,
+            ] : null,
+            'attachment_original_name' => $attachment?->original_name,
+            'attachment_size' => $attachment?->size,
+            'created_at' => $summary->created_at?->format('Y-m-d H:i'),
+            'updated_at' => $summary->updated_at?->format('Y-m-d H:i'),
+        ];
+    }
+}

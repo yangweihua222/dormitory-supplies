@@ -68,6 +68,7 @@ export const MENU_TREE = [
             { key: 'peer-review', label: '同行评议', icon: 'users' },
         ],
     },
+    { key: 'notice', label: '通知公告', icon: 'bell' },
     { key: 'work', label: '工作管理', icon: 'chart' },
 ];
 
@@ -98,6 +99,8 @@ export const PERMISSION_OPTIONS = [
     { label: '月度考核', keys: ['assess'] },
     { label: '考核申诉', keys: ['assess-appeal'] },
     { label: '同行评议', keys: ['peer-review'] },
+    { label: '通知公告', keys: ['notice'] },
+    { label: '发布公告', keys: ['notice-publish'] },
     { label: '工作管理', keys: ['work'] },
 ];
 

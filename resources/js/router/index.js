@@ -39,6 +39,7 @@ const routes = [
             { path: 'assess', name: 'assess', component: () => import('../views/Assessment.vue'), meta: { menu: 'assess', title: '月度考核' } },
             { path: 'assess-appeal', name: 'assess-appeal', component: () => import('../views/AssessAppeal.vue'), meta: { menu: 'assess-appeal', title: '考核申诉' } },
             { path: 'peer-review', name: 'peer-review', component: () => import('../views/PeerReview.vue'), meta: { menu: 'peer-review', title: '同行评议' } },
+            { path: 'notice', name: 'notice', component: () => import('../views/Notice.vue'), meta: { menu: 'notice', title: '通知公告' } },
             // 其余模块占位（后续迭代逐个替换为真页面）
             { path: 'm/:key', name: 'module', component: () => import('../views/Placeholder.vue'), meta: { title: '模块' } },
         ],
@@ -77,6 +78,7 @@ export function menuPath(key) {
         assess: '/assess',
         'assess-appeal': '/assess-appeal',
         'peer-review': '/peer-review',
+        notice: '/notice',
     };
     return map[key] || `/m/${key}`;
 }

@@ -14,7 +14,7 @@ abstract class TestCase extends BaseTestCase
         'leave', 'leavebalance', 'room', 'accommodation', 'card', 'repair', 'safety',
         'visitor', 'work-record',
         'volunteer', 'training', 'material', 'inbound', 'outbound', 'work',
-        'assess', 'assess-appeal', 'peer-review',
+        'assess', 'assess-appeal', 'peer-review', 'notice', 'notice-publish',
     ];
 
     /** 建齐菜单字典（menu:xxx 中间件与工作台快速入口都依赖它） */
@@ -24,7 +24,7 @@ abstract class TestCase extends BaseTestCase
             'attendance', 'shift', 'schedule', 'visitor', 'work-record',
             'leave', 'leavebalance', 'room', 'safety', 'volunteer', 'training',
             'accommodation', 'card', 'repair', 'material', 'inbound', 'outbound',
-            'assess', 'assess-appeal', 'peer-review', 'user',
+            'assess', 'assess-appeal', 'peer-review', 'notice', 'user',
         ];
         foreach (self::MENU_KEYS as $i => $key) {
             Menu::updateOrCreate(['key' => $key], [

@@ -1,0 +1,125 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\TodoStatus;
+use App\Enums\TodoType;
+use App\Models\AttendanceRecord;
+use App\Models\LeaveBalance;
+use App\Models\Repair;
+use App\Models\PersonalMemo;
+use App\Models\PersonalSummary;
+use App\Models\Schedule;
+use App\Models\Shift;
+use App\Models\Todo;
+use App\Models\TodoAssignee;
+use App\Models\User;
+use App\Models\Notice;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class PersonalCenterTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    public function test_center_only_counts_my_assignment_and_my_completion(): void
+    {
+        Carbon::setTestNow('2026-12-10 18:00:00');
+        $me = $this->staffUser();
+        $other = $this->staffUser();
+        $done = Todo::create(['type' => TodoType::REPAIR, 'title' => '我的已完成', 'status' => TodoStatus::COMPLETED, 'source_type' => Repair::class, 'source_id' => 0, 'created_by' => $me->id, 'completed_at' => now()]);
+        TodoAssignee::create(['todo_id' => $done->id, 'user_id' => $me->id, 'completed_at' => now()]);
+        TodoAssignee::create(['todo_id' => $done->id, 'user_id' => $other->id, 'completed_at' => null]);
+        $pending = Todo::create(['type' => TodoType::CARD_RETURN, 'title' => '我的待办', 'status' => TodoStatus::PENDING, 'source_type' => Repair::class, 'source_id' => 0, 'created_by' => $me->id]);
+        TodoAssignee::create(['todo_id' => $pending->id, 'user_id' => $me->id]);
+        $foreign = Todo::create(['type' => TodoType::REPAIR, 'title' => '别人的待办', 'status' => TodoStatus::PENDING, 'source_type' => Repair::class, 'source_id' => 0, 'created_by' => $other->id]);
+        TodoAssignee::create(['todo_id' => $foreign->id, 'user_id' => $other->id]);
+
+        $this->actingAs($me)->getJson('/api/me/center')->assertOk()
+            ->assertJsonPath('data.work.month_total', 2)
+            ->assertJsonPath('data.work.month_done', 1)
+            ->assertJsonPath('data.work.pending', 1)
+            ->assertJsonPath('data.work.rate', 50)
+            ->assertJsonCount(2, 'data.work.by_type');
+    }
+
+    public function test_center_attendance_excludes_leave_and_ongoing_and_week_is_seven_days(): void
+    {
+        Carbon::setTestNow('2026-12-10 16:00:00');
+        $me = $this->staffUser();
+        $shift = Shift::factory()->create(['check_in_time' => '08:00:00', 'check_out_time' => '17:00:00']);
+        foreach (['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-10', '2026-12-11'] as $date) {
+            Schedule::create(['user_id' => $me->id, 'shift_id' => $shift->id, 'date' => $date, 'status' => 'normal']);
+        }
+        AttendanceRecord::create(['user_id' => $me->id, 'shift_id' => $shift->id, 'date' => '2026-12-01', 'check_in_at' => '2026-12-01 08:00:00', 'late_minutes' => 5]);
+        Schedule::whereDate('date', '2026-12-02')->update(['status' => 'leave']);
+        Schedule::whereDate('date', '2026-12-11')->update(['status' => 'leave']);
+        LeaveBalance::create(['user_id' => $me->id, 'total_days' => 10, 'remain_days' => 7.5]);
+
+        $this->actingAs($me)->getJson('/api/me/center')->assertOk()
+            ->assertJsonPath('data.attendance.expected', 2)
+            ->assertJsonPath('data.attendance.actual', 1)
+            ->assertJsonPath('data.attendance.absent', 1)
+            ->assertJsonPath('data.attendance.leave', 1)
+            ->assertJsonPath('data.attendance.ongoing', 1)
+            ->assertJsonPath('data.leave_balance.remain_days', 7.5)
+            ->assertJsonCount(7, 'data.week_schedules');
+    }
+
+    public function test_memos_are_private_crud_and_pinned_first(): void
+    {
+        $me = $this->staffUser();
+        $other = $this->staffUser();
+        $a = PersonalMemo::create(['user_id' => $me->id, 'title' => '普通', 'content' => '内容']);
+        $b = PersonalMemo::create(['user_id' => $me->id, 'title' => '置顶', 'content' => '内容', 'is_pinned' => true]);
+        $foreign = PersonalMemo::create(['user_id' => $other->id, 'title' => '别人的', 'content' => '秘密']);
+
+        $this->actingAs($me)->getJson('/api/me/memos')->assertOk()->assertJsonCount(2, 'data.list')
+            ->assertJsonPath('data.list.0.id', $b->id);
+        $this->actingAs($me)->putJson("/api/me/memos/{$a->id}", ['title' => '修改', 'content' => '新内容', 'is_pinned' => true])->assertJsonPath('code', 0);
+        $this->actingAs($me)->putJson("/api/me/memos/{$foreign->id}", ['title' => '越权', 'content' => '越权'])->assertJsonPath('code', 1002);
+        $this->actingAs($me)->deleteJson("/api/me/memos/{$foreign->id}")->assertJsonPath('code', 1002);
+        $this->actingAs($me)->deleteJson("/api/me/memos/{$a->id}")->assertJsonPath('code', 0);
+    }
+
+    public function test_summary_upload_crud_and_attachment_ownership(): void
+    {
+        Storage::fake('local');
+        $me = $this->staffUser();
+        $other = $this->staffUser();
+        $file = UploadedFile::fake()->createWithContent('总结.pdf', '%PDF-1.4 test');
+        $up = $this->actingAs($me)->postJson('/api/me/summaries/upload', ['file' => $file])->assertJsonPath('code', 0);
+        $attachmentId = $up->json('data.id');
+        $payload = ['title' => '十二月总结', 'period_type' => 'month', 'period_start' => '2026-12-01', 'period_end' => '2026-12-31', 'attachment_id' => $attachmentId];
+        $id = $this->actingAs($me)->postJson('/api/me/summaries', $payload)->assertJsonPath('code', 0)->json('data.id');
+        $this->assertDatabaseHas('personal_summaries', ['id' => $id, 'user_id' => $me->id, 'attachment_id' => $attachmentId]);
+        $this->actingAs($other)->getJson("/api/me/summaries/{$id}/download")->assertJsonPath('code', 1002);
+        $this->actingAs($other)->deleteJson("/api/me/summaries/{$id}")->assertJsonPath('code', 1002);
+        $this->actingAs($me)->get("/api/me/summaries/{$id}/preview")->assertHeader('content-disposition', "inline; filename*=UTF-8''%E6%80%BB%E7%BB%93.pdf");
+        $this->actingAs($me)->deleteJson("/api/me/summaries/{$id}")->assertJsonPath('code', 0);
+        $this->assertDatabaseMissing('personal_summaries', ['id' => $id]);
+        $this->assertDatabaseMissing('attachments', ['id' => $attachmentId]);
+    }
+
+    public function test_notice_requires_publish_permission_and_marks_read_per_user(): void
+    {
+        $reader = $this->grantMenus($this->staffUser(), 'notice');
+        $manager = $this->grantMenus($this->staffUser(), ['notice', 'notice-publish']);
+        $this->actingAs($reader)->postJson('/api/notices', ['title' => '越权发布', 'content' => '内容'])->assertStatus(403);
+        $id = $this->actingAs($manager)->postJson('/api/notices', ['title' => '通知', 'content' => '全员通知'])->assertJsonPath('code', 0)->json('data.id');
+        $this->actingAs($manager)->postJson("/api/notices/{$id}/publish")->assertJsonPath('code', 0);
+        $this->actingAs($reader)->getJson('/api/notices')->assertOk()->assertJsonCount(1, 'data.list')->assertJsonPath('data.list.0.is_read', false);
+        $this->actingAs($reader)->getJson("/api/notices/{$id}")->assertOk()->assertJsonPath('data.is_read', true);
+        $this->actingAs($manager)->getJson('/api/notices')->assertJsonPath('data.list.0.is_read', false);
+        $this->actingAs($reader)->getJson('/api/me/center')->assertJsonPath('data.notices.0.title', '通知');
+    }
+}

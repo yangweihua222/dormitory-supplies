@@ -83,7 +83,7 @@
         <div class="todo-stats">
           <div class="todo-stat">
             <div class="todo-stat-num">{{ todos.pending || 0 }}</div>
-            <div class="todo-stat-label">今日待办</div>
+            <div class="todo-stat-label">待完成</div>
           </div>
           <div class="todo-stat">
             <div class="todo-stat-num">{{ todos.done || 0 }}</div>
@@ -137,6 +137,8 @@
       </div>
     </div>
 
+    <PersonalCenter :refresh-token="centerRefreshToken" @changed="refreshQuickEntryCounts" />
+
     <!-- 签退弹窗 -->
     <el-dialog v-model="signOutVisible" title="签退确认" width="460px" :close-on-click-modal="false">
       <div class="signout-tip">请如实确认房卡与钥匙归还情况</div>
@@ -183,6 +185,7 @@ import { ElMessage } from 'element-plus';
 import { useAuthStore } from '../stores/auth';
 import { menuPath } from '../router';
 import QtIcon from '../components/QtIcon.vue';
+import PersonalCenter from './PersonalCenter.vue';
 import http from '../api';
 import { isMenuDisabled } from '../config/menus';
 
@@ -216,6 +219,7 @@ const quickEntries = computed(() => (dashboard.value.quick_entries || [])
     .map((e) => ({ ...e, label: auth.menuMap[e.key]?.label || e.label, icon: auth.menuMap[e.key]?.icon || e.icon })));
 
 const currentTime = ref('');
+const centerRefreshToken = ref(0);
 const nowTs = ref(0);
 let timer = null;
 function updateTime() {
@@ -427,6 +431,7 @@ async function completeTodo(id) {
             ElMessage.success('完成成功');
             await loadTodos(todos.value.page || 1);
             await refreshQuickEntryCounts();
+            centerRefreshToken.value++;
         }
     } catch (e) {
         // handled by interceptor
@@ -443,6 +448,7 @@ async function completeAll() {
             ElMessage.success('一键完成成功');
             await loadTodos(todos.value.page || 1);
             await refreshQuickEntryCounts();
+            centerRefreshToken.value++;
         }
     } catch (e) {
         // handled by interceptor
@@ -492,6 +498,8 @@ onUnmounted(() => {
 .qt-page {
     display: flex; flex-direction: column;
     height: 100%;
+    overflow-y: auto;
+    padding-right: 2px;
 }
 
 /* 快速入口：原型 7 列 */
@@ -530,8 +538,9 @@ onUnmounted(() => {
 .dashboard-row {
     display: flex;
     gap: 14px;
-    flex: 1;
-    min-height: 400px; /* 保证待办卡片始终放得下最少 3 条，窗口过矮时由页面滚动 */
+    flex: none;
+    height: 330px; /* 紧凑操作区，下方承接个人中心 */
+    min-height: 330px;
 }
 .qt-card {
     background: #fff; border: 1px solid var(--border); border-radius: 6px;
@@ -558,12 +567,12 @@ onUnmounted(() => {
 .sign-body {
     flex: 1;
     display: flex; align-items: center; justify-content: center;
-    gap: 40px;
+    gap: 20px;
     min-height: 0;
-    padding: 10px 0;
+    padding: 2px 0;
 }
 .sign-ring {
-    width: 220px; height: 220px; border-radius: 50%;
+    width: 92px; height: 92px; border-radius: 50%;
     background: linear-gradient(135deg, #67c23a 0%, #5daf34 100%);
     display: flex; align-items: center; justify-content: center;
     box-shadow: 0 8px 24px rgba(103, 194, 58, 0.32);
@@ -578,7 +587,7 @@ onUnmounted(() => {
 .sign-ring.is-in {
     background: linear-gradient(135deg, #67c23a 0%, #5daf34 100%);
 }
-.ring-time { font-size: 36px; font-weight: 700; letter-spacing: 1px; }
+.ring-time { font-size: 20px; font-weight: 700; letter-spacing: 0; }
 
 .duty-panel {
     display: flex; flex-direction: column; gap: 10px;
