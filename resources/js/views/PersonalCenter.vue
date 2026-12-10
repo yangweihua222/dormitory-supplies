@@ -3,7 +3,7 @@
     <div class="pc-grid">
       <div class="qt-card pc-card pc-work">
         <div class="pc-title"><QtIcon name="chart" :size="16" /> 工作完成情况 <span class="muted">{{ center.work?.month }}</span></div>
-        <div v-for="module in center.work?.modules || []" :key="module.key" class="work-module">
+        <div v-for="module in center.work?.modules || []" :key="module.key" class="work-module" :class="{ 'is-single': module.metrics.length === 1 }">
           <div class="work-module-title">{{ module.label }}</div>
           <div class="work-metrics" :style="{ gridTemplateColumns: `repeat(${module.metrics.length}, minmax(0, 1fr))` }">
             <div v-for="item in module.metrics" :key="item.key"><b>{{ item.count }}</b><span>{{ item.label }}</span></div>
@@ -185,14 +185,18 @@ onMounted(loadAll);
 .pc-work { grid-row: span 2; display: flex; flex-direction: column; }
 .pc-title { display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 600; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border-light); }
 .pc-title .el-button { margin-left: auto; }
-.work-module + .work-module { margin-top: 14px; }
-.work-module-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
-.work-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; }
-.work-metrics div { display: flex; flex-direction: column; align-items: center; background: #f6f8fa; padding: 10px 4px; border-radius: 5px; }
-.work-metrics b { font-size: 21px; }.work-metrics span { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+.work-module + .work-module { margin-top: 10px; }
+.work-module-title { font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--text-main); }
+.work-module.is-single { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.work-module.is-single .work-module-title { margin-bottom: 0; }
+.work-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.work-module.is-single .work-metrics { width: 92px; flex-shrink: 0; }
+.work-metrics div { display: flex; align-items: center; justify-content: center; gap: 6px; background: #f6f8fa; padding: 6px 4px; border-radius: 4px; white-space: nowrap; }
+.work-module.is-single .work-metrics div { gap: 5px; padding: 4px 6px; }
+.work-metrics b { font-size: 18px; line-height: 1.2; }.work-metrics span { font-size: 11px; color: var(--text-muted); }
 .c-rate { color: var(--danger); }
-.recent-title { font-weight: 600; font-size: 13px; margin: 20px 0 8px; }
-.recent-row { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }
+.recent-title { font-weight: 600; font-size: 13px; margin: 16px 0 6px; padding-top: 12px; border-top: 1px solid var(--border-light); }
+.recent-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }
 .recent-row:last-child { border-bottom: 0; padding-bottom: 0; }
 .recent-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); flex-shrink: 0; }
 .recent-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
