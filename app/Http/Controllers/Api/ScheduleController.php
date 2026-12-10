@@ -416,7 +416,7 @@ class ScheduleController extends Controller
                     continue;
                 }
 
-                $schedule = Schedule::where('user_id', $userId)->where('date', $date)->first();
+                $schedule = Schedule::where('user_id', $userId)->whereDate('date', $date)->first();
                 if ($schedule) {
                     $schedule->update(['shift_id' => $shiftId]);
                     $updated++;
