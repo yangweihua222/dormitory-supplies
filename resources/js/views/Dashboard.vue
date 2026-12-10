@@ -99,7 +99,7 @@
           </div>
         </div>
 
-        <div class="todo-list">
+        <div ref="todoListRef" class="todo-list" :class="{ 'is-switching': todosLoading }">
           <div v-if="!todos.list?.length" class="muted empty-tips">暂无待办事项</div>
           <div v-for="t in todos.list" :key="t.id" class="todo-row" :class="{ 'is-done': t.status !== 'pending' }">
             <div class="todo-main">
@@ -122,7 +122,7 @@
           </div>
         </div>
 
-        <div v-if="todos.pages > 1" class="pagination">
+        <div v-show="todos.pages > 1" class="pagination">
           <div class="pg-list">
             <el-button size="small" :disabled="todos.page <= 1" @click="changePage(todos.page - 1)">‹ 上一页</el-button>
             <el-button
@@ -391,6 +391,8 @@ async function refreshSignInfo() {
 
 /** 待办每页条数：由卡片可用高度自适应（行数太少时不低于 3 条，避免小窗口下挤成一条） */
 const todoSize = ref(10);
+const todoListRef = ref(null);
+const todosLoading = ref(false);
 const ROW_H = 46;   // .todo-row 实际行高
 const ROW_GAP = 8;  // .todo-list 行间距
 const PG_RESERVE = 36; // 底部分页条（24px + 12px margin）预留位，避免出现内部滚动条
@@ -406,6 +408,10 @@ function calcTodoCapacity() {
 }
 
 async function loadTodos(page = 1, size = todoSize.value) {
+    if (todosLoading.value) return;
+    todosLoading.value = true;
+    // 先回到列表顶部，避免上一页滚动位置在新页内容较少时被浏览器自动校正，造成视觉跳动
+    if (todoListRef.value) todoListRef.value.scrollTop = 0;
     try {
         const res = await http.get(`/todos?page=${page}&size=${size}`);
         if (res.code === 0) {
@@ -413,10 +419,14 @@ async function loadTodos(page = 1, size = todoSize.value) {
         }
     } catch (e) {
         // error handled by interceptor
+    } finally {
+        await nextTick();
+        todosLoading.value = false;
     }
 }
 
 function changePage(page) {
+    if (page === todos.value.page || todosLoading.value) return;
     loadTodos(page);
 }
 
@@ -745,6 +755,7 @@ onUnmounted(() => {
     gap: 8px;
 }
 .todo-list::-webkit-scrollbar { display: none; }
+.todo-list.is-switching { opacity: .65; }
 .empty-tips { padding: 40px 0; text-align: center; font-size: 13px; }
 .todo-row {
     display: flex; align-items: center; justify-content: space-between;
@@ -799,6 +810,7 @@ onUnmounted(() => {
 .pagination {
     display: flex; align-items: center; justify-content: space-between;
     margin-top: 12px;
+    min-height: 32px;
     flex-shrink: 0;
 }
 .pg-list { display: flex; gap: 6px; }
