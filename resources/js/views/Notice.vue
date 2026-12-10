@@ -32,6 +32,11 @@
             </a>
           </template>
         </el-table-column>
+        <el-table-column label="内容摘要" min-width="240">
+          <template #default="{ row }">
+            <span class="nt-summary" :title="row.content_summary || ''">{{ row.content_summary || '—' }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="发布时间" min-width="140">
           <template #default="{ row }"><span>{{ row.published_at || '—' }}</span></template>
         </el-table-column>
@@ -73,19 +78,50 @@
     </div>
 
     <!-- 详情弹窗：打开即请求 GET /notices/{id} 并标记已读 -->
-    <el-dialog v-model="detail.visible" title="公告详情" width="720px" destroy-on-close>
+    <el-dialog v-model="detail.visible" title="公告详情" width="760px" destroy-on-close class="nt-detail-dialog">
       <template v-if="detail.row">
-        <div class="nt-detail-title">
-          <el-tag v-if="detail.row.is_pinned" type="warning" size="small" disable-transitions>置顶</el-tag>
-          <span>{{ detail.row.title }}</span>
+        <div class="nt-detail-banner">
+          <div class="nt-detail-icon"><QtIcon name="bell" :size="22" /></div>
+          <div class="nt-detail-banner-main">
+            <div class="nt-detail-title">{{ detail.row.title }}</div>
+            <div class="nt-detail-badges">
+              <el-tag v-if="detail.row.is_pinned" type="warning" size="small" disable-transitions>置顶</el-tag>
+              <el-tag :type="detail.row.status_tag || 'info'" size="small" disable-transitions>
+                {{ detail.row.status === 'published' ? '发布状态' : '未发布状态' }}
+              </el-tag>
+            </div>
+          </div>
         </div>
-        <div class="nt-detail-meta">
-          发布人：{{ detail.row.published_by_name || '—' }}　|　发布时间：{{ detail.row.published_at || '—' }}
+
+        <div class="nt-detail-meta-grid">
+          <div class="nt-meta-cell">
+            <span class="nt-meta-k"><QtIcon name="user" :size="14" /> 发布人</span>
+            <span class="nt-meta-v">{{ detail.row.published_by_name || '—' }}</span>
+          </div>
+          <div class="nt-meta-cell">
+            <span class="nt-meta-k"><QtIcon name="clock" :size="14" /> 发布时间</span>
+            <span class="nt-meta-v">{{ detail.row.published_at || '—' }}</span>
+          </div>
+          <div class="nt-meta-cell">
+            <span class="nt-meta-k"><QtIcon name="info" :size="14" /> 创建人</span>
+            <span class="nt-meta-v">{{ detail.row.created_by_name || '—' }}</span>
+          </div>
+          <div class="nt-meta-cell">
+            <span class="nt-meta-k"><QtIcon name="calendar" :size="14" /> 创建时间</span>
+            <span class="nt-meta-v">{{ detail.row.created_at || '—' }}</span>
+          </div>
         </div>
-        <div class="nt-detail-content">{{ detail.row.content }}</div>
+
+        <div class="nt-detail-body">
+          <div class="nt-detail-body-hd"><QtIcon name="list" :size="15" /> 公告正文</div>
+          <div class="nt-detail-content">{{ detail.row.content }}</div>
+        </div>
       </template>
       <template #footer>
-        <el-button type="primary" @click="detail.visible = false">关 闭</el-button>
+        <el-button @click="detail.visible = false">关 闭</el-button>
+        <el-button v-if="canManage && detail.row" type="primary" @click="openEdit(detail.row); detail.visible = false">
+          <QtIcon name="edit" :size="13" />&nbsp;编辑公告
+        </el-button>
       </template>
     </el-dialog>
 
@@ -271,24 +307,110 @@ onMounted(load);
   gap: 6px;
   text-align: left;
 }
-.nt-detail-title {
+.nt-summary {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+/* —— 详情 —— */
+.nt-detail-banner {
   display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 18px;
+  background: linear-gradient(100deg, var(--primary-bg), var(--bg-soft));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.nt-detail-icon {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--primary);
+  color: #fff;
+}
+.nt-detail-banner-main {
+  min-width: 0;
+  flex: 1;
+}
+.nt-detail-title {
   font-size: 18px;
   font-weight: 600;
+  color: var(--text);
+  line-height: 1.5;
+  word-break: break-word;
 }
-.nt-detail-meta {
+.nt-detail-badges {
+  display: flex;
+  gap: 8px;
   margin-top: 8px;
-  padding-bottom: 12px;
-  font-size: 13px;
+}
+.nt-detail-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  margin-top: 16px;
+}
+.nt-meta-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+}
+.nt-meta-k {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
   color: var(--text-muted);
+  font-size: 12px;
+}
+.nt-meta-v {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.nt-detail-body {
+  margin-top: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.nt-detail-body-hd {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 14px;
+  background: var(--bg-soft);
   border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
 }
 .nt-detail-content {
-  margin-top: 14px;
-  line-height: 1.8;
+  padding: 16px;
+  min-height: 90px;
+  line-height: 1.9;
   white-space: pre-wrap;
   word-break: break-word;
+  color: var(--text);
+  font-size: 14px;
 }
 </style>

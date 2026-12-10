@@ -95,6 +95,19 @@ class NoticeDraftAndPinTest extends TestCase
         $this->assertSame('published', $notice->status->value);
     }
 
+    /** 列表与详情都返回内容摘要：剥离 HTML、压缩空白 */
+    public function test_list_and_show_return_content_summary(): void
+    {
+        $manager = $this->grantMenus($this->staffUser(), 'notice');
+        $notice = $this->notice($manager, NoticeStatus::PUBLISHED);
+        $notice->update(['content' => "<p>第一行\n第二行  <b>加粗</b></p>"]);
+
+        $this->actingAs($manager)->getJson('/api/notices')
+            ->assertOk()->assertJsonPath('data.list.0.content_summary', '第一行 第二行 加粗');
+        $this->actingAs($manager)->getJson("/api/notices/{$notice->id}")
+            ->assertOk()->assertJsonPath('data.content_summary', '第一行 第二行 加粗');
+    }
+
     /** 置顶开关同样受 notice 菜单保护 */
     public function test_pin_requires_menu_permission(): void
     {

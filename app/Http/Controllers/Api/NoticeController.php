@@ -285,6 +285,7 @@ class NoticeController extends Controller
             'id' => $notice->id,
             'title' => $notice->title,
             'content' => $notice->content,
+            'content_summary' => mb_strimwidth(trim(preg_replace('/\s+/u', ' ', strip_tags((string) $notice->content))), 0, 80, '…'),
             'status' => $notice->status?->value,
             'status_label' => $notice->status?->label(),
             'status_tag' => $notice->status?->tagType(),
