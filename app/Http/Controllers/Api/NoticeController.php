@@ -22,15 +22,20 @@ class NoticeController extends Controller
 
     // —— 用户侧 ——
 
-    /** GET /api/notices —— 仅 published，keyword 搜索，分页，带 is_read */
+    /** GET /api/notices —— 管理者可见全部状态并按发布状态筛选，普通用户仅 published；keyword 搜索，分页 */
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
+        $canManage = $this->canManage($request);
         $query = Notice::with([
             'creator:id,username',
             'publisher:id,username',
             'reads' => fn ($q) => $q->where('user_id', $user->id),
-        ])->where('status', NoticeStatus::PUBLISHED);
+        ]);
+        // 普通用户（含无 notice 菜单者）只能看到已发布；管理者看全部状态
+        if (! $canManage) {
+            $query->where('status', NoticeStatus::PUBLISHED);
+        }
 
         if ($kw = trim((string) $request->input('keyword', ''))) {
             $query->where(function ($q) use ($kw) {
@@ -38,6 +43,17 @@ class NoticeController extends Controller
             });
         }
 
+        // 发布状态筛选：published=发布状态；unpublished=未发布状态（草稿 + 已撤回）
+        if ($request->filled('status')) {
+            $status = (string) $request->input('status');
+            if ($status === 'published') {
+                $query->where('status', NoticeStatus::PUBLISHED);
+            } elseif ($status === 'unpublished') {
+                $query->whereIn('status', [NoticeStatus::DRAFT, NoticeStatus::WITHDRAWN]);
+            }
+        }
+
+        // 历史 is_read 筛选：前端已改用发布状态，保留兼容既有调用/测试
         if ($request->filled('is_read')) {
             $read = filter_var($request->input('is_read'), FILTER_VALIDATE_BOOLEAN);
             $scope = fn ($q) => $q->where('user_id', $user->id);

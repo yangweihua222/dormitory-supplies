@@ -1,6 +1,6 @@
 <template>
   <div class="qt-page">
-    <!-- 筛选条：关键词 + 已读状态 -->
+    <!-- 筛选条：关键词 + 发布状态 -->
     <div class="qt-filter-bar">
       <div class="qt-filter">
         <span class="qt-filter-label">关键词</span>
@@ -8,9 +8,9 @@
           @keyup.enter="search" />
       </div>
       <div class="qt-filter">
-        <span class="qt-filter-label">已读状态</span>
-        <el-select v-model="query.is_read" placeholder="全部" clearable style="width:120px">
-          <el-option v-for="o in readOptions" :key="o.value" :label="o.label" :value="o.value" />
+        <span class="qt-filter-label">发布状态</span>
+        <el-select v-model="query.status" placeholder="全部" clearable style="width:130px">
+          <el-option v-for="o in statusOptions" :key="o.value" :label="o.label" :value="o.value" />
         </el-select>
       </div>
       <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
@@ -19,7 +19,7 @@
       </el-button>
     </div>
 
-    <!-- 列表：标题 | 发布时间 | 发布人 | 置顶 | 已读状态 | 操作 -->
+    <!-- 列表：标题 | 发布时间 | 发布人 | 置顶 | 发布状态 | 操作 -->
     <div class="qt-table-wrap">
       <el-table :data="filteredRows" v-loading="loading" style="width:100%">
         <el-table-column type="index" label="序号" width="70"
@@ -45,10 +45,10 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="已读状态" min-width="90">
+        <el-table-column label="发布状态" min-width="100">
           <template #default="{ row }">
-            <el-tag :type="row.is_read ? 'success' : 'warning'" disable-transitions>
-              {{ row.is_read ? '已读' : '未读' }}
+            <el-tag :type="row.status === 'published' ? 'success' : 'info'" disable-transitions>
+              {{ row.status === 'published' ? '发布状态' : '未发布状态' }}
             </el-tag>
           </template>
         </el-table-column>
@@ -127,12 +127,12 @@ const canManage = computed(() => auth.hasMenu('notice'));
 const rows = ref([]);
 const total = ref(0);
 const loading = ref(false);
-const query = reactive({ keyword: '', is_read: '', status: '', page: 1, pageSize: 10 });
+const query = reactive({ keyword: '', status: '', page: 1, pageSize: 10 });
 
-const readOptions = [
+const statusOptions = [
     { value: '', label: '全部' },
-    { value: 'true', label: '已读' },
-    { value: 'false', label: '未读' },
+    { value: 'published', label: '发布状态' },
+    { value: 'unpublished', label: '未发布状态' },
 ];
 const filteredRows = computed(() => rows.value);
 
@@ -145,7 +145,7 @@ async function load(page = 1) {
                 page: query.page,
                 pageSize: query.pageSize,
                 keyword: query.keyword || undefined,
-                is_read: query.is_read || undefined,
+                status: query.status || undefined,
             },
         });
         rows.value = res.data.list || [];

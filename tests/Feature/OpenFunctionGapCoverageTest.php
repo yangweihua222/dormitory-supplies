@@ -464,15 +464,19 @@ class OpenFunctionGapCoverageTest extends TestCase
             ->assertJsonPath('data.is_pinned', true);
         $this->assertDatabaseHas('notices', ['id' => $n1, 'title' => '公告一改', 'is_pinned' => 1]);
 
-        // 撤回：保留 published_at，普通用户不再可见
+        // 撤回：保留 published_at；管理者列表仍可见（标为未发布状态），按发布状态筛选只剩 n2
         $this->actingAs($manager)->postJson("/api/notices/{$n1}/withdraw")
             ->assertOk()->assertJsonPath('code', 0)
             ->assertJsonPath('data.status', 'withdrawn')
             ->assertJsonPath('message', '已撤回');
         $this->assertDatabaseHas('notices', ['id' => $n1, 'status' => 'withdrawn']);
         $this->assertNotNull(Notice::find($n1)->published_at);
-        $this->actingAs($reader)->getJson('/api/notices')
+        $this->actingAs($manager)->getJson('/api/notices')
+            ->assertOk()->assertJsonPath('data.total', 2);
+        $this->actingAs($manager)->getJson('/api/notices?status=published')
             ->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.list.0.id', $n2);
+        $this->actingAs($manager)->getJson('/api/notices?status=unpublished')
+            ->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.list.0.id', $n1);
         $this->actingAs($manager)->postJson("/api/notices/{$n1}/withdraw")
             ->assertOk()->assertJsonPath('code', 3001)->assertJsonPath('message', '公告未发布，无法撤回');
 

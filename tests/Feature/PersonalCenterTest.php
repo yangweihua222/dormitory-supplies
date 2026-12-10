@@ -162,4 +162,35 @@ class PersonalCenterTest extends TestCase
             ->assertJsonPath('data.notices.0.title', '通知')
             ->assertJsonPath('data.notices.0.content_summary', '全员通知');
     }
+
+    public function test_notice_publish_status_filter_and_dashboard_only_published(): void
+    {
+        $manager = $this->grantMenus($this->staffUser(), 'notice');
+        // 无 notice 菜单者：列表页 403；只能在工作台看到已发布公告
+        $reader = $this->grantMenus($this->staffUser(), 'dashboard');
+
+        // 三条：已发布 A、草稿 B、已发布 C 后撤回
+        $a = $this->actingAs($manager)->postJson('/api/notices', ['title' => '已发布A', 'content' => 'x'])->json('data.id');
+        $this->actingAs($manager)->postJson("/api/notices/{$a}/publish")->assertJsonPath('code', 0);
+        $b = $this->actingAs($manager)->postJson('/api/notices', ['title' => '草稿B', 'content' => 'y'])->json('data.id');
+        $c = $this->actingAs($manager)->postJson('/api/notices', ['title' => '撤回C', 'content' => 'z'])->json('data.id');
+        $this->actingAs($manager)->postJson("/api/notices/{$c}/publish")->assertJsonPath('code', 0);
+        $this->actingAs($manager)->postJson("/api/notices/{$c}/withdraw")->assertJsonPath('code', 0);
+
+        // 管理者看全部 3 条，按发布状态二分
+        $this->actingAs($manager)->getJson('/api/notices')->assertJsonCount(3, 'data.list');
+        $this->actingAs($manager)->getJson('/api/notices?status=published')
+            ->assertJsonCount(1, 'data.list')->assertJsonPath('data.list.0.title', '已发布A');
+        $this->actingAs($manager)->getJson('/api/notices?status=unpublished')
+            ->assertJsonCount(2, 'data.list');
+
+        // 无 notice 菜单者不能进公告管理页（列表接口 403）
+        $this->actingAs($reader)->getJson('/api/notices')->assertStatus(403);
+
+        // 工作台公告只展示已发布：仅 A，无草稿/撤回（无菜单也能看）
+        $this->actingAs($reader)->getJson('/api/me/center')
+            ->assertJsonCount(1, 'data.notices')
+            ->assertJsonPath('data.notices.0.title', '已发布A');
+
+    }
 }
