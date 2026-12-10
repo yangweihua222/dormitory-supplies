@@ -558,6 +558,8 @@ onUnmounted(() => {
     display: flex; flex-direction: column;
     height: 100%;
     overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-gutter: stable;
     padding-right: 2px;
 }
 
@@ -595,7 +597,8 @@ onUnmounted(() => {
 
 /* 左右两卡 */
 .dashboard-row {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
     flex: none;
     height: 330px; /* 紧凑操作区，下方承接个人中心 */
@@ -606,6 +609,7 @@ onUnmounted(() => {
     padding: 14px 16px 16px;
     display: flex; flex-direction: column;
     min-height: 0;
+    min-width: 0;
     flex: 1;
 }
 .card-title-row {
