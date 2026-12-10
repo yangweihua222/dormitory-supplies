@@ -59,7 +59,6 @@
         <div class="pc-title"><QtIcon name="list" :size="16" /> 个人总结 <el-button size="small" type="primary" plain @click="openSummary()">上传</el-button></div>
         <div v-for="s in summaries.slice(0, 3)" :key="s.id" class="summary-row">
           <div class="summary-name"><QtIcon name="list" :size="15" /><span :title="s.title">{{ s.title }}</span></div>
-          <div class="muted">{{ periodLabel(s.period_type) }} · {{ s.period_start }} 至 {{ s.period_end }}</div>
           <div class="summary-file"><span>{{ s.attachment?.original_name || '未上传文件' }}</span>
             <span><a class="qt-link" @click="fileAction(s, false)">预览/下载</a><a class="qt-link" @click="openSummary(s)">编辑</a><a class="qt-link danger" @click="removeSummary(s)">删除</a></span>
           </div>
@@ -85,11 +84,6 @@
     <el-dialog v-model="summaryForm.visible" :title="summaryForm.id ? '编辑个人总结' : '上传个人总结'" width="520px" :close-on-click-modal="false">
       <el-form ref="summaryRef" :model="summaryForm" :rules="summaryRules" label-position="top">
         <el-form-item label="标题" prop="title"><el-input v-model.trim="summaryForm.title" maxlength="100" show-word-limit placeholder="请输入总结标题" /></el-form-item>
-        <el-form-item label="周期类型" prop="period_type"><el-select v-model="summaryForm.period_type" style="width:100%"><el-option v-for="o in periodOptions" :key="o.value" :label="o.label" :value="o.value" /></el-select></el-form-item>
-        <div class="summary-date-row">
-          <el-form-item label="开始日期" prop="period_start"><el-date-picker v-model="summaryForm.period_start" type="date" value-format="YYYY-MM-DD" placeholder="开始日期" style="width:100%" /></el-form-item>
-          <el-form-item label="结束日期" prop="period_end"><el-date-picker v-model="summaryForm.period_end" type="date" value-format="YYYY-MM-DD" placeholder="结束日期" style="width:100%" /></el-form-item>
-        </div>
         <el-form-item label="总结文件">
           <el-upload class="summary-uploader" drag :auto-upload="false" :show-file-list="false" accept=".pdf,.doc,.docx" :on-change="onFile">
             <div class="summary-upload-icon"><QtIcon name="list" :size="30" /></div>
@@ -103,7 +97,7 @@
     </el-dialog>
 
     <el-dialog v-model="summaryDialog" title="全部个人总结" width="760px">
-      <el-table :data="summaries" style="width:100%"><el-table-column label="标题" min-width="180"><template #default="{row}">{{ row.title }}</template></el-table-column><el-table-column label="周期" width="210"><template #default="{row}">{{ row.period_start }} 至 {{ row.period_end }}</template></el-table-column><el-table-column label="文件" min-width="160"><template #default="{row}">{{ row.attachment?.original_name }}</template></el-table-column><el-table-column label="操作" width="190" fixed="right"><template #default="{row}"><div class="row-actions"><a class="qt-link" @click="fileAction(row, false)">下载</a><a class="qt-link" @click="openSummary(row); summaryDialog=false">编辑</a><a class="qt-link danger" @click="removeSummary(row)">删除</a></div></template></el-table-column></el-table>
+      <el-table :data="summaries" style="width:100%"><el-table-column label="标题" min-width="180"><template #default="{row}">{{ row.title }}</template></el-table-column><el-table-column label="文件" min-width="160"><template #default="{row}">{{ row.attachment?.original_name }}</template></el-table-column><el-table-column label="操作" width="190" fixed="right"><template #default="{row}"><div class="row-actions"><a class="qt-link" @click="fileAction(row, false)">下载</a><a class="qt-link" @click="openSummary(row); summaryDialog=false">编辑</a><a class="qt-link danger" @click="removeSummary(row)">删除</a></div></template></el-table-column></el-table>
     </el-dialog>
 
   </section>
@@ -120,20 +114,13 @@ const emit = defineEmits(['changed']);
 const center = ref({ work: {}, attendance: {}, week_schedules: [] });
 const memos = ref([]), summaries = ref([]), saving = ref(false);
 const memoDialog = ref(false), summaryDialog = ref(false);
-const periodOptions = [{ value: 'week', label: '周总结' }, { value: 'month', label: '月总结' }, { value: 'custom', label: '自定义' }];
-const periodLabel = v => periodOptions.find(o => o.value === v)?.label || v;
 const emptyMemo = () => ({ id: null, title: '', content: '', is_pinned: false });
 const memoForm = reactive({ visible: false, ...emptyMemo() });
 const memoRef = ref(), summaryRef = ref();
 const memoRules = { title: [{ required: true, message: '请输入标题', trigger: 'blur' }], content: [{ required: true, message: '请输入内容', trigger: 'blur' }] };
-const emptySummary = () => ({ id: null, title: '', period_type: 'week', period_start: '', period_end: '', file: null, file_name: '' });
+const emptySummary = () => ({ id: null, title: '', file: null, file_name: '' });
 const summaryForm = reactive({ visible: false, ...emptySummary() });
-const summaryRules = {
-  title: [{ required: true, message: '请输入标题', trigger: 'blur' }],
-  period_type: [{ required: true, message: '请选择周期类型', trigger: 'change' }],
-  period_start: [{ required: true, message: '请选择开始日期', trigger: 'change' }],
-  period_end: [{ required: true, message: '请选择结束日期', trigger: 'change' }],
-};
+const summaryRules = { title: [{ required: true, message: '请输入标题', trigger: 'blur' }] };
 
 async function loadAll() {
   const [c, m, s] = await Promise.all([http.get('/me/center'), http.get('/me/memos?pageSize=100'), http.get('/me/summaries?pageSize=100')]);
@@ -164,7 +151,7 @@ async function saveSummary() {
   try {
     let attachmentId = null;
     if (summaryForm.file) { const fd = new FormData(); fd.append('file', summaryForm.file); const up = await http.post('/me/summaries/upload', fd); if (up.code !== 0) return; attachmentId = up.data.id; }
-    const payload = { title: summaryForm.title, period_type: summaryForm.period_type, period_start: summaryForm.period_start, period_end: summaryForm.period_end, ...(attachmentId ? { attachment_id: attachmentId } : {}) };
+    const payload = { title: summaryForm.title, ...(attachmentId ? { attachment_id: attachmentId } : {}) };
     const res = summaryForm.id ? await http.put(`/me/summaries/${summaryForm.id}`, payload) : await http.post('/me/summaries', payload);
     if (res.code === 0) { ElMessage.success('已保存'); summaryForm.visible = false; await loadAll(); }
   } finally { saving.value = false; }
@@ -201,8 +188,6 @@ onMounted(loadAll);
 .recent-row .muted { flex-shrink: 0; font-size: 11px; }
 .pc-empty { text-align: center; padding: 26px 0; font-size: 13px; }
 .pc-note { font-size: 12px; line-height: 1.6; margin-top: 8px; }
-.summary-date-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.summary-date-row :deep(.el-date-editor) { width: 100%; }
 .summary-uploader { width: 100%; }
 .summary-uploader :deep(.el-upload-dragger) { padding: 26px 18px; border: 1px dashed var(--border); border-radius: 8px; background: #f8fafc; transition: border-color .2s, background .2s; }
 .summary-uploader :deep(.el-upload-dragger:hover) { border-color: var(--primary); background: var(--primary-bg); }
@@ -216,8 +201,8 @@ onMounted(loadAll);
 .memo-content { font-size: 12px; color: var(--text-muted); line-height: 1.6; margin: 6px 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
 .memo-foot, .summary-file { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 .memo-foot > span:last-child, .summary-file > span:last-child { display: flex; gap: 10px; flex-shrink: 0; }
-.summary-row .muted { font-size: 12px; margin: 6px 0; }
 .summary-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.summary-file { margin-top: 6px; }
 .summary-file > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attendance-rate { display: flex; align-items: baseline; gap: 12px; }.attendance-rate b { font-size: 30px; color: var(--primary); }.attendance-rate span { font-size: 12px; color: var(--text-muted); }
 .attendance-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
