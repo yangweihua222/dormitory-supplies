@@ -9,7 +9,7 @@
       </div>
     </div>
 
-    <!-- 签到打卡 + 通知公告 + 待办事项 -->
+    <!-- 签到打卡 + 待办事项 + 通知公告 -->
     <div class="dashboard-row" :class="{ 'is-loading': !loaded }">
       <!-- 签到打卡 -->
       <div class="qt-card sign-card">
@@ -68,23 +68,6 @@
           <el-button :disabled="!canSignOut" @click="openSignOut">
             <QtIcon name="back" :size="13" /> 签退
           </el-button>
-        </div>
-      </div>
-
-      <!-- 通知公告 -->
-      <div class="qt-card notice-card">
-        <div class="card-title-row">
-          <span class="card-title"><QtIcon name="bell" :size="16" /> 通知公告</span>
-          <el-button link type="primary" size="small" @click="goNotices">查看全部</el-button>
-        </div>
-        <div class="notice-list">
-          <div v-for="n in notices" :key="n.id" class="notice-summary-row">
-            <el-tag v-if="n.is_pinned" size="small" type="warning">置顶</el-tag>
-            <a class="qt-link notice-summary-title" @click="openNotice(n)">{{ n.title }}</a>
-            <span v-if="!n.is_read" class="notice-unread-dot" title="未读" />
-            <span class="muted notice-summary-date">{{ n.published_at?.slice(0, 10) }}</span>
-          </div>
-          <div v-if="!notices.length" class="muted notice-empty">暂无通知公告</div>
         </div>
       </div>
 
@@ -150,6 +133,23 @@
             <el-button size="small" :disabled="todos.page >= todos.pages" @click="changePage(todos.page + 1)">下一页 ›</el-button>
           </div>
           <span class="pg-info">共 {{ todos.total }} 条</span>
+        </div>
+      </div>
+
+      <!-- 通知公告 -->
+      <div class="qt-card notice-card">
+        <div class="card-title-row">
+          <span class="card-title"><QtIcon name="bell" :size="16" /> 通知公告</span>
+          <el-button link type="primary" size="small" @click="goNotices">查看全部</el-button>
+        </div>
+        <div class="notice-list">
+          <div v-for="n in notices" :key="n.id" class="notice-summary-row">
+            <el-tag v-if="n.is_pinned" size="small" type="warning">置顶</el-tag>
+            <a class="qt-link notice-summary-title" @click="openNotice(n)">{{ n.title }}</a>
+            <span v-if="!n.is_read" class="notice-unread-dot" title="未读" />
+            <span class="muted notice-summary-date">{{ n.published_at?.slice(0, 10) }}</span>
+          </div>
+          <div v-if="!notices.length" class="muted notice-empty">暂无通知公告</div>
         </div>
       </div>
     </div>
