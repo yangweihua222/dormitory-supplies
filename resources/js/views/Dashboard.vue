@@ -395,13 +395,12 @@ const todoListRef = ref(null);
 const todosLoading = ref(false);
 const ROW_H = 46;   // .todo-row 实际行高
 const ROW_GAP = 8;  // .todo-list 行间距
-const PG_RESERVE = 36; // 底部分页条（24px + 12px margin）预留位，避免出现内部滚动条
 
-/** 量出卡片能给列表用的高度，换算成能放下的条数 */
+/** 量出列表自身可用高度；分页在列表外部，已由 flex 布局单独占位，不能重复扣除 */
 function calcTodoCapacity() {
     const list = document.querySelector('.todo-list');
     if (!list) return todoSize.value;
-    const avail = list.clientHeight - PG_RESERVE;
+    const avail = list.clientHeight;
     if (avail < ROW_H) return 3;
     const n = Math.floor((avail + ROW_GAP) / (ROW_H + ROW_GAP));
     return Math.max(3, Math.min(10, n));
@@ -601,8 +600,9 @@ onUnmounted(() => {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
     flex: none;
-    height: 330px; /* 紧凑操作区，下方承接个人中心 */
-    min-height: 330px;
+    /* 完整容纳标题、统计、3 条待办及分页，避免第三条被裁切 */
+    height: 360px;
+    min-height: 360px;
 }
 .qt-card {
     background: #fff; border: 1px solid var(--border); border-radius: 6px;
