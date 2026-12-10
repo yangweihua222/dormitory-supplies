@@ -69,8 +69,8 @@ class RepairController extends Controller
                 ->get(['id', 'username'])
                 ->map(fn ($u) => ['id' => $u->id, 'name' => $u->username])
                 ->all(),
-            // 维修待办的固定接收人（需求 §6）：维修负责人 + 全部管理员
-            'repair_recipients' => User::whereIn('id', User::repairTodoRecipients()->all())
+            // 维修待办固定通知徐长东，另加当前跟修人
+            'repair_recipients' => User::whereIn('id', User::repairTodoRecipientsForFollower(null)->all())
                 ->orderBy('username')
                 ->pluck('username')
                 ->all(),
@@ -103,6 +103,9 @@ class RepairController extends Controller
             ]);
 
             $this->syncRepairTodo($repair, $repair->follower_id, $user->id);
+            if ($repair->repair_status === RepairStatus::DONE) {
+                app(\App\Support\WorkloadRecorder::class)->repairCompleted($repair->id, $user->id, false);
+            }
 
             return $repair;
         });
@@ -128,15 +131,13 @@ class RepairController extends Controller
         $becameDone = ($repair->repair_status->value ?? $repair->repair_status) !== 'done'
             && ($data['repair_status'] ?? null) === 'done';
 
-        DB::transaction(function () use ($repair, $data, $user) {
+        DB::transaction(function () use ($repair, $data, $user, $becameDone) {
             $repair->fill($data)->save();
-
-        $this->syncRepairTodo($repair, $repair->follower_id, $user->id);
+            $this->syncRepairTodo($repair, $repair->follower_id, $user->id);
+            if ($becameDone) {
+                app(\App\Support\WorkloadRecorder::class)->repairCompleted($repair->id, $user->id, false);
+            }
         });
-
-        if ($becameDone) {
-            app(\App\Support\WorkloadRecorder::class)->repairCompleted($repair->id, $user->id, false);
-        }
 
         return $this->ok($this->toRow($repair->refresh()), '已保存');
     }
@@ -240,8 +241,7 @@ class RepairController extends Controller
      * - 有跟修人 → 没有待办则新建，已有则重设接收人
      * - 无跟修人 → 撤销尚未完成的待办
      *
-     * 接收人固定为「维修负责人 + 全部管理员」（需求 §6），与所选「跟修人」无关：
-     * 跟修人只作分工记录，待办由维修负责人跟进处理。
+     * 接收人为「徐长东 + 当前跟修人」；跟修人为徐长东时去重，不再派给全部管理员。
      */
     private function syncRepairTodo(Repair $repair, ?int $followerId, ?int $creatorId): void
     {
@@ -305,9 +305,9 @@ class RepairController extends Controller
             $todo->update($payload);
         }
 
-        // 重设接收人：维修负责人 + 全部管理员
+        // 重设接收人：徐长东 + 当前跟修人
         TodoAssignee::where('todo_id', $todo->id)->delete();
-        foreach (User::repairTodoRecipients() as $userId) {
+        foreach (User::repairTodoRecipientsForFollower($followerId) as $userId) {
             TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $userId]);
         }
     }

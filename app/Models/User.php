@@ -123,6 +123,18 @@ class User extends Authenticatable
             ->pluck('id');
     }
 
+    /** 维修待办接收人：徐长东 + 当前跟修人；跟修人就是徐长东时去重。 */
+    public static function repairTodoRecipientsForFollower(?int $followerId)
+    {
+        return static::query()->withoutBuiltin()
+            ->where(function ($q) use ($followerId) {
+                $q->whereIn('username', self::REPAIR_FOLLOWERS);
+                if ($followerId) {
+                    $q->orWhere('id', $followerId);
+                }
+            })->pluck('id');
+    }
+
     /** 能否看见物资类系统提醒（报废提醒 / 数量不符）——需求 §1.1：管理员与徐长东可见 */
     public function canSeeMaterialAlerts(): bool
     {

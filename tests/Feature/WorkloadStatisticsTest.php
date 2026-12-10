@@ -29,6 +29,45 @@ class WorkloadStatisticsTest extends TestCase
         return collect($modules)->keyBy('key')->map(fn ($m) => collect($m['metrics'])->pluck('count', 'key')->all())->all();
     }
 
+    public function test_creating_repair_already_done_counts_my_completion(): void
+    {
+        Carbon::setTestNow('2026-12-10 18:00:00');
+        $me = $this->grantMenus($this->adminUser(), ['repair']);
+        $leader = User::factory()->repairFollower()->create(['identity' => \App\Enums\Identity::Supervisor->value]);
+
+        $this->actingAs($me)->postJson('/api/repairs', [
+            'report_date' => now()->toDateString(), 'location' => '直接完成', 'category' => 'water',
+            'sub_category' => '漏水', 'description' => '新增时直接完成', 'appoint_period' => 'am',
+            'is_agree_proxy' => false, 'contact' => '13800000000', 'is_reported_platform' => false,
+            'follower_id' => $leader->id, 'repair_status' => 'done',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('repairs', ['location' => '直接完成', 'completed_by' => $me->id]);
+        $response = $this->actingAs($me)->getJson('/api/me/center')->assertOk();
+        $this->assertSame(['followed' => 0, 'completed' => 1], $this->metrics($response->json('data.work.modules'))['repair']);
+    }
+
+    public function test_repair_todo_goes_to_leader_and_current_follower_only(): void
+    {
+        $admin = $this->adminUser();
+        $leader = User::factory()->repairFollower()->create(['identity' => \App\Enums\Identity::Supervisor->value]);
+        $oldFollower = User::factory()->create();
+        $newFollower = User::factory()->create();
+        $this->grantMenus($admin, ['repair']);
+        $payload = [
+            'report_date' => now()->toDateString(), 'location' => '派单测试', 'category' => 'water',
+            'sub_category' => '漏水', 'description' => '接收人验证', 'appoint_period' => 'am',
+            'is_agree_proxy' => false, 'contact' => '13800000000', 'is_reported_platform' => false,
+            'follower_id' => $oldFollower->id,
+        ];
+        $id = $this->actingAs($admin)->postJson('/api/repairs', $payload)->json('data.id');
+        $todo = \App\Models\Todo::where('source_type', \App\Models\Repair::class)->where('source_id', $id)->firstOrFail();
+        $this->assertEqualsCanonicalizing([$leader->id, $oldFollower->id], $todo->assignees()->pluck('user_id')->all());
+
+        $this->actingAs($admin)->putJson("/api/repairs/{$id}", array_merge($payload, ['follower_id' => $newFollower->id]))->assertOk();
+        $this->assertEqualsCanonicalizing([$leader->id, $newFollower->id], $todo->fresh()->assignees()->pluck('user_id')->all());
+    }
+
     public function test_all_workload_metrics_use_creator_action_and_creation_boundaries(): void
     {
         Carbon::setTestNow('2026-12-10 18:00:00');

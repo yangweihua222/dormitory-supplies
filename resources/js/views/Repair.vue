@@ -180,9 +180,12 @@ const statuses = ref([]);
 const periods = ref([]);
 /** 跟修人下拉（全量用户，仅作分工记录） */
 const followers = ref([]);
-/** 维修待办固定接收人名单（维修负责人 + 管理员） */
+/** 维修待办固定通知徐长东，另加当前跟修人 */
 const recipients = ref([]);
-const recipientsText = computed(() => (recipients.value.length ? recipients.value.join('、') : '维修负责人'));
+const recipientsText = computed(() => {
+    const follower = followers.value.find((item) => item.id === form.follower_id)?.name;
+    return Array.from(new Set([...recipients.value, follower].filter(Boolean))).join('、') || '维修负责人';
+});
 
 /** 维修负责人：只能改「维修情况」，其余字段锁定，无新增/删除权限 */
 const isFollower = ref(false);
