@@ -59,7 +59,7 @@ class SummaryController extends Controller
     /** POST /api/me/summaries */
     public function store(Request $request): JsonResponse
     {
-        $data = $this->validateData($request);
+        $data = $this->withPeriodDefaults($this->validateData($request));
         $user = $request->user();
 
         $pending = null;
@@ -102,6 +102,11 @@ class SummaryController extends Controller
         }
 
         $data = $this->validateData($request);
+        $data = array_merge([
+            'period_type' => $summary->period_type?->value ?? SummaryPeriod::CUSTOM,
+            'period_start' => $summary->period_start?->format('Y-m-d') ?? now()->toDateString(),
+            'period_end' => $summary->period_end?->format('Y-m-d') ?? now()->toDateString(),
+        ], array_filter($data, fn ($value) => $value !== null));
         $user = $request->user();
 
         $pending = null;
@@ -176,9 +181,9 @@ class SummaryController extends Controller
     {
         return $request->validate([
             'title' => ['required', 'string', 'max:100'],
-            'period_type' => ['required', 'in:'.implode(',', array_column(SummaryPeriod::options(), 'value'))],
-            'period_start' => ['required', 'date'],
-            'period_end' => ['required', 'date', 'after_or_equal:period_start'],
+            'period_type' => ['sometimes', 'in:'.implode(',', array_column(SummaryPeriod::options(), 'value'))],
+            'period_start' => ['sometimes', 'date'],
+            'period_end' => ['sometimes', 'date', 'after_or_equal:period_start'],
             'description' => ['nullable', 'string', 'max:2000'],
             'attachment_id' => ['nullable', 'integer'],
             'file' => ['nullable', 'file', 'mimes:pdf,doc,docx', 'max:10240'],
@@ -193,6 +198,18 @@ class SummaryController extends Controller
             'file.mimes' => '仅支持 pdf / doc / docx 格式',
             'file.max' => '文件大小不能超过 10MB',
         ]);
+    }
+
+    /** 简化上传表单不再采集周期：新增默认当天自定义周期，更新时保留原周期。 */
+    private function withPeriodDefaults(array $data): array
+    {
+        $today = now()->toDateString();
+
+        return array_merge([
+            'period_type' => SummaryPeriod::CUSTOM->value,
+            'period_start' => $today,
+            'period_end' => $today,
+        ], array_filter($data, fn ($value) => $value !== null));
     }
 
     private function own(Request $request, int $id): ?PersonalSummary

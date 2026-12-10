@@ -82,16 +82,19 @@
       <div v-for="m in memos" :key="m.id" class="memo-row"><div class="memo-title"><el-tag v-if="m.is_pinned" size="small" type="warning">置顶</el-tag><b>{{ m.title }}</b></div><div class="memo-content">{{ m.content }}</div><div class="memo-foot"><span class="muted">{{ m.updated_at }}</span><span><a class="qt-link" @click="openMemo(m); memoDialog = false">编辑</a><a class="qt-link danger" @click="removeMemo(m)">删除</a></span></div></div>
     </el-dialog>
 
-    <el-dialog v-model="summaryForm.visible" :title="summaryForm.id ? '编辑个人总结' : '上传个人总结'" width="620px" :close-on-click-modal="false">
-      <el-form ref="summaryRef" :model="summaryForm" :rules="summaryRules" label-width="90px">
-        <el-form-item label="标题" prop="title"><el-input v-model.trim="summaryForm.title" maxlength="100" /></el-form-item>
-        <el-form-item label="周期类型" prop="period_type"><el-select v-model="summaryForm.period_type" style="width:100%"><el-option v-for="o in periodOptions" :key="o.value" :label="o.label" :value="o.value" /></el-select></el-form-item>
-        <el-form-item label="开始日期" prop="period_start"><el-date-picker v-model="summaryForm.period_start" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
-        <el-form-item label="结束日期" prop="period_end"><el-date-picker v-model="summaryForm.period_end" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
-        <el-form-item label="总结说明"><el-input v-model="summaryForm.description" type="textarea" :rows="3" maxlength="2000" /></el-form-item>
-        <el-form-item label="总结文件"><input ref="fileInput" type="file" accept=".pdf,.doc,.docx" @change="onFile" /><div class="muted pc-note">支持 PDF / Word，最大 10MB{{ summaryForm.file_name ? '；已选择：' + summaryForm.file_name : '' }}</div></el-form-item>
+    <el-dialog v-model="summaryForm.visible" :title="summaryForm.id ? '编辑个人总结' : '上传个人总结'" width="520px" :close-on-click-modal="false">
+      <el-form ref="summaryRef" :model="summaryForm" :rules="summaryRules" label-position="top">
+        <el-form-item label="标题" prop="title"><el-input v-model.trim="summaryForm.title" maxlength="100" show-word-limit placeholder="请输入总结标题" /></el-form-item>
+        <el-form-item label="总结文件">
+          <el-upload class="summary-uploader" drag :auto-upload="false" :show-file-list="false" accept=".pdf,.doc,.docx" :on-change="onFile">
+            <div class="summary-upload-icon"><QtIcon name="list" :size="30" /></div>
+            <div class="summary-upload-main">将文件拖到此处，或<em>点击上传</em></div>
+            <div class="summary-upload-tip">支持 PDF / Word，单个文件不超过 10MB</div>
+            <div v-if="summaryForm.file_name" class="summary-upload-selected">已选择：{{ summaryForm.file_name }}</div>
+          </el-upload>
+        </el-form-item>
       </el-form>
-      <template #footer><el-button @click="summaryForm.visible = false">取消</el-button><el-button type="primary" :loading="saving" @click="saveSummary">保存</el-button></template>
+      <template #footer><el-button @click="summaryForm.visible = false">取消</el-button><el-button type="primary" :loading="saving" @click="saveSummary">{{ summaryForm.id ? '保存' : '上传' }}</el-button></template>
     </el-dialog>
 
     <el-dialog v-model="summaryDialog" title="全部个人总结" width="760px">
@@ -116,11 +119,11 @@ const periodOptions = [{ value: 'week', label: '周总结' }, { value: 'month', 
 const periodLabel = v => periodOptions.find(o => o.value === v)?.label || v;
 const emptyMemo = () => ({ id: null, title: '', content: '', is_pinned: false });
 const memoForm = reactive({ visible: false, ...emptyMemo() });
-const memoRef = ref(), summaryRef = ref(), fileInput = ref();
+const memoRef = ref(), summaryRef = ref();
 const memoRules = { title: [{ required: true, message: '请输入标题', trigger: 'blur' }], content: [{ required: true, message: '请输入内容', trigger: 'blur' }] };
-const emptySummary = () => ({ id: null, title: '', period_type: 'week', period_start: '', period_end: '', description: '', file: null, file_name: '' });
+const emptySummary = () => ({ id: null, title: '', file: null, file_name: '' });
 const summaryForm = reactive({ visible: false, ...emptySummary() });
-const summaryRules = { title: [{ required: true, message: '请输入标题', trigger: 'blur' }], period_type: [{ required: true, message: '请选择周期', trigger: 'change' }], period_start: [{ required: true, message: '请选择开始日期', trigger: 'change' }], period_end: [{ required: true, message: '请选择结束日期', trigger: 'change' }] };
+const summaryRules = { title: [{ required: true, message: '请输入标题', trigger: 'blur' }] };
 
 async function loadAll() {
   const [c, m, s] = await Promise.all([http.get('/me/center'), http.get('/me/memos?pageSize=100'), http.get('/me/summaries?pageSize=100')]);
@@ -135,8 +138,15 @@ async function saveMemo() {
   try { const res = memoForm.id ? await http.put(`/me/memos/${memoForm.id}`, memoForm) : await http.post('/me/memos', memoForm); if (res.code === 0) { ElMessage.success('已保存'); memoForm.visible = false; await loadAll(); emit('changed'); } } finally { saving.value = false; }
 }
 async function removeMemo(m) { if (!await ElMessageBox.confirm(`确定删除备忘录“${m.title}”？`, '提示', { type: 'warning' }).then(() => true).catch(() => false)) return; const res = await http.delete(`/me/memos/${m.id}`); if (res.code === 0) { ElMessage.success('已删除'); await loadAll(); } }
-function openSummary(s = null) { Object.assign(summaryForm, emptySummary(), s ? { ...s } : {}, { visible: true }); if (fileInput.value) fileInput.value.value = ''; }
-function onFile(e) { summaryForm.file = e.target.files?.[0] || null; summaryForm.file_name = summaryForm.file?.name || ''; }
+function openSummary(s = null) { Object.assign(summaryForm, emptySummary(), s ? { ...s, file: null, file_name: '' } : {}, { visible: true }); }
+function onFile(uploadFile) {
+  const file = uploadFile?.raw;
+  if (!file) return;
+  if (!/\.(pdf|doc|docx)$/i.test(file.name)) return ElMessage.warning('仅支持 PDF / Word 文件');
+  if (file.size > 10 * 1024 * 1024) return ElMessage.warning('文件大小不能超过 10MB');
+  summaryForm.file = file;
+  summaryForm.file_name = file.name;
+}
 async function saveSummary() {
   if (!await summaryRef.value?.validate().catch(() => false)) return;
   if (!summaryForm.id && !summaryForm.file) return ElMessage.warning('请选择总结文件');
@@ -144,7 +154,7 @@ async function saveSummary() {
   try {
     let attachmentId = null;
     if (summaryForm.file) { const fd = new FormData(); fd.append('file', summaryForm.file); const up = await http.post('/me/summaries/upload', fd); if (up.code !== 0) return; attachmentId = up.data.id; }
-    const payload = { title: summaryForm.title, period_type: summaryForm.period_type, period_start: summaryForm.period_start, period_end: summaryForm.period_end, description: summaryForm.description, ...(attachmentId ? { attachment_id: attachmentId } : {}) };
+    const payload = { title: summaryForm.title, ...(attachmentId ? { attachment_id: attachmentId } : {}) };
     const res = summaryForm.id ? await http.put(`/me/summaries/${summaryForm.id}`, payload) : await http.post('/me/summaries', payload);
     if (res.code === 0) { ElMessage.success('已保存'); summaryForm.visible = false; await loadAll(); }
   } finally { saving.value = false; }
@@ -181,6 +191,14 @@ onMounted(loadAll);
 .recent-row .muted { flex-shrink: 0; font-size: 11px; }
 .pc-empty { text-align: center; padding: 26px 0; font-size: 13px; }
 .pc-note { font-size: 12px; line-height: 1.6; margin-top: 8px; }
+.summary-uploader { width: 100%; }
+.summary-uploader :deep(.el-upload-dragger) { padding: 26px 18px; border: 1px dashed var(--border); border-radius: 8px; background: #f8fafc; transition: border-color .2s, background .2s; }
+.summary-uploader :deep(.el-upload-dragger:hover) { border-color: var(--primary); background: var(--primary-bg); }
+.summary-upload-icon { color: var(--primary); margin-bottom: 10px; }
+.summary-upload-main { font-size: 14px; color: var(--text-main); }
+.summary-upload-main em { color: var(--primary); font-style: normal; margin-left: 4px; }
+.summary-upload-tip { margin-top: 8px; font-size: 12px; color: var(--text-muted); }
+.summary-upload-selected { margin-top: 12px; font-size: 12px; color: var(--primary); word-break: break-all; }
 .memo-row, .summary-row { padding: 10px 0; border-bottom: 1px solid var(--border-light); }
 .memo-title, .summary-name { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .memo-content { font-size: 12px; color: var(--text-muted); line-height: 1.6; margin: 6px 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }

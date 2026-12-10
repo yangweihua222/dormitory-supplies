@@ -102,12 +102,20 @@ class PersonalCenterTest extends TestCase
         $payload = ['title' => '十二月总结', 'period_type' => 'month', 'period_start' => '2026-12-01', 'period_end' => '2026-12-31', 'attachment_id' => $attachmentId];
         $id = $this->actingAs($me)->postJson('/api/me/summaries', $payload)->assertJsonPath('code', 0)->json('data.id');
         $this->assertDatabaseHas('personal_summaries', ['id' => $id, 'user_id' => $me->id, 'attachment_id' => $attachmentId]);
+        $this->actingAs($me)->putJson("/api/me/summaries/{$id}", ['title' => '简化后的总结'])->assertJsonPath('code', 0)
+            ->assertJsonPath('data.period_type', 'month')->assertJsonPath('data.period_start', '2026-12-01');
+        $this->assertDatabaseHas('personal_summaries', ['id' => $id, 'title' => '简化后的总结']);
         $this->actingAs($other)->getJson("/api/me/summaries/{$id}/download")->assertJsonPath('code', 1002);
         $this->actingAs($other)->deleteJson("/api/me/summaries/{$id}")->assertJsonPath('code', 1002);
         $this->actingAs($me)->get("/api/me/summaries/{$id}/preview")->assertHeader('content-disposition', "inline; filename*=UTF-8''%E6%80%BB%E7%BB%93.pdf");
         $this->actingAs($me)->deleteJson("/api/me/summaries/{$id}")->assertJsonPath('code', 0);
         $this->assertDatabaseMissing('personal_summaries', ['id' => $id]);
         $this->assertDatabaseMissing('attachments', ['id' => $attachmentId]);
+
+        $up2 = $this->actingAs($me)->postJson('/api/me/summaries/upload', ['file' => UploadedFile::fake()->createWithContent('周报.pdf', '%PDF-1.4 test')])->assertJsonPath('code', 0);
+        $this->actingAs($me)->postJson('/api/me/summaries', ['title' => '仅标题和附件', 'attachment_id' => $up2->json('data.id')])
+            ->assertJsonPath('code', 0)->assertJsonPath('data.period_type', 'custom')
+            ->assertJsonPath('data.period_start', now()->toDateString())->assertJsonPath('data.period_end', now()->toDateString());
     }
 
     public function test_notice_requires_publish_permission_and_marks_read_per_user(): void
