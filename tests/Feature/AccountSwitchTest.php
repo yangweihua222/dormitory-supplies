@@ -250,6 +250,31 @@ class AccountSwitchTest extends TestCase
         $this->postJson('/api/users', $payload)->assertOk()->assertJsonPath('code', 0);
     }
 
+    /** 8 个账号逐个真实写入：人员来访新增 → 编辑 → 删除闭环 */
+    public function test_every_account_can_create_edit_delete_visitor_record(): void
+    {
+        foreach (self::ACCOUNTS as $employeeNo => $profile) {
+            $employeeNo = (string) $employeeNo;
+            $this->loginAs($employeeNo);
+            $payload = [
+                'visit_date' => '2026-12-10', 'visit_time' => '10:30',
+                'visitor_name' => '切换验收-'.$employeeNo, 'purpose' => '账号写入验收',
+            ];
+
+            $created = $this->postJson('/api/visitor-records', $payload);
+            $created->assertOk()->assertJsonPath('code', 0, "{$employeeNo} 新增失败");
+            $id = $created->json('data.id');
+            $this->assertNotNull($id);
+
+            $this->putJson('/api/visitor-records/'.$id, array_merge($payload, [
+                'visitor_name' => '切换验收-'.$employeeNo.'-改',
+            ]))->assertOk()->assertJsonPath('data.visitor_name', '切换验收-'.$employeeNo.'-改');
+
+            $this->deleteJson('/api/visitor-records/'.$id)->assertOk()->assertJsonPath('code', 0);
+            $this->assertSoftDeleted('visitor_records', ['id' => $id]);
+        }
+    }
+
     /** 登出后会话失效，再以另一账号登录成功 */
     public function test_logout_then_switch_to_another_account(): void
     {
