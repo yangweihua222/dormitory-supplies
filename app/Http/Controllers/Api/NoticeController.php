@@ -138,7 +138,7 @@ class NoticeController extends Controller
         return $this->ok($this->toRow($notice->load('creator'), $request->user()->id, false), '已创建草稿');
     }
 
-    /** PUT /api/notices/{id} —— 编辑（状态变更走 publish / withdraw） */
+    /** PUT /api/notices/{id} —— 编辑；status=draft 存为草稿，status=published/不传 维持发布态 */
     public function update(Request $request, int $id): JsonResponse
     {
         if (! $this->canManage($request)) {
@@ -147,11 +147,26 @@ class NoticeController extends Controller
 
         $notice = Notice::findOrFail($id);
         $data = $this->validateData($request);
-        $notice->fill([
+        $fill = [
             'title' => $data['title'],
             'content' => $data['content'],
             'is_pinned' => (bool) ($data['is_pinned'] ?? false),
-        ])->save();
+        ];
+
+        // 前端「保存」= 草稿（未发布状态）：把已发布公告退回草稿，清空发布历史
+        if (($data['status'] ?? null) === 'draft') {
+            $fill['status'] = NoticeStatus::DRAFT;
+            $fill['published_at'] = null;
+            $fill['published_by'] = null;
+        }
+        // 前端「发布」= 未发布公告编辑时直接发布；已发布公告保留原发布时间
+        elseif (($data['status'] ?? null) === 'published' && $notice->status !== NoticeStatus::PUBLISHED) {
+            $fill['status'] = NoticeStatus::PUBLISHED;
+            $fill['published_at'] = now();
+            $fill['published_by'] = $request->user()->id;
+        }
+
+        $notice->fill($fill)->save();
 
         return $this->ok($this->toRow($notice->refresh()->load(['creator', 'publisher']), $request->user()->id, false), '已保存');
     }
@@ -211,6 +226,22 @@ class NoticeController extends Controller
         return $this->ok($this->toRow($notice->refresh()->load('publisher'), $request->user()->id, false), '已撤回');
     }
 
+    /** POST /api/notices/{id}/pin —— 列表置顶开关：只改 is_pinned，不动发布状态 */
+    public function pin(Request $request, int $id): JsonResponse
+    {
+        if (! $this->canManage($request)) {
+            return $this->fail(1002, '无权限');
+        }
+
+        $notice = Notice::findOrFail($id);
+        $data = $request->validate([
+            'is_pinned' => ['required', 'boolean'],
+        ]);
+        $notice->update(['is_pinned' => (bool) $data['is_pinned']]);
+
+        return $this->ok($this->toRow($notice->refresh()->load(['creator', 'publisher']), $request->user()->id, false), '已更新置顶');
+    }
+
     // —— 内部方法 ——
 
     private function validateData(Request $request): array
@@ -219,6 +250,7 @@ class NoticeController extends Controller
             'title' => ['required', 'string', 'max:150'],
             'content' => ['required', 'string'],
             'is_pinned' => ['nullable', 'boolean'],
+            'status' => ['nullable', 'string', 'in:draft,published'],
         ], [
             'title.required' => '请输入公告标题',
             'title.max' => '标题最多 150 个字符',

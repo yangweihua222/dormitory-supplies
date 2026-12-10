@@ -40,16 +40,15 @@
         </el-table-column>
         <el-table-column label="置顶" min-width="80">
           <template #default="{ row }">
-            <el-tag :type="row.is_pinned ? 'warning' : 'info'" disable-transitions>
-              {{ row.is_pinned ? '是' : '否' }}
-            </el-tag>
+            <el-switch :model-value="!!row.is_pinned" :title="row.is_pinned ? '取消置顶' : '设为置顶'"
+              @change="onPinChange(row, $event)" />
           </template>
         </el-table-column>
-        <el-table-column label="发布状态" min-width="100">
+        <el-table-column label="发布状态" min-width="110">
           <template #default="{ row }">
-            <el-tag :type="row.status === 'published' ? 'success' : 'info'" disable-transitions>
-              {{ row.status === 'published' ? '发布状态' : '未发布状态' }}
-            </el-tag>
+            <el-switch :model-value="row.status === 'published'"
+              :title="row.status === 'published' ? '点击撤回（未发布）' : '点击发布'"
+              @change="onStatusChange(row, $event)" />
           </template>
         </el-table-column>
         <el-table-column label="操作" width="220" fixed="right">
@@ -90,7 +89,7 @@
       </template>
     </el-dialog>
 
-    <!-- 新增 / 编辑弹窗（仅管理者）：发布即创建，不提供草稿暂存 -->
+    <!-- 新增 / 编辑弹窗（仅管理者）：保存=草稿(未发布)，发布=发布状态 -->
     <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? '编辑公告' : '新增公告'" width="720px"
       :close-on-click-modal="false" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
@@ -106,9 +105,8 @@
       </el-form>
       <template #footer>
         <el-button @click="dialog.visible = false">取 消</el-button>
-        <el-button type="primary" :loading="dialog.saving" @click="onSave">
-          {{ dialog.isEdit ? '保 存' : '发 布' }}
-        </el-button>
+        <el-button :loading="dialog.saving" @click="onSave('draft')">保 存</el-button>
+        <el-button type="primary" :loading="dialog.saving" @click="onSave('published')">发 布</el-button>
       </template>
     </el-dialog>
   </div>
@@ -195,24 +193,51 @@ function openEdit(row) {
     dialog.visible = true;
 }
 
-async function onSave() {
+async function onSave(status) {
     await formRef.value.validate();
     dialog.saving = true;
     try {
         const payload = { title: form.title, content: form.content, is_pinned: form.is_pinned };
         if (dialog.isEdit) {
-            const res = await http.put(`/notices/${dialog.editId}`, payload);
-            ElMessage.success(res.message || '已保存');
+            // 编辑：保存=退回草稿(status=draft)，发布=保持/置为已发布(status=published)
+            await http.put(`/notices/${dialog.editId}`, { ...payload, status });
         } else {
-            // 后端 store 先建草稿，紧接着 publish 发布：发布即创建，避免草稿永远不在列表里
+            // 新增始终先建草稿；点「发布」再发布，点「保存」留在草稿箱
             const created = await http.post('/notices', payload);
-            await http.post(`/notices/${created.data.id}/publish`);
-            ElMessage.success('已发布');
+            if (status === 'published') {
+                await http.post(`/notices/${created.data.id}/publish`);
+            }
         }
+        ElMessage.success(status === 'published' ? '已发布' : '已保存为草稿');
         dialog.visible = false;
         load(query.page);
     } finally {
         dialog.saving = false;
+    }
+}
+
+/** 列表置顶开关 */
+async function onPinChange(row, val) {
+    try {
+        await http.post(`/notices/${row.id}/pin`, { is_pinned: val });
+        ElMessage.success(val ? '已置顶' : '已取消置顶');
+    } finally {
+        load(query.page);
+    }
+}
+
+/** 列表发布状态开关：开=发布，关=撤回（未发布状态） */
+async function onStatusChange(row, val) {
+    try {
+        if (val) {
+            await http.post(`/notices/${row.id}/publish`);
+            ElMessage.success('已发布');
+        } else {
+            await http.post(`/notices/${row.id}/withdraw`);
+            ElMessage.success('已撤回（未发布状态）');
+        }
+    } finally {
+        load(query.page);
     }
 }
 

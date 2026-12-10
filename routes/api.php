@@ -129,7 +129,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/rooms/template', [RoomController::class, 'template'])->middleware('menu:room');
     Route::get('/rooms/export', [RoomController::class, 'export'])->middleware('menu:room');
     Route::post('/rooms/import', [RoomController::class, 'import'])->middleware('menu:room');
-    Route::get('/rooms/{room}/beds', [RoomController::class, 'beds'])->middleware('menu:room');
+    // 房间床位：住宿办理/房卡管理的弹窗依赖，登录即可访问（与 rooms/all、rooms/options 一致）
+    Route::get('/rooms/{room}/beds', [RoomController::class, 'beds']);
     Route::post('/rooms', [RoomController::class, 'store'])->middleware('menu:room');
     Route::put('/rooms/{room}', [RoomController::class, 'update'])->middleware('menu:room');
     Route::delete('/rooms/{room}', [RoomController::class, 'destroy'])->middleware('menu:room');
@@ -278,6 +279,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/notices/{id}', [NoticeController::class, 'destroy'])->middleware('menu:notice');
     Route::post('/notices/{id}/publish', [NoticeController::class, 'publish'])->middleware('menu:notice');
     Route::post('/notices/{id}/withdraw', [NoticeController::class, 'withdraw'])->middleware('menu:notice');
+    Route::post('/notices/{id}/pin', [NoticeController::class, 'pin'])->middleware('menu:notice');
 
     // 人员字典（跨模块下拉用：值班日志 / 排班 / 考勤 / 假勤都要选人）
     // 只校验登录，不占用「用户管理」菜单权限，否则其他模块会误报无权限
