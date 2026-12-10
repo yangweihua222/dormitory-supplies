@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * 公告通知：
- * 列表/详情/已读 = menu:notice；新增/编辑/删除/发布/撤回 = menu:notice-publish；超管恒可（hasMenu 内置放行）。
+ * 列表/详情/已读及新增/编辑/删除/发布/撤回统一使用 menu:notice；超管恒可（hasMenu 内置放行）。
  * 普通用户只能看到 published；管理者可看全部状态。
  */
 class NoticeController extends Controller
@@ -99,7 +99,7 @@ class NoticeController extends Controller
         return $this->ok(['count' => $ids->count()], '已全部标记为已读');
     }
 
-    // —— 管理侧（menu:notice-publish）——
+    // —— 管理侧（menu:notice）——
 
     /** POST /api/notices —— 新增，初始为草稿 */
     public function store(Request $request): JsonResponse
@@ -212,7 +212,7 @@ class NoticeController extends Controller
 
     private function canManage(Request $request): bool
     {
-        return $request->user()->hasMenu('notice-publish');
+        return $request->user()->hasMenu('notice');
     }
 
     private function canView(Request $request, Notice $notice): bool

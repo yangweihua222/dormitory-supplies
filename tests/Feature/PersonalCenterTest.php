@@ -118,11 +118,12 @@ class PersonalCenterTest extends TestCase
             ->assertJsonPath('data.period_start', now()->toDateString())->assertJsonPath('data.period_end', now()->toDateString());
     }
 
-    public function test_notice_requires_publish_permission_and_marks_read_per_user(): void
+    public function test_notice_requires_menu_permission_and_marks_read_per_user(): void
     {
+        $outsider = $this->grantMenus($this->staffUser(), 'dashboard');
         $reader = $this->grantMenus($this->staffUser(), 'notice');
-        $manager = $this->grantMenus($this->staffUser(), ['notice', 'notice-publish']);
-        $this->actingAs($reader)->postJson('/api/notices', ['title' => '越权发布', 'content' => '内容'])->assertStatus(403);
+        $manager = $this->grantMenus($this->staffUser(), 'notice');
+        $this->actingAs($outsider)->postJson('/api/notices', ['title' => '越权发布', 'content' => '内容'])->assertStatus(403);
         $id = $this->actingAs($manager)->postJson('/api/notices', ['title' => '通知', 'content' => '全员通知'])->assertJsonPath('code', 0)->json('data.id');
         $this->actingAs($manager)->postJson("/api/notices/{$id}/publish")->assertJsonPath('code', 0);
         $this->actingAs($reader)->getJson('/api/notices')->assertOk()->assertJsonCount(1, 'data.list')->assertJsonPath('data.list.0.is_read', false);

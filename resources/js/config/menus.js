@@ -100,7 +100,6 @@ export const PERMISSION_OPTIONS = [
     { label: '考核申诉', keys: ['assess-appeal'] },
     { label: '同行评议', keys: ['peer-review'] },
     { label: '通知公告', keys: ['notice'] },
-    { label: '发布公告', keys: ['notice-publish'] },
     { label: '工作管理', keys: ['work'] },
 ];
 

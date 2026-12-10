@@ -73,17 +73,8 @@ return new class extends Migration
             'is_quick_entry' => true,
         ], $now);
 
-        // 发布权限子菜单：默认不授权，由用户管理勾选分配
-        $this->upsertMenu([
-            'key' => 'notice-publish',
-            'label' => '发布公告',
-            'parent_id' => $noticeId,
-            'icon' => null,
-            'sort' => 0,
-            'is_quick_entry' => false,
-        ], $now);
-
-        // 仅授权普通可见菜单给全部现有用户；notice-publish 不在此授权
+        // 查看与发布统一授权 notice；旧 notice-publish 菜单不再创建
+        // 仅授权普通可见菜单给全部现有用户
         foreach (DB::table('users')->pluck('id') as $uid) {
             DB::table('user_menu_permissions')->updateOrInsert(
                 ['user_id' => $uid, 'menu_id' => $noticeId],

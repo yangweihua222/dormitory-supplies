@@ -128,7 +128,7 @@ import { useAuthStore } from '../stores/auth';
 import QtIcon from '../components/QtIcon.vue';
 
 const auth = useAuthStore();
-const canManage = computed(() => auth.hasMenu('notice-publish'));
+const canManage = computed(() => auth.hasMenu('notice'));
 
 const rows = ref([]);
 const total = ref(0);

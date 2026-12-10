@@ -268,16 +268,16 @@ Route::middleware('auth')->group(function () {
     Route::get('/me/summaries/{id}/download', [SummaryController::class, 'download']);
     Route::get('/me/summaries/{id}/preview', [SummaryController::class, 'preview']);
 
-    // 公告通知：阅读用 menu:notice，管理（含发布）用 menu:notice-publish，超管恒可
+    // 公告通知：阅读与管理（含发布）统一用 menu:notice，超管恒可
     Route::get('/notices', [NoticeController::class, 'index'])->middleware('menu:notice');
     Route::post('/notices/read-all', [NoticeController::class, 'readAll'])->middleware('menu:notice');
     Route::get('/notices/{id}', [NoticeController::class, 'show'])->middleware('menu:notice');
     Route::post('/notices/{id}/read', [NoticeController::class, 'read'])->middleware('menu:notice');
-    Route::post('/notices', [NoticeController::class, 'store'])->middleware('menu:notice-publish');
-    Route::put('/notices/{id}', [NoticeController::class, 'update'])->middleware('menu:notice-publish');
-    Route::delete('/notices/{id}', [NoticeController::class, 'destroy'])->middleware('menu:notice-publish');
-    Route::post('/notices/{id}/publish', [NoticeController::class, 'publish'])->middleware('menu:notice-publish');
-    Route::post('/notices/{id}/withdraw', [NoticeController::class, 'withdraw'])->middleware('menu:notice-publish');
+    Route::post('/notices', [NoticeController::class, 'store'])->middleware('menu:notice');
+    Route::put('/notices/{id}', [NoticeController::class, 'update'])->middleware('menu:notice');
+    Route::delete('/notices/{id}', [NoticeController::class, 'destroy'])->middleware('menu:notice');
+    Route::post('/notices/{id}/publish', [NoticeController::class, 'publish'])->middleware('menu:notice');
+    Route::post('/notices/{id}/withdraw', [NoticeController::class, 'withdraw'])->middleware('menu:notice');
 
     // 人员字典（跨模块下拉用：值班日志 / 排班 / 考勤 / 假勤都要选人）
     // 只校验登录，不占用「用户管理」菜单权限，否则其他模块会误报无权限
