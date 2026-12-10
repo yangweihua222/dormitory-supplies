@@ -127,14 +127,11 @@ class RepairController extends Controller
 
         $becameDone = ($repair->repair_status->value ?? $repair->repair_status) !== 'done'
             && ($data['repair_status'] ?? null) === 'done';
-        $followerTouched = array_key_exists('follower_id', $data);
 
-        DB::transaction(function () use ($repair, $data, $user, $followerTouched) {
+        DB::transaction(function () use ($repair, $data, $user) {
             $repair->fill($data)->save();
 
-            if ($followerTouched) {
-                $this->syncRepairTodo($repair, $repair->follower_id, $user->id);
-            }
+        $this->syncRepairTodo($repair, $repair->follower_id, $user->id);
         });
 
         if ($becameDone) {
@@ -248,6 +245,42 @@ class RepairController extends Controller
      */
     private function syncRepairTodo(Repair $repair, ?int $followerId, ?int $creatorId): void
     {
+        $payload = [
+            'title' => '维修待办：'.$repair->location.' '.$repair->sub_category,
+            'content' => sprintf(
+                '报修地点：%s%s报修类别：%s-%s%s问题描述：%s%s跟修人：%s%s维修日期：%s  预约时间：%s',
+                $repair->location,
+                PHP_EOL,
+                $repair->category->label(),
+                $repair->sub_category,
+                PHP_EOL,
+                $repair->description,
+                PHP_EOL,
+                $repair->follower?->username ?? '未指定',
+                PHP_EOL,
+                $repair->repair_date?->format('Y-m-d') ?? '待定',
+                $repair->appoint_period?->label() ?? '待定',
+            ),
+        ];
+
+        // 已完成的报修只关闭未完成待办，绝不因后续编辑/改派重新生成。
+        if ($repair->repair_status->value === 'done') {
+            Todo::where('type', TodoType::REPAIR)
+                ->where('source_type', Repair::class)
+                ->where('source_id', $repair->id)
+                ->where('status', TodoStatus::PENDING)
+                ->get()
+                ->each(function ($pending) use ($payload) {
+                    $pending->update($payload + [
+                        'status' => TodoStatus::COMPLETED,
+                        'completed_at' => now(),
+                    ]);
+                    $pending->assignees()->whereNull('completed_at')->update(['completed_at' => now()]);
+                });
+
+            return;
+        }
+
         $todo = Todo::where('type', TodoType::REPAIR)
             ->where('source_type', Repair::class)
             ->where('source_id', $repair->id)
@@ -261,28 +294,15 @@ class RepairController extends Controller
         }
 
         if (! $todo) {
-            $todo = Todo::create([
+            $todo = Todo::create($payload + [
                 'type' => TodoType::REPAIR,
-                'title' => '维修待办：'.$repair->location.' '.$repair->sub_category,
-                'content' => sprintf(
-                    '报修地点：%s%s报修类别：%s-%s%s问题描述：%s%s跟修人：%s%s维修日期：%s  预约时间：%s',
-                    $repair->location,
-                    PHP_EOL,
-                    $repair->category->label(),
-                    $repair->sub_category,
-                    PHP_EOL,
-                    $repair->description,
-                    PHP_EOL,
-                    $repair->follower?->username ?? '未指定',
-                    PHP_EOL,
-                    $repair->repair_date?->format('Y-m-d') ?? '待定',
-                    $repair->appoint_period?->label() ?? '待定',
-                ),
                 'status' => TodoStatus::PENDING,
                 'source_type' => Repair::class,
                 'source_id' => $repair->id,
                 'created_by' => $creatorId,
             ]);
+        } else {
+            $todo->update($payload);
         }
 
         // 重设接收人：维修负责人 + 全部管理员

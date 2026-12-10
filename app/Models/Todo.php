@@ -164,11 +164,12 @@ class Todo extends Model
             if (! $todo->source_type || ! $todo->source_id) {
                 return;
             }
+            $completionActorId = $todo->relationLoaded('completionActor') ? $todo->getRelation('completionActor')?->id : null;
 
             // 维修类 → 报修「维修情况」置「已完成」
             if ($todo->type === TodoType::REPAIR && $todo->source_type === Repair::class) {
                 app(\App\Support\WorkloadRecorder::class)
-                    ->repairCompleted($todo->source_id, $todo->getRelation('completionActor')?->id);
+                    ->repairCompleted($todo->source_id, $completionActorId);
 
                 return;
             }
@@ -179,7 +180,7 @@ class Todo extends Model
                     $accommodation = Accommodation::find($todo->source_id);
                     if ($accommodation && ! $accommodation->is_procedure_done) {
                         $accommodation->update(['is_procedure_done' => true]);
-                        $operator = $todo->getRelation('completionActor')?->id ? \App\Models\User::find($todo->getRelation('completionActor')?->id) : null;
+                        $operator = $completionActorId ? \App\Models\User::find($completionActorId) : null;
                         \App\Support\WorkloadRecorder::accommodation($accommodation, 'checkin_complete', $operator);
                     }
                 }

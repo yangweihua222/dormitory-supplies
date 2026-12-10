@@ -39,6 +39,7 @@ class AccommodationOperatorTest extends TestCase
         $this->assertDatabaseHas('accommodations', [
             'id' => $res->json('data.id'), 'created_by_name' => $admin->username,
         ]);
+        $this->assertDatabaseHas('accommodation_events', ['accommodation_id' => $res->json('data.id'), 'action' => 'arrange_checkin', 'operator_id' => $admin->id]);
     }
 
     public function test_update_records_current_user(): void
@@ -79,6 +80,7 @@ class AccommodationOperatorTest extends TestCase
         $this->assertDatabaseHas('accommodations', [
             'id' => $a->id, 'room_id' => $r2->id, 'created_by_name' => $admin->username,
         ]);
+        $this->assertDatabaseHas('accommodation_events', ['accommodation_id' => $a->id, 'action' => 'transfer', 'operator_id' => $admin->id]);
     }
 
     public function test_checkout_records_current_user(): void
@@ -96,6 +98,18 @@ class AccommodationOperatorTest extends TestCase
         ]);
         $res->assertOk()->assertJsonPath('code', 0);
         $this->assertDatabaseHas('accommodations', ['id' => $a->id, 'created_by_name' => $admin->username]);
+        $this->assertDatabaseHas('accommodation_events', ['accommodation_id' => $a->id, 'action' => 'checkout', 'operator_id' => $admin->id]);
+    }
+
+    public function test_procedure_completion_is_recorded_only_on_transition(): void
+    {
+        $admin = $this->adminUser();
+        $room = $this->room('1006');
+        $a = Accommodation::create(['room_id' => $room->id, 'student_no' => 'OP5', 'name' => '手续办理', 'gender' => 'male', 'biz_type' => 'checkin', 'status' => 'living', 'is_procedure_done' => false]);
+        $payload = ['room_id' => $room->id, 'student_no' => 'OP5', 'name' => '手续办理', 'gender' => 'male', 'biz_type' => 'checkin', 'is_procedure_done' => true];
+        $this->actingAs($admin)->putJson("/api/accommodations/{$a->id}", $payload)->assertOk();
+        $this->actingAs($admin)->putJson("/api/accommodations/{$a->id}", $payload)->assertOk();
+        $this->assertSame(1, \App\Models\AccommodationEvent::where('accommodation_id', $a->id)->where('action', 'checkin_complete')->count(), '重复保存不得重复记办理工作量');
     }
 
     public function test_transfer_and_checkout_persist_card_status_and_flow(): void

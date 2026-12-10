@@ -333,4 +333,34 @@ class ApiCrudMatrixBTest extends TestCase
         $this->actingAs($admin)->putJson("/api/repairs/{$id}", $p + ['repair_status' => 'done'])->assertOk();
         $this->assertEquals($completedAt, \App\Models\Repair::find($id)->completed_at, '重复保存不得覆盖完成时间');
     }
+
+    public function test_repair_done_closes_todo_and_reassignment_never_reopens_it(): void
+    {
+        $admin = $this->adminUser();
+        $other = User::factory()->create();
+        $p = ['report_date' => now()->toDateString(), 'location' => '205', 'category' => 'water',
+            'sub_category' => '漏水', 'description' => '待办闭环', 'appoint_period' => 'am',
+            'is_agree_proxy' => false, 'contact' => '13800000000', 'is_reported_platform' => false,
+            'follower_id' => $admin->id];
+        $id = $this->actingAs($admin)->postJson('/api/repairs', $p)->json('data.id');
+        $todoId = Todo::where('source_type', \App\Models\Repair::class)->where('source_id', $id)->value('id');
+
+        $this->actingAs($admin)->putJson("/api/repairs/{$id}", array_merge($p, ['repair_status' => 'done', 'location' => '206']))->assertOk();
+        $this->assertSame('completed', Todo::find($todoId)->status->value, '直接完成报修必须关闭维修待办');
+        $this->assertStringContainsString('206', Todo::find($todoId)->title, '改派/编辑应同步待办内容');
+
+        $this->actingAs($admin)->putJson("/api/repairs/{$id}", array_merge($p, ['repair_status' => 'done', 'location' => '207', 'follower_id' => $other->id]))->assertOk();
+        $this->assertSame(1, Todo::withTrashed()->where('source_type', \App\Models\Repair::class)->where('source_id', $id)->count(), '已完成报修改派不得生成新待办');
+    }
+
+    public function test_new_already_done_repair_does_not_create_pending_todo(): void
+    {
+        $admin = $this->adminUser();
+        $p = ['report_date' => now()->toDateString(), 'location' => '208', 'category' => 'water',
+            'sub_category' => '漏水', 'description' => '直接完成', 'appoint_period' => 'am',
+            'is_agree_proxy' => false, 'contact' => '13800000000', 'is_reported_platform' => false,
+            'follower_id' => $admin->id, 'repair_status' => 'done'];
+        $id = $this->actingAs($admin)->postJson('/api/repairs', $p)->json('data.id');
+        $this->assertSame(0, Todo::where('source_type', \App\Models\Repair::class)->where('source_id', $id)->count());
+    }
 }
