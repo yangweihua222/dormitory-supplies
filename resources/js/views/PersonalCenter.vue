@@ -165,11 +165,12 @@ onMounted(loadAll);
 </script>
 
 <style scoped>
-.personal-center { display: flex; flex-direction: column; gap: 12px; }
-.pc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
-.pc-card { min-height: 180px; padding: 14px; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
-.pc-work { grid-row: span 2; }
-.pc-title { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 600; margin-bottom: 14px; }
+.personal-center { display: flex; flex-direction: column; gap: 16px; }
+.pc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(220px, auto)); gap: 16px; align-items: stretch; }
+.pc-card { min-width: 0; padding: 20px; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, .04); }
+.pc-work { grid-row: span 2; display: flex; flex-direction: column; }
+.pc-work .type-list { flex: 1; }
+.pc-title { display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 600; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border-light); }
 .pc-title .el-button { margin-left: auto; }
 .work-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; }
 .work-metrics div { display: flex; flex-direction: column; align-items: center; background: #f6f8fa; padding: 10px 4px; border-radius: 5px; }
@@ -209,8 +210,8 @@ onMounted(loadAll);
 .week-shift-time { display: block; margin-top: 4px; font-size: 10px; line-height: 1.3; color: var(--text-muted); word-break: break-all; }
 .week-rest { display: block; padding-top: 24px; text-align: center; font-size: 11px; color: var(--text-muted); }
 .row-actions { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-@media (max-width: 1250px) { .pc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pc-work { grid-row: auto; } }
-@media (max-width: 760px) { .pc-grid { grid-template-columns: 1fr; } }
+@media (max-width: 1250px) { .pc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(220px, auto); } .pc-work { grid-row: auto; } }
+@media (max-width: 760px) { .pc-grid { grid-template-columns: 1fr; } .pc-card { padding: 16px; } }
 @media (max-width: 520px) {
   .week-calendar { grid-template-columns: 1fr; }
   .week-day { display: grid; grid-template-columns: 72px minmax(0, 1fr); border-right: 0; border-bottom: 1px solid var(--border-light); }
