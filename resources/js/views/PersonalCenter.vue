@@ -1,7 +1,7 @@
 <template>
   <section class="personal-center">
     <div class="pc-heading">
-      <div><h2>个人中心</h2><span class="muted">仅展示本人工作与个人信息</span></div>
+      <h2>个人中心</h2>
       <el-button :loading="loading" size="small" @click="loadAll">刷新</el-button>
     </div>
     <div class="pc-grid">
@@ -55,7 +55,6 @@
           <div><span>迟到</span><b>{{ center.attendance?.late || 0 }}</b></div><div><span>早退</span><b>{{ center.attendance?.early || 0 }}</b></div>
           <div><span>缺勤</span><b>{{ center.attendance?.absent || 0 }}</b></div><div><span>请假</span><b>{{ center.attendance?.leave || 0 }}</b></div>
         </div>
-        <div class="muted pc-note">已结束且未请假的排班计入应到；未结束班次 {{ center.attendance?.ongoing || 0 }} 个暂不计入。</div>
         <div class="leave-balance"><span>剩余请假天数</span><b v-if="center.leave_balance">{{ center.leave_balance.remain_days }} 天</b><b v-else>暂未设置</b></div>
       </div>
 
@@ -69,11 +68,6 @@
         </div>
       </div>
 
-      <div class="qt-card pc-card">
-        <div class="pc-title"><QtIcon name="bell" :size="16" /> 通知公告 <el-button size="small" link type="primary" @click="goNotices">查看全部</el-button></div>
-        <div v-for="n in center.notices || []" :key="n.id" class="notice-row"><el-tag v-if="n.is_pinned" size="small" type="warning">置顶</el-tag><a class="qt-link notice-title" @click="openNotice(n)">{{ n.title }}</a><span v-if="!n.is_read" class="unread-dot" title="未读" /><span class="muted notice-date">{{ n.published_at?.slice(0, 10) }}</span></div>
-        <div v-if="!center.notices?.length" class="muted pc-empty">暂无通知公告</div>
-      </div>
     </div>
 
     <el-dialog v-model="memoForm.visible" :title="memoForm.id ? '编辑备忘录' : '新增备忘录'" width="560px" :close-on-click-modal="false">
@@ -105,23 +99,20 @@
       <el-table :data="summaries" style="width:100%"><el-table-column label="标题" min-width="180"><template #default="{row}">{{ row.title }}</template></el-table-column><el-table-column label="周期" width="210"><template #default="{row}">{{ row.period_start }} 至 {{ row.period_end }}</template></el-table-column><el-table-column label="文件" min-width="160"><template #default="{row}">{{ row.attachment?.original_name }}</template></el-table-column><el-table-column label="操作" width="190" fixed="right"><template #default="{row}"><div class="row-actions"><a class="qt-link" @click="fileAction(row, false)">下载</a><a class="qt-link" @click="openSummary(row); summaryDialog=false">编辑</a><a class="qt-link danger" @click="removeSummary(row)">删除</a></div></template></el-table-column></el-table>
     </el-dialog>
 
-    <el-dialog v-model="noticeVisible" title="通知公告" width="680px"><div class="notice-detail-title">{{ currentNotice.title }}</div><div class="notice-detail-content">{{ currentNotice.content }}</div><template #footer><el-button type="primary" @click="noticeVisible=false">关闭</el-button></template></el-dialog>
   </section>
 </template>
 
 <script setup>
 import { onMounted, reactive, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
 import http from '../api';
 
 const props = defineProps({ refreshToken: { type: Number, default: 0 } });
 const emit = defineEmits(['changed']);
-const router = useRouter();
-const center = ref({ work: {}, attendance: {}, notices: [], week_schedules: [] });
+const center = ref({ work: {}, attendance: {}, week_schedules: [] });
 const memos = ref([]), summaries = ref([]), loading = ref(false), saving = ref(false);
-const memoDialog = ref(false), summaryDialog = ref(false), noticeVisible = ref(false), currentNotice = ref({});
+const memoDialog = ref(false), summaryDialog = ref(false);
 const periodOptions = [{ value: 'week', label: '周总结' }, { value: 'month', label: '月总结' }, { value: 'custom', label: '自定义' }];
 const periodLabel = v => periodOptions.find(o => o.value === v)?.label || v;
 const emptyMemo = () => ({ id: null, title: '', content: '', is_pinned: false });
@@ -171,8 +162,6 @@ async function fileAction(s, download) {
   if (!download && isPdf) { window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 60000); return; }
   const a = document.createElement('a'); a.href = url; a.download = s.attachment?.original_name || s.title; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-async function openNotice(n) { const res = await http.get(`/notices/${n.id}`); if (res.code === 0) { currentNotice.value = res.data; noticeVisible.value = true; await loadAll(); } }
-function goNotices() { router.push('/notice'); }
 watch(() => props.refreshToken, () => loadAll());
 onMounted(loadAll);
 </script>
@@ -210,8 +199,6 @@ onMounted(loadAll);
 .attendance-grid div { display: flex; flex-direction: column; align-items: center; background: #f6f8fa; padding: 8px; border-radius: 4px; font-size: 12px; }.attendance-grid b { font-size: 17px; margin-top: 3px; }
 .leave-balance { display: flex; justify-content: space-between; border-top: 1px solid var(--border-light); margin-top: 12px; padding-top: 12px; font-size: 13px; }.leave-balance b { color: var(--primary); }
 .week-row { display: flex; gap: 14px; padding: 7px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }.week-date { width: 72px; display: flex; gap: 7px; }.week-shifts { flex: 1; }.week-shifts > div { display: inline-flex; align-items: center; gap: 8px; margin-right: 14px; }
-.notice-row { display: flex; align-items: center; gap: 6px; padding: 9px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }.notice-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.notice-date { flex-shrink: 0; }.unread-dot { width: 7px; height: 7px; background: #f56c6c; border-radius: 50%; flex-shrink: 0; }
-.notice-detail-title { font-size: 18px; font-weight: 600; margin-bottom: 16px; }.notice-detail-content { white-space: pre-wrap; line-height: 1.9; }
 .row-actions { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 @media (max-width: 1250px) { .pc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pc-work { grid-row: auto; } }
 @media (max-width: 760px) { .pc-grid { grid-template-columns: 1fr; } }

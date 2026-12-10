@@ -9,7 +9,7 @@
       </div>
     </div>
 
-    <!-- 签到打卡 + 待办事项 -->
+    <!-- 签到打卡 + 通知公告 + 待办事项 -->
     <div class="dashboard-row" :class="{ 'is-loading': !loaded }">
       <!-- 签到打卡 -->
       <div class="qt-card sign-card">
@@ -68,6 +68,23 @@
           <el-button :disabled="!canSignOut" @click="openSignOut">
             <QtIcon name="back" :size="13" /> 签退
           </el-button>
+        </div>
+      </div>
+
+      <!-- 通知公告 -->
+      <div class="qt-card notice-card">
+        <div class="card-title-row">
+          <span class="card-title"><QtIcon name="bell" :size="16" /> 通知公告</span>
+          <el-button link type="primary" size="small" @click="goNotices">查看全部</el-button>
+        </div>
+        <div class="notice-list">
+          <div v-for="n in notices" :key="n.id" class="notice-summary-row">
+            <el-tag v-if="n.is_pinned" size="small" type="warning">置顶</el-tag>
+            <a class="qt-link notice-summary-title" @click="openNotice(n)">{{ n.title }}</a>
+            <span v-if="!n.is_read" class="notice-unread-dot" title="未读" />
+            <span class="muted notice-summary-date">{{ n.published_at?.slice(0, 10) }}</span>
+          </div>
+          <div v-if="!notices.length" class="muted notice-empty">暂无通知公告</div>
         </div>
       </div>
 
@@ -138,6 +155,12 @@
     </div>
 
     <PersonalCenter :refresh-token="centerRefreshToken" @changed="refreshQuickEntryCounts" />
+
+    <el-dialog v-model="noticeVisible" title="通知公告" width="680px">
+      <div class="notice-detail-title">{{ currentNotice.title }}</div>
+      <div class="notice-detail-content">{{ currentNotice.content }}</div>
+      <template #footer><el-button type="primary" @click="noticeVisible = false">关闭</el-button></template>
+    </el-dialog>
 
     <!-- 签退弹窗 -->
     <el-dialog v-model="signOutVisible" title="签退确认" width="460px" :close-on-click-modal="false">
@@ -220,6 +243,9 @@ const quickEntries = computed(() => (dashboard.value.quick_entries || [])
 
 const currentTime = ref('');
 const centerRefreshToken = ref(0);
+const notices = ref([]);
+const noticeVisible = ref(false);
+const currentNotice = ref({});
 const nowTs = ref(0);
 let timer = null;
 function updateTime() {
@@ -304,6 +330,28 @@ async function loadDashboard() {
     } catch (e) {
         // error handled by interceptor
     }
+}
+
+async function loadNotices() {
+    try {
+        const res = await http.get('/me/center');
+        if (res.code === 0) notices.value = res.data.notices || [];
+    } catch (e) {
+        // error handled by interceptor
+    }
+}
+
+async function openNotice(n) {
+    const res = await http.get(`/notices/${n.id}`);
+    if (res.code === 0) {
+        currentNotice.value = res.data;
+        noticeVisible.value = true;
+        await loadNotices();
+    }
+}
+
+function goNotices() {
+    router.push('/notice');
 }
 
 /**
@@ -474,6 +522,7 @@ onMounted(async () => {
     updateTime();
     timer = setInterval(updateTime, 1000);
     await loadDashboard();
+    await loadNotices();
     // /dashboard 的 sign_info 不含打卡窗口字段，首屏再拉一次 /attendance/today 补齐，
     // 否则提示文案与按钮窗口判断会退回默认 15 分钟
     await refreshSignInfo();
@@ -633,6 +682,42 @@ onUnmounted(() => {
     display: flex; gap: 10px; justify-content: center;
     flex-shrink: 0;
 }
+
+/* 通知公告卡 */
+.notice-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.notice-summary-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--border-light);
+    font-size: 12px;
+}
+.notice-summary-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.notice-summary-date { flex-shrink: 0; }
+.notice-unread-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #f56c6c;
+    flex-shrink: 0;
+}
+.notice-empty { text-align: center; padding: 48px 0; font-size: 13px; }
+.notice-detail-title { font-size: 18px; font-weight: 600; margin-bottom: 16px; }
+.notice-detail-content { white-space: pre-wrap; line-height: 1.9; }
 
 /* 待办卡 */
 .todo-stats {
