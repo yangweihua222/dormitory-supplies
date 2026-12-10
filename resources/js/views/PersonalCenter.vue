@@ -11,12 +11,17 @@
         </div>
         <div class="type-list">
           <div v-for="t in center.work?.by_type || []" :key="t.type" class="type-row">
-            <span>{{ t.type_label }}</span><el-progress :percentage="t.total ? Math.round(t.done / t.total * 100) : 0" :stroke-width="8" /><em>{{ t.done }}/{{ t.total }}</em>
+            <div class="type-row-head"><span>{{ t.type_label }}</span><em>{{ t.done }} / {{ t.total }}</em></div>
+            <el-progress :percentage="t.total ? Math.round(t.done / t.total * 100) : 0" :stroke-width="7" :show-text="false" />
           </div>
           <div v-if="!center.work?.by_type?.length" class="muted pc-empty">本月暂无指派的待办</div>
         </div>
         <div class="recent-title">最近完成</div>
-        <div v-for="r in center.work?.recent || []" :key="r.id" class="recent-row"><span>{{ r.title }}</span><span class="muted">{{ r.completed_at }}</span></div>
+        <div v-for="r in center.work?.recent || []" :key="r.id" class="recent-row">
+          <span class="recent-dot" />
+          <span class="recent-name">{{ r.title }}</span>
+          <span class="muted">{{ r.completed_at }}</span>
+        </div>
         <div v-if="!center.work?.recent?.length" class="muted pc-empty">近30天暂无完成记录</div>
       </div>
 
@@ -176,11 +181,19 @@ onMounted(loadAll);
 .work-metrics div { display: flex; flex-direction: column; align-items: center; background: #f6f8fa; padding: 10px 4px; border-radius: 5px; }
 .work-metrics b { font-size: 21px; }.work-metrics span { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
 .c-rate { color: var(--danger); }
-.type-row { display: grid; grid-template-columns: 76px 1fr 42px; gap: 8px; align-items: center; margin-bottom: 9px; font-size: 12px; }
-.type-row em { font-style: normal; text-align: right; color: var(--text-muted); }
-.recent-title { font-weight: 600; font-size: 13px; margin: 16px 0 8px; }
-.recent-row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }
-.recent-row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.type-list { padding: 14px; background: #f8fafc; border: 1px solid var(--border-light); border-radius: 6px; }
+.type-row { margin-bottom: 14px; font-size: 12px; }
+.type-row:last-child { margin-bottom: 0; }
+.type-row-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
+.type-row-head span { color: var(--text-main); }
+.type-row em { font-style: normal; color: var(--text-muted); }
+.type-row :deep(.el-progress) { line-height: 1; }
+.recent-title { font-weight: 600; font-size: 13px; margin: 20px 0 8px; }
+.recent-row { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }
+.recent-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.recent-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); flex-shrink: 0; }
+.recent-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-row .muted { flex-shrink: 0; font-size: 11px; }
 .pc-empty { text-align: center; padding: 26px 0; font-size: 13px; }
 .pc-note { font-size: 12px; line-height: 1.6; margin-top: 8px; }
 .memo-row, .summary-row { padding: 10px 0; border-bottom: 1px solid var(--border-light); }
