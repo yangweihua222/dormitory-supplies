@@ -3,10 +3,12 @@
     <div class="pc-grid">
       <div class="qt-card pc-card pc-work">
         <div class="pc-title"><QtIcon name="chart" :size="16" /> 工作完成情况 <span class="muted">{{ center.work?.month }}</span></div>
-        <div v-for="module in center.work?.modules || []" :key="module.key" class="work-module" :class="{ 'is-single': module.metrics.length === 1 }">
-          <div class="work-module-title">{{ module.label }}</div>
-          <div class="work-metrics" :style="{ gridTemplateColumns: `repeat(${module.metrics.length}, minmax(0, 1fr))` }">
-            <div v-for="item in module.metrics" :key="item.key"><b>{{ item.count }}</b><span>{{ item.label }}</span></div>
+        <div class="work-modules">
+          <div v-for="module in center.work?.modules || []" :key="module.key" class="work-module" :class="{ 'is-single': module.metrics.length === 1 }">
+            <div class="work-module-title">{{ module.label }}</div>
+            <div class="work-metrics" :style="{ gridTemplateColumns: `repeat(${module.metrics.length}, minmax(0, 1fr))` }">
+              <div v-for="item in module.metrics" :key="item.key"><b>{{ item.count }}</b><span>{{ item.label }}</span></div>
+            </div>
           </div>
         </div>
         <div v-if="!center.work?.modules?.length" class="muted pc-empty">暂无可用工作量模块</div>
@@ -185,11 +187,13 @@ onMounted(loadAll);
 .pc-work { grid-row: span 2; display: flex; flex-direction: column; }
 .pc-title { display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 600; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border-light); }
 .pc-title .el-button { margin-left: auto; }
-.work-module + .work-module { margin-top: 10px; }
+.work-modules { display: flex; flex-wrap: wrap; gap: 10px 12px; }
+.work-module { width: 100%; min-width: 0; }
+.work-module.is-single { width: calc(50% - 6px); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .work-module-title { font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--text-main); }
-.work-module.is-single { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .work-module.is-single .work-module-title { margin-bottom: 0; }
 .work-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.work-modules:not(:has(.is-single ~ .is-single)) .work-module.is-single { width: 100%; }
 .work-module.is-single .work-metrics { width: 92px; flex-shrink: 0; }
 .work-metrics div { display: flex; align-items: center; justify-content: center; gap: 6px; background: #f6f8fa; padding: 6px 4px; border-radius: 4px; white-space: nowrap; }
 .work-module.is-single .work-metrics div { gap: 5px; padding: 4px 6px; }
