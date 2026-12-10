@@ -32,10 +32,16 @@
 
       <div class="qt-card pc-card">
         <div class="pc-title"><QtIcon name="calendar" :size="16" /> 未来一周排班</div>
-        <div class="week-table">
-          <div v-for="d in center.week_schedules || []" :key="d.date" class="week-row">
-            <div class="week-date"><b>{{ d.date.slice(5) }}</b><span class="muted">{{ d.weekday }}</span></div>
-            <div class="week-shifts"><div v-for="s in d.schedules" :key="s.id"><el-tag :type="s.on_leave ? 'info' : 'success'" size="small">{{ s.on_leave ? '请假' : s.shift_name }}</el-tag><span>{{ s.shift_time }}</span></div><span v-if="!d.schedules.length" class="muted">休息</span></div>
+        <div class="week-calendar">
+          <div v-for="(d, index) in center.week_schedules || []" :key="d.date" class="week-day" :class="{ 'is-today': index === 0 }">
+            <div class="week-day-head"><b>{{ d.date.slice(5) }}</b><span>{{ d.weekday }}</span></div>
+            <div class="week-day-body">
+              <div v-for="s in d.schedules" :key="s.id" class="week-shift-item" :class="{ 'is-leave': s.on_leave }">
+                <el-tag :type="s.on_leave ? 'info' : 'success'" size="small">{{ s.on_leave ? '请假' : s.shift_name }}</el-tag>
+                <span class="week-shift-time">{{ s.shift_time }}</span>
+              </div>
+              <span v-if="!d.schedules.length" class="week-rest">休息</span>
+            </div>
           </div>
         </div>
       </div>
@@ -188,8 +194,32 @@ onMounted(loadAll);
 .attendance-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
 .attendance-grid div { display: flex; flex-direction: column; align-items: center; background: #f6f8fa; padding: 8px; border-radius: 4px; font-size: 12px; }.attendance-grid b { font-size: 17px; margin-top: 3px; }
 .leave-balance { display: flex; justify-content: space-between; border-top: 1px solid var(--border-light); margin-top: 12px; padding-top: 12px; font-size: 13px; }.leave-balance b { color: var(--primary); }
-.week-row { display: flex; gap: 14px; padding: 7px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }.week-date { width: 72px; display: flex; gap: 7px; }.week-shifts { flex: 1; }.week-shifts > div { display: inline-flex; align-items: center; gap: 8px; margin-right: 14px; }
+.week-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--border-light); border-radius: 5px; overflow: hidden; }
+.week-day { min-width: 0; border-right: 1px solid var(--border-light); }
+.week-day:last-child { border-right: 0; }
+.week-day-head { padding: 7px 2px; text-align: center; background: #f6f8fa; border-bottom: 1px solid var(--border-light); }
+.week-day-head b { display: block; font-size: 12px; line-height: 1.4; }
+.week-day-head span { display: block; margin-top: 2px; font-size: 10px; color: var(--text-muted); }
+.week-day.is-today .week-day-head { background: var(--primary-bg); color: var(--primary); }
+.week-day.is-today .week-day-head span { color: var(--primary); }
+.week-day-body { min-height: 92px; padding: 7px 3px; }
+.week-shift-item { margin-bottom: 7px; text-align: center; }
+.week-shift-item:last-child { margin-bottom: 0; }
+.week-shift-item .el-tag { max-width: 100%; height: auto; min-height: 20px; padding: 2px 4px; line-height: 1.2; white-space: normal; }
+.week-shift-time { display: block; margin-top: 4px; font-size: 10px; line-height: 1.3; color: var(--text-muted); word-break: break-all; }
+.week-rest { display: block; padding-top: 24px; text-align: center; font-size: 11px; color: var(--text-muted); }
 .row-actions { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 @media (max-width: 1250px) { .pc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pc-work { grid-row: auto; } }
 @media (max-width: 760px) { .pc-grid { grid-template-columns: 1fr; } }
+@media (max-width: 520px) {
+  .week-calendar { grid-template-columns: 1fr; }
+  .week-day { display: grid; grid-template-columns: 72px minmax(0, 1fr); border-right: 0; border-bottom: 1px solid var(--border-light); }
+  .week-day:last-child { border-bottom: 0; }
+  .week-day-head { display: flex; align-items: center; justify-content: center; gap: 6px; border-bottom: 0; border-right: 1px solid var(--border-light); }
+  .week-day-head b, .week-day-head span { display: inline; margin: 0; }
+  .week-day-body { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 0; padding: 9px 12px; }
+  .week-shift-item { display: flex; align-items: center; gap: 5px; margin: 0; text-align: left; }
+  .week-shift-time { display: inline; margin: 0; }
+  .week-rest { padding: 0; }
+}
 </style>
