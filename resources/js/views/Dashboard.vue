@@ -146,8 +146,7 @@
           <div v-for="n in notices" :key="n.id" class="notice-summary-row">
             <el-tag v-if="n.is_pinned" size="small" type="warning">置顶</el-tag>
             <div class="notice-summary-main">
-              <a class="qt-link notice-summary-title" @click="openNotice(n)">{{ n.title }}</a>
-              <div v-if="n.content_summary" class="notice-summary-content" :title="n.content_summary">{{ n.content_summary }}</div>
+              <a class="qt-link notice-summary-title" @click="openNotice(n)">{{ n.title }}</a><span v-if="n.content_summary" class="notice-summary-content" :title="n.content_summary"> — {{ n.content_summary }}</span>
             </div>
             <span v-if="!n.is_read" class="notice-unread-dot" title="未读" />
             <span class="muted notice-summary-date">{{ n.published_at?.slice(0, 10) }}</span>
@@ -717,21 +716,16 @@ onUnmounted(() => {
     border-bottom: 1px solid var(--border-light);
     font-size: 12px;
 }
-.notice-summary-main { flex: 1; min-width: 0; }
-.notice-summary-title {
-    display: block;
+.notice-summary-main {
+    flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    line-height: 1.5;
 }
 .notice-summary-content {
-    margin-top: 4px;
     color: var(--text-muted);
-    line-height: 1.5;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 .notice-summary-date { flex-shrink: 0; padding-top: 1px; }
 .notice-unread-dot {
