@@ -108,7 +108,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
 import { visitorRecordApi } from '../api/visitorRecord';
@@ -116,7 +116,8 @@ import { workRecordApi } from '../api/workRecord';
 
 const props = defineProps({ mode: { type: String, required: true } });
 const title = computed(() => props.mode === 'visitor' ? '人员来访' : '工作记录');
-const api = props.mode === 'visitor' ? visitorRecordApi : workRecordApi;
+// /visitor 与 /work-record 共用本组件，路由切换会复用实例，api 必须随 mode 响应式变化
+const api = computed(() => props.mode === 'visitor' ? visitorRecordApi : workRecordApi);
 const rows = ref([]), total = ref(0), loading = ref(false), types = ref([]);
 const query = reactive({ date: '', visitor_name: '', type: '', page: 1, pageSize: 10 });
 const emptyForm = () => props.mode === 'visitor'
@@ -141,14 +142,14 @@ async function load(page = 1) {
     const params = { page, pageSize: query.pageSize };
     if (props.mode === 'visitor') { params.date = query.date || undefined; params.visitor_name = query.visitor_name || undefined; }
     else { params.type = query.type || undefined; }
-    const res = await api.list(params); rows.value = res.data.list || []; total.value = res.data.total || 0;
+    const res = await api.value.list(params); rows.value = res.data.list || []; total.value = res.data.total || 0;
   } finally { loading.value = false; }
 }
 function search() { load(1); }
 async function onExport() {
   try {
     const params = props.mode === 'visitor' ? { date: query.date || undefined, visitor_name: query.visitor_name || undefined } : { type: query.type || undefined };
-    const res = await api.export(params);
+    const res = await api.value.export(params);
     const url = URL.createObjectURL(new Blob([res], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     const link = document.createElement('a'); link.href = url; link.download = `${title.value}导出_${new Date().toISOString().slice(0, 10)}.xlsx`;
     document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url); ElMessage.success('导出成功');
@@ -167,19 +168,29 @@ async function onSave() {
   dialog.saving = true;
   try {
     const payload = props.mode === 'visitor' ? { ...form } : { ...form, images: imageList.value.map((f) => f.name) };
-    if (dialog.isEdit) await api.update(dialog.editId, payload); else await api.create(payload);
+    if (dialog.isEdit) await api.value.update(dialog.editId, payload); else await api.value.create(payload);
     ElMessage.success('保存成功'); dialog.visible = false; await load(query.page);
   } finally { dialog.saving = false; }
 }
 async function onDelete(row) {
   try { await ElMessageBox.confirm(`确定删除这条${title.value}记录吗？`, '提示', { type: 'warning' }); } catch { return; }
-  await api.remove(row.id); ElMessage.success('删除成功');
+  await api.value.remove(row.id); ElMessage.success('删除成功');
   if (rows.value.length === 1 && query.page > 1) await load(query.page - 1); else await load(query.page);
 }
 function beforeUpload(file) { if (!['image/jpeg', 'image/png'].includes(file.type)) { ElMessage.error('仅支持 jpg / png'); return false; } if (file.size > 5 * 1024 * 1024) { ElMessage.error('图片不能超过 5MB'); return false; } return true; }
 async function doUpload(file) { const res = await workRecordApi.upload(file.file); imageList.value.push({ name: res.data.name, url: res.data.url }); }
 function onRemove(file) { imageList.value = imageList.value.filter((f) => f.name !== file.name); }
-onMounted(async () => { if (props.mode === 'work') { const res = await workRecordApi.options(); types.value = res.data.types || []; } await load(1); });
+async function init() {
+  // 复用实例切换 mode 时，清掉上一个模块的筛选条件，避免串查
+  Object.assign(query, { date: '', visitor_name: '', type: '', page: 1, pageSize: 10 });
+  rows.value = []; total.value = 0;
+  dialog.visible = false;
+  if (props.mode === 'work') { const res = await workRecordApi.options(); types.value = res.data.types || []; }
+  await load(1);
+}
+onMounted(init);
+// 关键：组件被复用（/visitor ↔ /work-record）时 mode 改变，必须重新取数
+watch(() => props.mode, init);
 </script>
 
 <style scoped>
