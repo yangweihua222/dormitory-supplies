@@ -165,7 +165,7 @@ onMounted(loadAll);
 </script>
 
 <style scoped>
-.personal-center { display: flex; flex-direction: column; gap: 16px; }
+.personal-center { display: flex; flex-direction: column; gap: 16px; margin-top: 28px; }
 .pc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(220px, auto)); gap: 16px; align-items: stretch; }
 .pc-card { min-width: 0; padding: 20px; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, .04); }
 .pc-work { grid-row: span 2; display: flex; flex-direction: column; }
