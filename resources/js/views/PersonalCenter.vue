@@ -9,13 +9,6 @@
           <div><b class="c-rate">{{ center.work?.rate || 0 }}%</b><span>本月完成率</span></div>
           <div><b>{{ center.work?.week_done || 0 }}</b><span>近7日完成</span></div>
         </div>
-        <div class="type-list">
-          <div v-for="t in center.work?.by_type || []" :key="t.type" class="type-row">
-            <div class="type-row-head"><span>{{ t.type_label }}</span><em>{{ t.done }} / {{ t.total }}</em></div>
-            <el-progress :percentage="t.total ? Math.round(t.done / t.total * 100) : 0" :stroke-width="7" :show-text="false" />
-          </div>
-          <div v-if="!center.work?.by_type?.length" class="muted pc-empty">本月暂无指派的待办</div>
-        </div>
         <div class="recent-title">最近完成</div>
         <div v-for="r in center.work?.recent || []" :key="r.id" class="recent-row">
           <span class="recent-dot" />
@@ -174,20 +167,12 @@ onMounted(loadAll);
 .pc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(220px, auto)); gap: 16px; align-items: stretch; }
 .pc-card { min-width: 0; padding: 20px; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, .04); }
 .pc-work { grid-row: span 2; display: flex; flex-direction: column; }
-.pc-work .type-list { flex: 1; }
 .pc-title { display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 600; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border-light); }
 .pc-title .el-button { margin-left: auto; }
 .work-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; }
 .work-metrics div { display: flex; flex-direction: column; align-items: center; background: #f6f8fa; padding: 10px 4px; border-radius: 5px; }
 .work-metrics b { font-size: 21px; }.work-metrics span { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
 .c-rate { color: var(--danger); }
-.type-list { padding: 14px; background: #f8fafc; border: 1px solid var(--border-light); border-radius: 6px; }
-.type-row { margin-bottom: 14px; font-size: 12px; }
-.type-row:last-child { margin-bottom: 0; }
-.type-row-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
-.type-row-head span { color: var(--text-main); }
-.type-row em { font-style: normal; color: var(--text-muted); }
-.type-row :deep(.el-progress) { line-height: 1; }
 .recent-title { font-weight: 600; font-size: 13px; margin: 20px 0 8px; }
 .recent-row { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }
 .recent-row:last-child { border-bottom: 0; padding-bottom: 0; }
