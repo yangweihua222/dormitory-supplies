@@ -167,7 +167,7 @@ onMounted(loadAll);
 <style scoped>
 .personal-center { display: flex; flex-direction: column; gap: 12px; }
 .pc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
-.pc-card { min-height: 180px; padding: 14px; }
+.pc-card { min-height: 180px; padding: 14px; background: #fff; border: 1px solid var(--border); border-radius: 6px; }
 .pc-work { grid-row: span 2; }
 .pc-title { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 600; margin-bottom: 14px; }
 .pc-title .el-button { margin-left: auto; }
