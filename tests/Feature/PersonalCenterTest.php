@@ -129,6 +129,8 @@ class PersonalCenterTest extends TestCase
         $this->actingAs($reader)->getJson('/api/notices')->assertOk()->assertJsonCount(1, 'data.list')->assertJsonPath('data.list.0.is_read', false);
         $this->actingAs($reader)->getJson("/api/notices/{$id}")->assertOk()->assertJsonPath('data.is_read', true);
         $this->actingAs($manager)->getJson('/api/notices')->assertJsonPath('data.list.0.is_read', false);
-        $this->actingAs($reader)->getJson('/api/me/center')->assertJsonPath('data.notices.0.title', '通知');
+        $this->actingAs($reader)->getJson('/api/me/center')
+            ->assertJsonPath('data.notices.0.title', '通知')
+            ->assertJsonPath('data.notices.0.content_summary', '全员通知');
     }
 }
