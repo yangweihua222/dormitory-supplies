@@ -391,22 +391,10 @@ async function refreshSignInfo() {
     }
 }
 
-/** 待办每页条数：由卡片可用高度自适应（行数太少时不低于 3 条，避免小窗口下挤成一条） */
-const todoSize = ref(10);
+/** 待办固定每页 3 条 */
+const todoSize = ref(3);
 const todoListRef = ref(null);
 const todosLoading = ref(false);
-const ROW_H = 46;   // .todo-row 实际行高
-const ROW_GAP = 8;  // .todo-list 行间距
-
-/** 量出列表自身可用高度；分页在列表外部，已由 flex 布局单独占位，不能重复扣除 */
-function calcTodoCapacity() {
-    const list = document.querySelector('.todo-list');
-    if (!list) return todoSize.value;
-    const avail = list.clientHeight;
-    if (avail < ROW_H) return 3;
-    const n = Math.floor((avail + ROW_GAP) / (ROW_H + ROW_GAP));
-    return Math.max(3, Math.min(10, n));
-}
 
 async function loadTodos(page = 1, size = todoSize.value) {
     if (todosLoading.value) return;
@@ -517,18 +505,6 @@ async function completeAll() {
 /** 首屏数据未就绪时隐藏签到/待办区（保留占位高度），避免"先显示未签到、再跳成已签到"的闪动 */
 const loaded = ref(false);
 
-let resizeTimer = null;
-function onResize() {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(async () => {
-        const size = calcTodoCapacity();
-        if (size !== todoSize.value) {
-            todoSize.value = size;
-            await loadTodos(1, size);
-        }
-    }, 200);
-}
-
 onMounted(async () => {
     updateTime();
     timer = setInterval(updateTime, 1000);
@@ -538,14 +514,11 @@ onMounted(async () => {
     // 否则提示文案与按钮窗口判断会退回默认 15 分钟
     await refreshSignInfo();
     await nextTick();
-    // 首屏数据到位后再量一次可用高度；容量与默认 10 一致时跳过二次请求，避免列表重复渲染闪动
-    const size = calcTodoCapacity();
-    todoSize.value = size;
-    if (size !== (dashboard.value.todos?.size ?? 10) || (dashboard.value.todos?.list?.length ?? 0) === 0) {
-        await loadTodos(1, size);
+    // 首屏默认每页 10 条时重新拉取固定 3 条；空列表也请求一次，补齐分页信息
+    if ((dashboard.value.todos?.size ?? 10) !== 3 || (dashboard.value.todos?.list?.length ?? 0) === 0) {
+        await loadTodos(1, 3);
     }
     loaded.value = true;
-    window.addEventListener('resize', onResize);
 });
 
 onUnmounted(() => {

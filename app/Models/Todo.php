@@ -15,7 +15,7 @@ class Todo extends Model
     use HasFactory, SoftDeletes;
 
     /** 工作台待办每页条数 */
-    public const PAGE_SIZE = 10;
+    public const PAGE_SIZE = 3;
 
     protected $fillable = [
         'type', 'title', 'content', 'status', 'source_type', 'source_id',
