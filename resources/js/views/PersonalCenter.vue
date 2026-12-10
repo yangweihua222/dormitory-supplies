@@ -7,7 +7,7 @@
           <div v-for="module in center.work?.modules || []" :key="module.key" class="work-module" :class="{ 'is-single': module.metrics.length === 1 }">
             <div class="work-module-title">{{ module.label }}</div>
             <div class="work-metrics" :style="{ gridTemplateColumns: `repeat(${module.metrics.length}, minmax(0, 1fr))` }">
-              <div v-for="item in module.metrics" :key="item.key"><b>{{ item.count }}</b><span>{{ item.label }}</span></div>
+              <div v-for="item in module.metrics" :key="item.key"><b>{{ item.count }}</b><span v-if="module.metrics.length > 1">{{ item.label }}</span></div>
             </div>
           </div>
         </div>
@@ -194,10 +194,11 @@ onMounted(loadAll);
 .work-module.is-single .work-module-title { margin-bottom: 0; }
 .work-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .work-modules:not(:has(.is-single ~ .is-single)) .work-module.is-single { width: 100%; }
-.work-module.is-single .work-metrics { width: 92px; flex-shrink: 0; }
+.work-module.is-single { padding: 8px 12px; background: #f6f8fa; border-radius: 4px; }
+.work-module.is-single .work-metrics { width: auto; flex-shrink: 0; }
 .work-metrics div { display: flex; align-items: center; justify-content: center; gap: 6px; background: #f6f8fa; padding: 6px 4px; border-radius: 4px; white-space: nowrap; }
-.work-module.is-single .work-metrics div { gap: 5px; padding: 4px 6px; }
-.work-metrics b { font-size: 18px; line-height: 1.2; }.work-metrics span { font-size: 11px; color: var(--text-muted); }
+.work-module.is-single .work-metrics div { gap: 5px; padding: 0; background: transparent; }
+.work-metrics b { font-size: 18px; line-height: 1.2; color: var(--primary); }.work-metrics span { font-size: 11px; color: var(--text-muted); }
 .c-rate { color: var(--danger); }
 .recent-title { font-weight: 600; font-size: 13px; margin: 16px 0 6px; padding-top: 12px; border-top: 1px solid var(--border-light); }
 .recent-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }
