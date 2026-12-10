@@ -47,8 +47,7 @@
       <div class="qt-card pc-card">
         <div class="pc-title"><QtIcon name="list" :size="16" /> 备忘录 <el-button size="small" type="primary" plain @click="openMemo()">新增</el-button></div>
         <div v-for="m in memos.slice(0, 3)" :key="m.id" class="memo-row" :class="{ pinned: m.is_pinned }">
-          <div class="memo-title"><el-tag v-if="m.is_pinned" size="small" type="warning">置顶</el-tag><b>{{ m.title }}</b></div>
-          <div class="memo-content">{{ m.content }}</div>
+          <div class="memo-title"><el-tag v-if="m.is_pinned" size="small" type="warning">置顶</el-tag><b>{{ m.title }}</b><span class="memo-content" :title="m.content"> — {{ m.content }}</span></div>
           <div class="memo-foot"><span class="muted">{{ m.updated_at }}</span><span><a class="qt-link" @click="openMemoDetail(m)">详情</a><a class="qt-link" @click="openMemo(m)">编辑</a><a class="qt-link danger" @click="removeMemo(m)">删除</a></span></div>
         </div>
         <div v-if="!memos.length" class="muted pc-empty">暂无备忘录</div>
@@ -85,7 +84,7 @@
     </el-dialog>
 
     <el-dialog v-model="memoDialog" title="全部备忘录" width="680px">
-      <div v-for="m in memos" :key="m.id" class="memo-row"><div class="memo-title"><el-tag v-if="m.is_pinned" size="small" type="warning">置顶</el-tag><b>{{ m.title }}</b></div><div class="memo-content">{{ m.content }}</div><div class="memo-foot"><span class="muted">{{ m.updated_at }}</span><span><a class="qt-link" @click="openMemoDetail(m); memoDialog = false">详情</a><a class="qt-link" @click="openMemo(m); memoDialog = false">编辑</a><a class="qt-link danger" @click="removeMemo(m)">删除</a></span></div></div>
+      <div v-for="m in memos" :key="m.id" class="memo-row"><div class="memo-title"><el-tag v-if="m.is_pinned" size="small" type="warning">置顶</el-tag><b>{{ m.title }}</b><span class="memo-content" :title="m.content"> — {{ m.content }}</span></div><div class="memo-foot"><span class="muted">{{ m.updated_at }}</span><span><a class="qt-link" @click="openMemoDetail(m); memoDialog = false">详情</a><a class="qt-link" @click="openMemo(m); memoDialog = false">编辑</a><a class="qt-link danger" @click="removeMemo(m)">删除</a></span></div></div>
     </el-dialog>
 
     <el-dialog v-model="summaryForm.visible" :title="summaryForm.id ? '编辑个人总结' : '上传个人总结'" width="520px" :close-on-click-modal="false">
@@ -207,7 +206,10 @@ onMounted(loadAll);
 .summary-upload-selected { margin-top: 12px; font-size: 12px; color: var(--primary); word-break: break-all; }
 .memo-row, .summary-row { padding: 10px 0; border-bottom: 1px solid var(--border-light); }
 .memo-title, .summary-name { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-.memo-content { font-size: 12px; color: var(--text-muted); line-height: 1.6; margin: 6px 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+.memo-title { min-width: 0; overflow: hidden; white-space: nowrap; }
+.memo-title b { flex-shrink: 0; }
+.memo-title .el-tag { flex-shrink: 0; }
+.memo-content { font-size: 12px; color: var(--text-muted); line-height: 1.6; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .memo-foot, .summary-file { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 .memo-foot > span:last-child, .summary-file > span:last-child { display: flex; gap: 10px; flex-shrink: 0; }
 .memo-detail-title { display: flex; align-items: center; gap: 8px; font-size: 17px; margin-bottom: 16px; }
