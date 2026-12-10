@@ -49,7 +49,7 @@
         <div v-for="m in memos.slice(0, 3)" :key="m.id" class="memo-row" :class="{ pinned: m.is_pinned }">
           <div class="memo-title"><el-tag v-if="m.is_pinned" size="small" type="warning">置顶</el-tag><b>{{ m.title }}</b></div>
           <div class="memo-content">{{ m.content }}</div>
-          <div class="memo-foot"><span class="muted">{{ m.updated_at }}</span><span><a class="qt-link" @click="openMemo(m)">编辑</a><a class="qt-link danger" @click="removeMemo(m)">删除</a></span></div>
+          <div class="memo-foot"><span class="muted">{{ m.updated_at }}</span><span><a class="qt-link" @click="openMemoDetail(m)">详情</a><a class="qt-link" @click="openMemo(m)">编辑</a><a class="qt-link danger" @click="removeMemo(m)">删除</a></span></div>
         </div>
         <div v-if="!memos.length" class="muted pc-empty">暂无备忘录</div>
         <el-button v-if="memos.length > 3" link type="primary" @click="memoDialog = true">查看全部</el-button>
@@ -77,8 +77,15 @@
       <template #footer><el-button @click="memoForm.visible = false">取消</el-button><el-button type="primary" :loading="saving" @click="saveMemo">保存</el-button></template>
     </el-dialog>
 
+    <el-dialog v-model="memoDetailVisible" title="备忘录详情" width="560px">
+      <div class="memo-detail-title"><el-tag v-if="currentMemo.is_pinned" size="small" type="warning">置顶</el-tag><b>{{ currentMemo.title }}</b></div>
+      <div class="memo-detail-content">{{ currentMemo.content }}</div>
+      <div class="muted memo-detail-time">更新时间：{{ currentMemo.updated_at }}</div>
+      <template #footer><el-button type="primary" @click="memoDetailVisible = false">关闭</el-button></template>
+    </el-dialog>
+
     <el-dialog v-model="memoDialog" title="全部备忘录" width="680px">
-      <div v-for="m in memos" :key="m.id" class="memo-row"><div class="memo-title"><el-tag v-if="m.is_pinned" size="small" type="warning">置顶</el-tag><b>{{ m.title }}</b></div><div class="memo-content">{{ m.content }}</div><div class="memo-foot"><span class="muted">{{ m.updated_at }}</span><span><a class="qt-link" @click="openMemo(m); memoDialog = false">编辑</a><a class="qt-link danger" @click="removeMemo(m)">删除</a></span></div></div>
+      <div v-for="m in memos" :key="m.id" class="memo-row"><div class="memo-title"><el-tag v-if="m.is_pinned" size="small" type="warning">置顶</el-tag><b>{{ m.title }}</b></div><div class="memo-content">{{ m.content }}</div><div class="memo-foot"><span class="muted">{{ m.updated_at }}</span><span><a class="qt-link" @click="openMemoDetail(m); memoDialog = false">详情</a><a class="qt-link" @click="openMemo(m); memoDialog = false">编辑</a><a class="qt-link danger" @click="removeMemo(m)">删除</a></span></div></div>
     </el-dialog>
 
     <el-dialog v-model="summaryForm.visible" :title="summaryForm.id ? '编辑个人总结' : '上传个人总结'" width="520px" :close-on-click-modal="false">
@@ -114,6 +121,7 @@ const emit = defineEmits(['changed']);
 const center = ref({ work: {}, attendance: {}, week_schedules: [] });
 const memos = ref([]), summaries = ref([]), saving = ref(false);
 const memoDialog = ref(false), summaryDialog = ref(false);
+const memoDetailVisible = ref(false), currentMemo = ref({});
 const emptyMemo = () => ({ id: null, title: '', content: '', is_pinned: false });
 const memoForm = reactive({ visible: false, ...emptyMemo() });
 const memoRef = ref(), summaryRef = ref();
@@ -129,6 +137,7 @@ async function loadAll() {
   if (s.code === 0) summaries.value = s.data.list || s.data.data || [];
 }
 function openMemo(m = null) { Object.assign(memoForm, emptyMemo(), m ? { ...m } : {}, { visible: true }); }
+function openMemoDetail(m) { currentMemo.value = { ...m }; memoDetailVisible.value = true; }
 async function saveMemo() {
   if (!await memoRef.value?.validate().catch(() => false)) return;
   saving.value = true;
@@ -201,6 +210,9 @@ onMounted(loadAll);
 .memo-content { font-size: 12px; color: var(--text-muted); line-height: 1.6; margin: 6px 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
 .memo-foot, .summary-file { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 .memo-foot > span:last-child, .summary-file > span:last-child { display: flex; gap: 10px; flex-shrink: 0; }
+.memo-detail-title { display: flex; align-items: center; gap: 8px; font-size: 17px; margin-bottom: 16px; }
+.memo-detail-content { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.9; color: var(--text-main); }
+.memo-detail-time { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--border-light); font-size: 12px; }
 .summary-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .summary-file { margin-top: 6px; }
 .summary-file > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
