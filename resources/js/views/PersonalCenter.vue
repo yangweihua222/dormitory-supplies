@@ -25,7 +25,7 @@
           <div><span>迟到</span><b>{{ center.attendance?.late || 0 }}</b></div><div><span>早退</span><b>{{ center.attendance?.early || 0 }}</b></div>
           <div><span>缺勤</span><b>{{ center.attendance?.absent || 0 }}</b></div><div><span>请假</span><b>{{ center.attendance?.leave || 0 }}</b></div>
         </div>
-        <div class="leave-balance"><span>剩余请假天数</span><b v-if="center.leave_balance">{{ center.leave_balance.remain_days }} 天</b><b v-else>暂未设置</b></div>
+        <div class="leave-balance"><span>剩余请假天数</span><b>{{ center.leave_balance?.remain_days ?? 0 }} 天</b></div>
       </div>
 
       <div class="qt-card pc-card">
