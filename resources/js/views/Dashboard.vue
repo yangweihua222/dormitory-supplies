@@ -158,9 +158,45 @@
 
     <PersonalCenter :refresh-token="centerRefreshToken" @changed="refreshQuickEntryCounts" />
 
-    <el-dialog v-model="noticeVisible" title="通知公告" width="680px">
-      <div class="notice-detail-title">{{ currentNotice.title }}</div>
-      <div class="notice-detail-content">{{ currentNotice.content }}</div>
+    <el-dialog v-model="noticeVisible" title="公告详情" width="760px" destroy-on-close class="nt-detail-dialog">
+      <template v-if="currentNotice">
+        <div class="nt-detail-banner">
+          <div class="nt-detail-icon"><QtIcon name="bell" :size="22" /></div>
+          <div class="nt-detail-banner-main">
+            <div class="nt-detail-title">{{ currentNotice.title }}</div>
+            <div class="nt-detail-badges">
+              <el-tag v-if="currentNotice.is_pinned" type="warning" size="small" disable-transitions>置顶</el-tag>
+              <el-tag :type="currentNotice.status_tag || 'info'" size="small" disable-transitions>
+                {{ currentNotice.status === 'published' ? '发布状态' : '未发布状态' }}
+              </el-tag>
+            </div>
+          </div>
+        </div>
+
+        <div class="nt-detail-meta-grid">
+          <div class="nt-meta-cell">
+            <span class="nt-meta-k"><QtIcon name="user" :size="14" /> 发布人</span>
+            <span class="nt-meta-v">{{ currentNotice.published_by_name || '—' }}</span>
+          </div>
+          <div class="nt-meta-cell">
+            <span class="nt-meta-k"><QtIcon name="clock" :size="14" /> 发布时间</span>
+            <span class="nt-meta-v">{{ currentNotice.published_at || '—' }}</span>
+          </div>
+          <div class="nt-meta-cell">
+            <span class="nt-meta-k"><QtIcon name="info" :size="14" /> 创建人</span>
+            <span class="nt-meta-v">{{ currentNotice.created_by_name || '—' }}</span>
+          </div>
+          <div class="nt-meta-cell">
+            <span class="nt-meta-k"><QtIcon name="calendar" :size="14" /> 创建时间</span>
+            <span class="nt-meta-v">{{ currentNotice.created_at || '—' }}</span>
+          </div>
+        </div>
+
+        <div class="nt-detail-body">
+          <div class="nt-detail-body-hd"><QtIcon name="list" :size="15" /> 公告正文</div>
+          <div class="nt-detail-content">{{ currentNotice.content }}</div>
+        </div>
+      </template>
       <template #footer><el-button type="primary" @click="noticeVisible = false">关闭</el-button></template>
     </el-dialog>
 
@@ -709,8 +745,56 @@ onUnmounted(() => {
     flex-shrink: 0;
 }
 .notice-empty { text-align: center; padding: 48px 0; font-size: 13px; }
-.notice-detail-title { font-size: 18px; font-weight: 600; margin-bottom: 16px; }
-.notice-detail-content { white-space: pre-wrap; line-height: 1.9; }
+/* 公告详情弹窗（与通知公告页同构） */
+.nt-detail-banner {
+    display: flex; align-items: flex-start; gap: 14px;
+    padding: 16px 18px;
+    background: linear-gradient(100deg, var(--primary-bg), var(--bg-soft));
+    border: 1px solid var(--border); border-radius: 8px;
+}
+.nt-detail-icon {
+    width: 42px; height: 42px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 10px; background: var(--primary); color: #fff;
+}
+.nt-detail-banner-main { min-width: 0; flex: 1; }
+.nt-detail-title {
+    font-size: 18px; font-weight: 600; color: var(--text);
+    line-height: 1.5; word-break: break-word;
+}
+.nt-detail-badges { display: flex; gap: 8px; margin-top: 8px; }
+.nt-detail-meta-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px; margin-top: 16px;
+}
+.nt-meta-cell {
+    display: flex; align-items: center; gap: 10px; min-width: 0;
+    padding: 10px 12px; background: var(--bg-soft);
+    border: 1px solid var(--border-light); border-radius: 6px;
+}
+.nt-meta-k {
+    display: inline-flex; align-items: center; gap: 5px;
+    flex-shrink: 0; color: var(--text-muted); font-size: 12px;
+}
+.nt-meta-v {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--text); font-size: 13px; font-weight: 500;
+}
+.nt-detail-body {
+    margin-top: 16px; border: 1px solid var(--border);
+    border-radius: 8px; overflow: hidden;
+}
+.nt-detail-body-hd {
+    display: flex; align-items: center; gap: 7px;
+    padding: 10px 14px; background: var(--bg-soft);
+    border-bottom: 1px solid var(--border);
+    font-size: 13px; font-weight: 600; color: var(--text-secondary);
+}
+.nt-detail-content {
+    padding: 16px; min-height: 90px; line-height: 1.9;
+    white-space: pre-wrap; word-break: break-word;
+    color: var(--text); font-size: 14px;
+}
 
 /* 待办卡 */
 .todo-stats {
