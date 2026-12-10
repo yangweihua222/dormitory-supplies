@@ -1,9 +1,5 @@
 <template>
   <section class="personal-center">
-    <div class="pc-heading">
-      <h2>个人中心</h2>
-      <el-button :loading="loading" size="small" @click="loadAll">刷新</el-button>
-    </div>
     <div class="pc-grid">
       <div class="qt-card pc-card pc-work">
         <div class="pc-title"><QtIcon name="chart" :size="16" /> 工作完成情况 <span class="muted">{{ center.work?.month }}</span></div>
@@ -22,6 +18,26 @@
         <div class="recent-title">最近完成</div>
         <div v-for="r in center.work?.recent || []" :key="r.id" class="recent-row"><span>{{ r.title }}</span><span class="muted">{{ r.completed_at }}</span></div>
         <div v-if="!center.work?.recent?.length" class="muted pc-empty">近30天暂无完成记录</div>
+      </div>
+
+      <div class="qt-card pc-card">
+        <div class="pc-title"><QtIcon name="clock" :size="16" /> 出勤率 <span class="muted">{{ center.attendance?.month }}</span></div>
+        <div class="attendance-rate"><b>{{ center.attendance?.rate || 0 }}%</b><span>已签到 {{ center.attendance?.actual || 0 }} / 应到 {{ center.attendance?.expected || 0 }} 班次</span></div>
+        <div class="attendance-grid">
+          <div><span>迟到</span><b>{{ center.attendance?.late || 0 }}</b></div><div><span>早退</span><b>{{ center.attendance?.early || 0 }}</b></div>
+          <div><span>缺勤</span><b>{{ center.attendance?.absent || 0 }}</b></div><div><span>请假</span><b>{{ center.attendance?.leave || 0 }}</b></div>
+        </div>
+        <div class="leave-balance"><span>剩余请假天数</span><b v-if="center.leave_balance">{{ center.leave_balance.remain_days }} 天</b><b v-else>暂未设置</b></div>
+      </div>
+
+      <div class="qt-card pc-card">
+        <div class="pc-title"><QtIcon name="calendar" :size="16" /> 未来一周排班</div>
+        <div class="week-table">
+          <div v-for="d in center.week_schedules || []" :key="d.date" class="week-row">
+            <div class="week-date"><b>{{ d.date.slice(5) }}</b><span class="muted">{{ d.weekday }}</span></div>
+            <div class="week-shifts"><div v-for="s in d.schedules" :key="s.id"><el-tag :type="s.on_leave ? 'info' : 'success'" size="small">{{ s.on_leave ? '请假' : s.shift_name }}</el-tag><span>{{ s.shift_time }}</span></div><span v-if="!d.schedules.length" class="muted">休息</span></div>
+          </div>
+        </div>
       </div>
 
       <div class="qt-card pc-card">
@@ -47,27 +63,6 @@
         <div v-if="!summaries.length" class="muted pc-empty">暂无个人总结</div>
         <el-button v-if="summaries.length > 3" link type="primary" @click="summaryDialog = true">查看全部</el-button>
       </div>
-
-      <div class="qt-card pc-card">
-        <div class="pc-title"><QtIcon name="clock" :size="16" /> 出勤率 <span class="muted">{{ center.attendance?.month }}</span></div>
-        <div class="attendance-rate"><b>{{ center.attendance?.rate || 0 }}%</b><span>已签到 {{ center.attendance?.actual || 0 }} / 应到 {{ center.attendance?.expected || 0 }} 班次</span></div>
-        <div class="attendance-grid">
-          <div><span>迟到</span><b>{{ center.attendance?.late || 0 }}</b></div><div><span>早退</span><b>{{ center.attendance?.early || 0 }}</b></div>
-          <div><span>缺勤</span><b>{{ center.attendance?.absent || 0 }}</b></div><div><span>请假</span><b>{{ center.attendance?.leave || 0 }}</b></div>
-        </div>
-        <div class="leave-balance"><span>剩余请假天数</span><b v-if="center.leave_balance">{{ center.leave_balance.remain_days }} 天</b><b v-else>暂未设置</b></div>
-      </div>
-
-      <div class="qt-card pc-card">
-        <div class="pc-title"><QtIcon name="calendar" :size="16" /> 未来一周排班</div>
-        <div class="week-table">
-          <div v-for="d in center.week_schedules || []" :key="d.date" class="week-row">
-            <div class="week-date"><b>{{ d.date.slice(5) }}</b><span class="muted">{{ d.weekday }}</span></div>
-            <div class="week-shifts"><div v-for="s in d.schedules" :key="s.id"><el-tag :type="s.on_leave ? 'info' : 'success'" size="small">{{ s.on_leave ? '请假' : s.shift_name }}</el-tag><span>{{ s.shift_time }}</span></div><span v-if="!d.schedules.length" class="muted">休息</span></div>
-          </div>
-        </div>
-      </div>
-
     </div>
 
     <el-dialog v-model="memoForm.visible" :title="memoForm.id ? '编辑备忘录' : '新增备忘录'" width="560px" :close-on-click-modal="false">
@@ -111,7 +106,7 @@ import http from '../api';
 const props = defineProps({ refreshToken: { type: Number, default: 0 } });
 const emit = defineEmits(['changed']);
 const center = ref({ work: {}, attendance: {}, week_schedules: [] });
-const memos = ref([]), summaries = ref([]), loading = ref(false), saving = ref(false);
+const memos = ref([]), summaries = ref([]), saving = ref(false);
 const memoDialog = ref(false), summaryDialog = ref(false);
 const periodOptions = [{ value: 'week', label: '周总结' }, { value: 'month', label: '月总结' }, { value: 'custom', label: '自定义' }];
 const periodLabel = v => periodOptions.find(o => o.value === v)?.label || v;
@@ -124,13 +119,10 @@ const summaryForm = reactive({ visible: false, ...emptySummary() });
 const summaryRules = { title: [{ required: true, message: '请输入标题', trigger: 'blur' }], period_type: [{ required: true, message: '请选择周期', trigger: 'change' }], period_start: [{ required: true, message: '请选择开始日期', trigger: 'change' }], period_end: [{ required: true, message: '请选择结束日期', trigger: 'change' }] };
 
 async function loadAll() {
-  loading.value = true;
-  try {
-    const [c, m, s] = await Promise.all([http.get('/me/center'), http.get('/me/memos?pageSize=100'), http.get('/me/summaries?pageSize=100')]);
-    if (c.code === 0) center.value = c.data;
-    if (m.code === 0) memos.value = m.data.list || m.data.data || [];
-    if (s.code === 0) summaries.value = s.data.list || s.data.data || [];
-  } finally { loading.value = false; }
+  const [c, m, s] = await Promise.all([http.get('/me/center'), http.get('/me/memos?pageSize=100'), http.get('/me/summaries?pageSize=100')]);
+  if (c.code === 0) center.value = c.data;
+  if (m.code === 0) memos.value = m.data.list || m.data.data || [];
+  if (s.code === 0) summaries.value = s.data.list || s.data.data || [];
 }
 function openMemo(m = null) { Object.assign(memoForm, emptyMemo(), m ? { ...m } : {}, { visible: true }); }
 async function saveMemo() {
@@ -168,8 +160,6 @@ onMounted(loadAll);
 
 <style scoped>
 .personal-center { display: flex; flex-direction: column; gap: 12px; }
-.pc-heading { display: flex; align-items: center; justify-content: space-between; }
-.pc-heading h2 { margin: 0 10px 0 0; font-size: 19px; display: inline-block; }
 .pc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .pc-card { min-height: 180px; padding: 14px; }
 .pc-work { grid-row: span 2; }
