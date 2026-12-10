@@ -1,6 +1,6 @@
 <template>
   <div class="qt-page">
-    <!-- 筛选条：关键词 + 已读状态；管理者额外带状态下拉 -->
+    <!-- 筛选条：关键词 + 已读状态 -->
     <div class="qt-filter-bar">
       <div class="qt-filter">
         <span class="qt-filter-label">关键词</span>
@@ -14,13 +14,12 @@
         </el-select>
       </div>
       <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
-      <el-button @click="onReadAll"><QtIcon name="check" :size="13" />&nbsp;全部已读</el-button>
       <el-button v-if="canManage" type="primary" style="margin-left:auto;" @click="openCreate">
         <QtIcon name="plus" :size="13" />&nbsp;新增公告
       </el-button>
     </div>
 
-    <!-- 列表：标题 | 发布时间 | 发布人 | 置顶 | 状态(管理者) | 已读状态 | 操作 -->
+    <!-- 列表：标题 | 发布时间 | 发布人 | 置顶 | 已读状态 | 操作 -->
     <div class="qt-table-wrap">
       <el-table :data="filteredRows" v-loading="loading" style="width:100%">
         <el-table-column type="index" label="序号" width="70"
@@ -44,11 +43,6 @@
             <el-tag :type="row.is_pinned ? 'warning' : 'info'" disable-transitions>
               {{ row.is_pinned ? '是' : '否' }}
             </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="canManage" label="状态" min-width="90">
-          <template #default="{ row }">
-            <el-tag :type="row.status_tag" disable-transitions>{{ row.status_label }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="已读状态" min-width="90">
@@ -163,13 +157,6 @@ async function load(page = 1) {
 
 function search() {
     load(1);
-}
-
-async function onReadAll() {
-    await ElMessageBox.confirm('将当前全部未读公告标记为已读？', '提示', { type: 'warning' });
-    const res = await http.post('/notices/read-all');
-    ElMessage.success(res.message || '已全部标记为已读');
-    load(query.page);
 }
 
 // ===== 详情 =====
