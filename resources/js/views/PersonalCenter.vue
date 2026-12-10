@@ -187,17 +187,18 @@ onMounted(loadAll);
 .pc-work { grid-row: span 2; display: flex; flex-direction: column; }
 .pc-title { display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 600; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border-light); }
 .pc-title .el-button { margin-left: auto; }
-.work-modules { display: flex; flex-wrap: wrap; gap: 10px 12px; }
+.work-modules { display: flex; flex-wrap: wrap; gap: 12px; }
 .work-module { width: 100%; min-width: 0; }
-.work-module.is-single { width: calc(50% - 6px); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.work-module.is-single { width: calc(50% - 6px); display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border-light); }
 .work-module-title { font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--text-main); }
 .work-module.is-single .work-module-title { margin-bottom: 0; }
 .work-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .work-modules:not(:has(.is-single ~ .is-single)) .work-module.is-single { width: 100%; }
 .work-module.is-single .work-metrics { width: 92px; flex-shrink: 0; }
-.work-metrics div { display: flex; align-items: center; justify-content: center; gap: 6px; background: #f6f8fa; padding: 6px 4px; border-radius: 4px; white-space: nowrap; }
-.work-module.is-single .work-metrics div { gap: 5px; padding: 4px 6px; }
-.work-metrics b { font-size: 18px; line-height: 1.2; }.work-metrics span { font-size: 11px; color: var(--text-muted); }
+.work-metrics div { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 3px 6px; border-right: 1px solid var(--border-light); white-space: nowrap; }
+.work-metrics div:last-child { border-right: 0; }
+.work-module.is-single .work-metrics div { gap: 5px; padding: 0; border-right: 0; }
+.work-metrics b { font-size: 17px; line-height: 1.2; color: var(--primary); font-weight: 600; }.work-metrics span { font-size: 12px; color: var(--text-muted); }
 .c-rate { color: var(--danger); }
 .recent-title { font-weight: 600; font-size: 13px; margin: 16px 0 6px; padding-top: 12px; border-top: 1px solid var(--border-light); }
 .recent-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }
