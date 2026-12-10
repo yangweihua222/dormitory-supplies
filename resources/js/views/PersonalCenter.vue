@@ -198,7 +198,7 @@ onMounted(loadAll);
 .work-module.is-single .work-metrics { width: auto; flex-shrink: 0; }
 .work-metrics div { display: flex; align-items: center; justify-content: center; gap: 6px; background: #f6f8fa; padding: 6px 4px; border-radius: 4px; white-space: nowrap; }
 .work-module.is-single .work-metrics div { gap: 5px; padding: 0; background: transparent; }
-.work-metrics b { font-size: 18px; line-height: 1.2; color: var(--primary); }.work-metrics span { font-size: 11px; color: var(--text-muted); }
+.work-metrics b { font-size: 18px; line-height: 1.2; color: var(--text-main); }.work-metrics span { font-size: 11px; color: var(--text-muted); }
 .c-rate { color: var(--danger); }
 .recent-title { font-weight: 600; font-size: 13px; margin: 16px 0 6px; padding-top: 12px; border-top: 1px solid var(--border-light); }
 .recent-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }
