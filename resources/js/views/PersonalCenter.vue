@@ -7,7 +7,7 @@
           <div v-for="module in center.work?.modules || []" :key="module.key" class="work-module" :class="{ 'is-single': module.metrics.length === 1 }">
             <div class="work-module-title">{{ module.label }}</div>
             <div class="work-metrics" :style="{ gridTemplateColumns: `repeat(${module.metrics.length}, minmax(0, 1fr))` }">
-              <div v-for="item in module.metrics" :key="item.key"><b>{{ item.count }}</b><span v-if="module.metrics.length > 1">{{ item.label }}</span></div>
+              <div v-for="item in module.metrics" :key="item.key"><span v-if="module.metrics.length > 1">{{ item.label }}</span><b>{{ item.count }}</b></div>
             </div>
           </div>
         </div>
