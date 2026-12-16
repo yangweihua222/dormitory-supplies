@@ -53,12 +53,12 @@
           <template #default="{ row }">
             <a class="qt-link" @click="openShow(row)"><QtIcon name="eye" :size="13" /> 详情</a>
             <template v-if="row.stay_status === 'moved_out'">
-              <span class="qt-link muted" title="已退宿，不可编辑"><QtIcon name="edit" :size="13" /> 编辑</span>
+              <span class="qt-link muted" title="已退宿，不可办理入住"><QtIcon name="edit" :size="13" /> 入住</span>
               <span class="qt-link muted" title="已退宿，不可调宿"><QtIcon name="refresh" :size="13" /> 调宿</span>
               <span class="qt-link muted" title="已退宿，不可再次退宿"><QtIcon name="check" :size="13" /> 退宿</span>
             </template>
             <template v-else>
-              <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+              <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 入住</a>
               <a class="qt-link" @click="openTransfer(row)"><QtIcon name="refresh" :size="13" /> 调宿</a>
               <a class="qt-link" @click="openCheckout(row)"><QtIcon name="check" :size="13" /> 退宿</a>
             </template>
