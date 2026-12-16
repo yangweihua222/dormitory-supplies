@@ -128,10 +128,9 @@
                 :on-remove="removeImage" accept="image/jpeg,image/png">
                 <QtIcon name="plus" :size="16" />
               </el-upload>
-              <div class="hint">支持 jpg / png，最多 9 张</div>
             </el-form-item>
             <el-form-item label="状态" class="rs-field-status">
-              <el-select v-model="checkForm.rectify" placeholder="请选择" style="width:100%">
+              <el-select v-model="checkForm.rectify" placeholder="请选择" style="width:240px">
                 <el-option label="已整改" value="done" />
                 <el-option label="未整改" value="pending" />
               </el-select>
