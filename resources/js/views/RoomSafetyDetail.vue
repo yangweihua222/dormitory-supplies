@@ -60,14 +60,6 @@
       <el-table :data="checkRows" size="small" v-loading="checkLoading" style="width:100%">
         <el-table-column type="index" label="序号" width="70" :index="(i) => (checkQuery.page - 1) * checkQuery.pageSize + i + 1" />
         <el-table-column prop="check_date" label="检查日期" width="110" />
-        <el-table-column label="用电/违规/隐患" min-width="240">
-          <template #default="{ row }">
-            <div class="rs-tags">
-              <el-tag v-for="t in checkTags(row)" :key="t" size="small" type="danger" disable-transitions>{{ t }}</el-tag>
-              <span v-if="!checkTags(row).length" class="rs-none">无异常</span>
-            </div>
-          </template>
-        </el-table-column>
         <el-table-column prop="remark" label="隐患问题描述" min-width="160" show-overflow-tooltip />
         <el-table-column prop="rectify_measure" label="整改措施" min-width="160" show-overflow-tooltip />
         <el-table-column label="状态" width="100">
@@ -276,16 +268,6 @@ async function loadChecks() {
   }
 }
 
-function checkTags(row) {
-  const f = row.fire_items || {};
-  const out = [];
-  electricItems.forEach((it) => { if (f[it.key]?.value === true) out.push(it.label); });
-  if (row.high_wattage) out.push('≥1000瓦电器');
-  if (row.other_appliance) out.push('其他违规电器');
-  hazardItems.forEach((it) => { if (f[it.key]?.value === true) out.push(it.label); });
-  return out;
-}
-
 // ---------- 新增 / 编辑检查 ----------
 const checkDialog = reactive({ visible: false, isEdit: false, editId: null, saving: false });
 const checkFormRef = ref();
@@ -447,8 +429,6 @@ onMounted(() => {
 .rg-bed-ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;padding-top:7px;border-top:1px dashed var(--line,#ebeef5)}
 .rg-bed-ops a{font-size:11px;color:var(--primary,#409eff);cursor:pointer}
 .rg-bed-ops a:hover{text-decoration:underline}
-.rs-tags{display:flex;flex-wrap:wrap;gap:4px}
-.rs-none{color:var(--text-muted);font-size:12px}
 .rs-thumb{width:40px;height:40px;border-radius:4px;cursor:pointer}
 .rs-pager{display:flex;justify-content:flex-end;margin-top:12px}
 .rs-detail-item{display:block;font-size:12px;line-height:1.9}
