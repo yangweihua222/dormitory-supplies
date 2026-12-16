@@ -146,48 +146,53 @@
       </div>
     </el-dialog>
 
-    <!-- 新增 / 编辑检查 -->
+    <!-- 新增 / 编辑检查（全屏，打开时关闭底层房间详情） -->
     <el-dialog v-model="checkDialog.visible" :title="checkDialog.isEdit ? '编辑检查' : '新增检查'"
-      width="720px" top="5vh" :close-on-click-modal="false" destroy-on-close>
-      <el-form ref="checkFormRef" :model="checkForm" :rules="checkRules" label-width="92px">
-        <div v-for="sec in checkSections" :key="sec.title" class="rs-check-section">
-          <div class="rs-check-sec-title">{{ sec.title }}</div>
-          <div class="rs-check-items">
-            <div v-for="it in sec.items" :key="it.key" class="rs-check-item">
-              <span class="rs-check-item-label">{{ it.label }}</span>
-              <el-checkbox v-model="checkForm[it.key]" />
+      fullscreen :close-on-click-modal="false" destroy-on-close @closed="onShowClosed">
+      <div class="rs-form-body">
+        <el-form ref="checkFormRef" :model="checkForm" :rules="checkRules" label-position="top">
+          <div v-for="sec in checkSections" :key="sec.title" class="rs-check-section">
+            <div class="rs-check-sec-title">{{ sec.title }}</div>
+            <div class="rs-check-items">
+              <div v-for="it in sec.items" :key="it.key" class="rs-check-item">
+                <span class="rs-check-item-label">{{ it.label }}</span>
+                <el-checkbox v-model="checkForm[it.key]" />
+              </div>
             </div>
           </div>
-        </div>
 
-        <el-form-item label="图片" style="margin-top:14px">
-          <el-upload list-type="picture-card" :file-list="fileList" :http-request="uploadImage"
-            :on-remove="removeImage" accept="image/jpeg,image/png">
-            <QtIcon name="plus" :size="16" />
-          </el-upload>
-          <div class="hint">支持 jpg / png，最多 9 张</div>
-        </el-form-item>
-        <el-form-item label="隐患问题描述">
-          <el-input v-model.trim="checkForm.remark" type="textarea" :rows="2" placeholder="选填" />
-        </el-form-item>
-        <el-form-item label="整改措施">
-          <el-input v-model.trim="checkForm.rectify_measure" type="textarea" :rows="2" placeholder="选填" />
-        </el-form-item>
-        <el-form-item label="状态">
-          <el-radio-group v-model="checkForm.rectify">
-            <el-radio-button value="done">已整改</el-radio-button>
-            <el-radio-button value="pending">未整改</el-radio-button>
-          </el-radio-group>
-        </el-form-item>
-      </el-form>
+          <div class="rs-form-fields">
+            <el-form-item label="隐患问题描述">
+              <el-input v-model.trim="checkForm.remark" type="textarea" :rows="3" placeholder="选填" />
+            </el-form-item>
+            <el-form-item label="整改措施">
+              <el-input v-model.trim="checkForm.rectify_measure" type="textarea" :rows="3" placeholder="选填" />
+            </el-form-item>
+            <el-form-item label="现场图片">
+              <el-upload list-type="picture-card" :file-list="fileList" :http-request="uploadImage"
+                :on-remove="removeImage" accept="image/jpeg,image/png">
+                <QtIcon name="plus" :size="16" />
+              </el-upload>
+              <div class="hint">支持 jpg / png，最多 9 张</div>
+            </el-form-item>
+            <el-form-item label="状态">
+              <el-select v-model="checkForm.rectify" placeholder="请选择" style="width:220px">
+                <el-option label="已整改" value="done" />
+                <el-option label="未整改" value="pending" />
+              </el-select>
+            </el-form-item>
+          </div>
+        </el-form>
+      </div>
       <template #footer>
-        <el-button @click="checkDialog.visible = false">取消</el-button>
+        <el-button @click="closeCheck">取消</el-button>
         <el-button type="primary" :loading="checkDialog.saving" @click="onSaveCheck">保存</el-button>
       </template>
     </el-dialog>
 
     <!-- 检查详情（只读） -->
-    <el-dialog v-model="showDialog.visible" title="检查详情" width="700px" top="6vh" destroy-on-close>
+    <el-dialog v-model="showDialog.visible" title="检查详情" fullscreen destroy-on-close @closed="onShowClosed">
+      <div class="rs-form-body">
       <el-descriptions :column="1" border v-if="showRow">
         <el-descriptions-item label="检查日期">{{ showRow.check_date }}</el-descriptions-item>
         <el-descriptions-item label="检查人员">{{ showRow.inspectors_text || '—' }}</el-descriptions-item>
@@ -209,6 +214,7 @@
           <span v-if="!showRow.images?.length">—</span>
         </el-descriptions-item>
       </el-descriptions>
+      </div>
     </el-dialog>
 
     <!-- 住宿人员详情（复用共用组件） -->
@@ -351,6 +357,7 @@ async function openCreateCheck() {
   checkDialog.editId = null;
   Object.assign(checkForm, blankCheck());
   fileList.value = [];
+  bedsDialog.visible = false;
   checkDialog.visible = true;
 }
 
@@ -373,6 +380,7 @@ async function openCheckEdit(row) {
   checkDialog.editId = row.id;
   Object.assign(checkForm, f);
   fileList.value = (f.images || []).map((url, i) => ({ name: `图片${i + 1}`, url }));
+  bedsDialog.visible = false;
   checkDialog.visible = true;
 }
 
@@ -405,6 +413,7 @@ async function onSaveCheck() {
       ElMessage.success('已添加检查');
     }
     checkDialog.visible = false;
+    bedsDialog.visible = true;
     await loadChecks();
   } finally {
     checkDialog.saving = false;
@@ -418,12 +427,16 @@ async function onCheckDelete(row) {
   loadChecks();
 }
 
+function closeCheck() { checkDialog.visible = false; bedsDialog.visible = true; loadChecks(); }
+function onShowClosed() { bedsDialog.visible = true; }
+
 // ---------- 检查详情 ----------
 const showDialog = reactive({ visible: false });
 const showRow = ref(null);
 async function openCheckShow(row) {
   const res = await safetyApi.roomShow(row.id);
   showRow.value = res.data || row;
+  bedsDialog.visible = false;
   showDialog.visible = true;
 }
 
@@ -506,6 +519,11 @@ onMounted(async () => {
 .qt-link{color:var(--primary,#409eff);cursor:pointer;font-size:12px;margin-right:10px}
 .qt-link.danger{color:#f56c6c}
 .qt-link:hover{text-decoration:underline}
+.rs-form-body{max-width:880px;margin:0 auto;padding:8px 4px 24px}
+.rs-form-fields{margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:0 24px}
+.rs-form-fields .el-form-item:last-child{grid-column:1 / -1}
+:deep(.el-form-item){margin-bottom:18px}
+:deep(.el-form-item__label){font-weight:600;padding-bottom:6px}
 .rs-check-section{margin-bottom:14px}
 .rs-check-sec-title{font-size:13px;font-weight:700;color:var(--text-primary,#303133);padding-left:9px;border-left:3px solid var(--primary,#409eff);margin-bottom:8px;line-height:1.2}
 .rs-check-items{border:1px solid var(--line,#ebeef5);border-radius:8px;overflow:hidden;background:#fff}
