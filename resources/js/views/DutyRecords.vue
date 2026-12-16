@@ -121,7 +121,7 @@ const api = computed(() => props.mode === 'visitor' ? visitorRecordApi : workRec
 const rows = ref([]), total = ref(0), loading = ref(false), types = ref([]);
 const query = reactive({ date: '', visitor_name: '', type: '', page: 1, pageSize: 10 });
 const emptyForm = () => props.mode === 'visitor'
-  ? { visit_date: '', visit_time: '', visitor_name: '', id_number: '', phone: '', purpose: '', leave_time: '', remark: '' }
+  ? { visit_date: '', visit_time: '', visitor_name: '', id_number: '', phone: '', purpose: '', leave_time: '22:00', remark: '' }
   : { record_date: '', type: '', description: '', is_reported: false, handling: '', images: [] };
 const form = reactive(emptyForm());
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
