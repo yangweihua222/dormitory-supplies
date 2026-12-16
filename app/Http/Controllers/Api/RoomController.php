@@ -415,6 +415,7 @@ class RoomController extends Controller
         $rows = $query->orderBy('floor')->orderBy('room_no')->get();
 
         $headers = self::ROOM_IMPORT_HEADERS;
+        array_unshift($headers, '序号'); // 统一导出口径：首列序号（导入模板常量不动）
         $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
         foreach ($headers as $i => $h) {
@@ -438,12 +439,13 @@ class RoomController extends Controller
                 $row->updated_by_name,
                 $row->updated_at?->format('Y-m-d H:i:s'),
             ];
+            $sheet->setCellValue('A'.($r + 2), $r + 1); // 序号
             foreach ($values as $c => $v) {
-                $sheet->setCellValue($this->colLetter($c + 1).($r + 2), $v);
+                $sheet->setCellValue($this->colLetter($c + 2).($r + 2), $v);
             }
         }
         foreach (range(1, count($headers)) as $c) {
-            $sheet->getColumnDimension($this->colLetter($c))->setWidth(18);
+            $sheet->getColumnDimension($this->colLetter($c))->setWidth($c === 1 ? 8 : 18);
         }
 
         $filename = '房源信息导出_'.now()->format('Ymd_His').'.xlsx';

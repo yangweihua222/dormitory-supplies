@@ -617,6 +617,7 @@ class AccommodationController extends Controller
             '住宿协议状态', '手续办理是否完成', '备注', '创建时间', '修改时间',
             '调宿房卡', '退宿房卡',
         ];
+        array_unshift($headers, '序号'); // 统一导出口径：首列序号
 
         $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
@@ -671,13 +672,14 @@ class AccommodationController extends Controller
                 is_null($row->card_transferred) ? null : ($row->card_transferred ? '已调' : '未调'),
                 is_null($row->card_returned) ? null : ($row->card_returned ? '已退' : '未退'),
             ];
+            $sheet->setCellValue('A'.($r + 2), $r + 1); // 序号
             foreach ($values as $c => $v) {
-                $sheet->setCellValue($this->colLetter($c + 1).($r + 2), $v);
+                $sheet->setCellValue($this->colLetter($c + 2).($r + 2), $v);
             }
         }
 
         foreach (range(1, count($headers)) as $c) {
-            $sheet->getColumnDimension($this->colLetter($c))->setWidth(16);
+            $sheet->getColumnDimension($this->colLetter($c))->setWidth($c === 1 ? 8 : 16);
         }
 
         $filename = '住宿办理导出_'.now()->format('Ymd_His').'.xlsx';

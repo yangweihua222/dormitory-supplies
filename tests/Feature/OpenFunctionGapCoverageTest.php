@@ -202,15 +202,17 @@ class OpenFunctionGapCoverageTest extends TestCase
             '房源信息导出'
         );
         $sheet = $this->spreadsheetFromBytes($expBytes)->getActiveSheet();
-        $this->assertSame('房间号', $sheet->getCell('A1')->getValue());
-        $this->assertSame('T301', (string) $sheet->getCell('A2')->getValue());
-        $this->assertSame(4, (int) $sheet->getCell('C2')->getValue());
-        $this->assertSame('是', $sheet->getCell('H2')->getValue());
+        $this->assertSame('序号', $sheet->getCell('A1')->getValue());
+        $this->assertSame('房间号', $sheet->getCell('B1')->getValue());
+        $this->assertSame(1, (int) $sheet->getCell('A2')->getValue());
+        $this->assertSame('T301', (string) $sheet->getCell('B2')->getValue());
+        $this->assertSame(4, (int) $sheet->getCell('D2')->getValue());
+        $this->assertSame('是', $sheet->getCell('I2')->getValue());
 
         // 筛选不匹配的房间时只有表头
         $emptyBytes = $this->responseBytes($this->actingAs($admin)->get('/api/rooms/export?room_no=不存在'));
         $emptySheet = $this->spreadsheetFromBytes($emptyBytes)->getActiveSheet();
-        $this->assertSame('房间号', $emptySheet->getCell('A1')->getValue());
+        $this->assertSame('序号', $emptySheet->getCell('A1')->getValue());
         $this->assertNull($emptySheet->getCell('A2')->getValue());
     }
 
@@ -273,11 +275,13 @@ class OpenFunctionGapCoverageTest extends TestCase
             '住宿办理导出'
         );
         $sheet = $this->spreadsheetFromBytes($bytes)->getActiveSheet();
-        $this->assertSame('业务类型', $sheet->getCell('A1')->getValue());
-        $this->assertSame('姓名', $sheet->getCell('C1')->getValue());
-        $this->assertSame('在住张三', $sheet->getCell('C2')->getValue());
-        $this->assertSame('501', (string) $sheet->getCell('G2')->getValue());
-        $this->assertNull($sheet->getCell('C3')->getValue(), 'moved_out 历史不应进导出');
+        $this->assertSame('序号', $sheet->getCell('A1')->getValue());
+        $this->assertSame('业务类型', $sheet->getCell('B1')->getValue());
+        $this->assertSame('姓名', $sheet->getCell('D1')->getValue());
+        $this->assertSame(1, (int) $sheet->getCell('A2')->getValue());
+        $this->assertSame('在住张三', $sheet->getCell('D2')->getValue());
+        $this->assertSame('501', (string) $sheet->getCell('H2')->getValue());
+        $this->assertNull($sheet->getCell('D3')->getValue(), 'moved_out 历史不应进导出');
 
         // 模板：34 列表头
         $tplBytes = $this->assertXlsxDownload(

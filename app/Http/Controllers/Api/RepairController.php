@@ -211,6 +211,7 @@ class RepairController extends Controller
             '日期', '报修地点', '报修类别', '报修项目', '问题描述', '维修日期', '预约时间',
             '同意代修', '报修人联系方式', '上报平台', '跟修人', '维修情况', '创建时间', '修改时间',
         ];
+        array_unshift($headers, '序号'); // 统一导出口径：首列序号
 
         $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
@@ -240,15 +241,16 @@ class RepairController extends Controller
                 $row->created_at?->format('Y-m-d H:i'),
                 $row->updated_at?->format('Y-m-d H:i'),
             ];
+            $sheet->setCellValue('A'.($r + 2), $r + 1); // 序号
             foreach ($values as $c => $v) {
-                $sheet->setCellValue($this->colLetter($c + 1).($r + 2), $v);
+                $sheet->setCellValue($this->colLetter($c + 2).($r + 2), $v);
             }
         }
 
         foreach (range(1, count($headers)) as $c) {
-            $sheet->getColumnDimension($this->colLetter($c))->setWidth(16);
+            $sheet->getColumnDimension($this->colLetter($c))->setWidth($c === 1 ? 8 : 16);
         }
-        $sheet->getColumnDimension('E')->setWidth(32);
+        $sheet->getColumnDimension('F')->setWidth(32); // 问题描述列（加序号后由 E 移到 F）
 
         $filename = '报修管理导出_'.now()->format('Ymd_His').'.xlsx';
         ob_start();

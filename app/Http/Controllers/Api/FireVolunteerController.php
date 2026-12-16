@@ -202,7 +202,7 @@ class FireVolunteerController extends Controller
 
         $rows = $query->orderByDesc('service_date')->orderBy('id')->get();
 
-        $headers = ['学生姓名', '学号', '年级', '服务时间', '服务内容', '服务时长(小时)', '备注', '创建时间', '修改时间'];
+        $headers = ['序号', '学生姓名', '学号', '年级', '服务时间', '服务内容', '服务时长(小时)', '备注', '创建时间', '修改时间'];
         $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
         foreach ($headers as $i => $h) {
@@ -219,14 +219,15 @@ class FireVolunteerController extends Controller
                 $row->service_date?->format('Y-m-d'), $row->service_content, $row->service_hours,
                 $row->remark, $row->created_at?->format('Y-m-d H:i'), $row->updated_at?->format('Y-m-d H:i'),
             ];
+            $sheet->setCellValue('A'.($r + 2), $r + 1); // 序号
             foreach ($values as $c => $v) {
-                $sheet->setCellValue(chr(65 + $c).($r + 2), $v);
+                $sheet->setCellValue(chr(66 + $c).($r + 2), $v); // 首列 A 让给序号，数据从 B 起
             }
         }
         foreach (range(0, count($headers) - 1) as $c) {
-            $sheet->getColumnDimension(chr(65 + $c))->setWidth(18);
+            $sheet->getColumnDimension(chr(65 + $c))->setWidth($c === 0 ? 8 : 18);
         }
-        $sheet->getColumnDimension('E')->setWidth(36);
+        $sheet->getColumnDimension('F')->setWidth(36); // 服务内容列（加序号后由 E 移到 F）
 
         $filename = '消防志愿服务导出_'.now()->format('Ymd_His').'.xlsx';
         ob_start();
