@@ -93,7 +93,7 @@ class PersonalCenterController extends Controller
         $balance = LeaveBalance::where('user_id', $user->id)->first();
         $latestNotices = Schema::hasTable('notices') ? Notice::with(['reads' => fn ($q) => $q->where('user_id', $user->id)])
             ->where('status', NoticeStatus::PUBLISHED)->orderByDesc('is_pinned')->orderByDesc('published_at')->orderByDesc('id')
-            ->limit(3)->get()->map(fn ($n) => [
+            ->limit(10)->get()->map(fn ($n) => [
                 'id' => $n->id, 'title' => $n->title,
                 'content_summary' => mb_strimwidth(trim(preg_replace('/\s+/u', ' ', strip_tags($n->content))), 0, 80, '…'),
                 'published_at' => $n->published_at?->format('Y-m-d H:i'),

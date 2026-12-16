@@ -10,38 +10,32 @@
         </div>
 
         <div class="sign-body">
-          <div class="sign-ring" :class="{ 'is-out': signStatus === '已签退', 'is-in': signStatus === '已签到' }">
-            <div class="ring-time">{{ currentTime }}</div>
+          <div class="sign-primary">
+            <div class="sign-ring" :class="{ 'is-out': signStatus === '已签退', 'is-in': signStatus === '已签到' }">
+              <div class="ring-time">{{ currentTime }}</div>
+              <div class="ring-date">{{ dashboard.date }} {{ dashboard.weekday }}</div>
+            </div>
+            <div class="sign-primary-info">
+              <div class="sign-status-row">
+                <span class="qt-tag qt-tag-lg" :class="statusTagClass">{{ signStatus }}</span>
+                <span class="muted sign-shift-inline">我的班次 · {{ dashboard.sign_info?.shift_name || '—' }}</span>
+              </div>
+              <div class="sign-plan-grid">
+                <div><div class="muted">计划签到</div><b>{{ dashboard.sign_info?.plan_check_in || '—' }}</b></div>
+                <div><div class="muted">计划签退</div><b>{{ dashboard.sign_info?.plan_check_out || '—' }}</b></div>
+              </div>
+            </div>
           </div>
           <div v-if="dashboard.duty_users?.length" class="duty-panel">
             <div class="duty-label muted">今日值班人员</div>
-            <div v-for="g in dashboard.duty_users" :key="g.shift_name" class="duty-row">
-              <span class="duty-shift muted">{{ g.shift_name }}<template v-if="g.shift_time && g.shift_time !== '—'"> {{ g.shift_time }}</template></span>
-              <span class="duty-tags">
-                <span v-for="u in g.users" :key="u.id" class="duty-tag">{{ u.name }}</span>
-              </span>
+            <div class="duty-grid">
+              <div v-for="g in dashboard.duty_users" :key="g.shift_name" class="duty-cell">
+                <div class="duty-cell-hd">{{ g.shift_name }}<span v-if="g.shift_time && g.shift_time !== '—'" class="muted"> {{ g.shift_time }}</span></div>
+                <div class="duty-tags">
+                  <span v-for="u in g.users" :key="u.id" class="duty-tag">{{ u.name }}</span>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-
-        <div class="sign-meta">
-          <div class="meta-item">
-            <div class="meta-label muted">当前状态</div>
-            <div class="meta-value">
-              <span class="qt-tag" :class="statusTagClass">{{ signStatus }}</span>
-            </div>
-          </div>
-          <div class="meta-item">
-            <div class="meta-label muted">我的班次</div>
-            <div class="meta-value">{{ dashboard.sign_info?.shift_name || '—' }}</div>
-          </div>
-          <div class="meta-item">
-            <div class="meta-label muted">计划签到</div>
-            <div class="meta-value">{{ dashboard.sign_info?.plan_check_in || '—' }}</div>
-          </div>
-          <div class="meta-item">
-            <div class="meta-label muted">计划签退</div>
-            <div class="meta-value">{{ dashboard.sign_info?.plan_check_out || '—' }}</div>
           </div>
         </div>
 
@@ -407,10 +401,22 @@ async function refreshSignInfo() {
     }
 }
 
-/** 待办固定每页 3 条 */
+/** 待办每页条数：按列表可视高度自适应，把撑高的卡片填满；下限 3、上限 20（接口上限） */
 const todoSize = ref(3);
 const todoListRef = ref(null);
 const todosLoading = ref(false);
+let todoResizeObserver = null;
+
+/** 单行待办约 44px（padding 20 + tag 22）+ 间距 8px = 52px，预留一行给分页呼吸 */
+async function fitTodoSize(force = false) {
+    const el = todoListRef.value;
+    if (!el || !el.clientHeight) return;
+    const size = Math.max(3, Math.min(20, Math.floor(el.clientHeight / 52)));
+    if (force || size !== todoSize.value) {
+        todoSize.value = size;
+        await loadTodos(1, size);
+    }
+}
 
 async function loadTodos(page = 1, size = todoSize.value) {
     if (todosLoading.value) return;
@@ -517,15 +523,19 @@ onMounted(async () => {
     // 否则提示文案与按钮窗口判断会退回默认 15 分钟
     await refreshSignInfo();
     await nextTick();
-    // 首屏默认每页 10 条时重新拉取固定 3 条；空列表也请求一次，补齐分页信息
-    if ((dashboard.value.todos?.size ?? 10) !== 3 || (dashboard.value.todos?.list?.length ?? 0) === 0) {
-        await loadTodos(1, 3);
+    // 按列表可视高度自适应每页条数，把撑高的卡片真正填满（不再是固定 3 条留一片空白）
+    await fitTodoSize(true);
+    // 窗口尺寸变化时重新计算条数，保证不同屏幕都能铺满
+    if (todoListRef.value && typeof ResizeObserver !== 'undefined') {
+        todoResizeObserver = new ResizeObserver(() => fitTodoSize());
+        todoResizeObserver.observe(todoListRef.value);
     }
     loaded.value = true;
 });
 
 onUnmounted(() => {
     if (timer) clearInterval(timer);
+    if (todoResizeObserver) { todoResizeObserver.disconnect(); todoResizeObserver = null; }
     window.removeEventListener('resize', onResize);
 });
 </script>
@@ -568,77 +578,87 @@ onUnmounted(() => {
 }
 .card-date { font-size: 13px; }
 
-/* 签到卡 */
-.sign-card {
-    justify-content: space-between;
-}
+/* 签到卡：自上而下三层布局，内容自然铺开而非 space-between 拉出空洞 */
+.sign-card { gap: 0; }
 .sign-body {
-    flex: 1;
-    display: flex; align-items: center; justify-content: center;
-    gap: 20px;
-    min-height: 0;
-    padding: 2px 0;
+    display: flex; flex-direction: column; gap: 18px;
+}
+
+/* 主视觉：时钟环 + 状态/班次/计划时间 */
+.sign-primary {
+    display: flex; align-items: center; gap: 22px;
+    padding: 22px 20px;
+    background: linear-gradient(120deg, #f3fbf0, #fafcff);
+    border: 1px solid var(--border-light); border-radius: 8px;
 }
 .sign-ring {
-    width: 92px; height: 92px; border-radius: 50%;
+    width: 114px; height: 114px; border-radius: 50%;
     background: linear-gradient(135deg, #67c23a 0%, #5daf34 100%);
-    display: flex; align-items: center; justify-content: center;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
     box-shadow: 0 8px 24px rgba(103, 194, 58, 0.32);
     color: #fff;
     flex-shrink: 0;
     transition: transform .2s, box-shadow .2s;
 }
 .sign-ring:hover { transform: scale(1.03); }
-.sign-ring.is-out {
+.sign-ring.is-in, .sign-ring.is-out {
     background: linear-gradient(135deg, #67c23a 0%, #5daf34 100%);
 }
-.sign-ring.is-in {
-    background: linear-gradient(135deg, #67c23a 0%, #5daf34 100%);
+.ring-time { font-size: 21px; font-weight: 700; letter-spacing: 0; }
+.ring-date { font-size: 11px; margin-top: 4px; opacity: .9; white-space: nowrap; }
+.sign-primary-info { flex: 1; min-width: 0; }
+.sign-status-row {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+    margin-bottom: 18px;
 }
-.ring-time { font-size: 20px; font-weight: 700; letter-spacing: 0; }
+.qt-tag-lg { font-size: 14px; padding: 4px 12px; }
+.sign-shift-inline { font-size: 13px; }
+.sign-plan-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+}
+.sign-plan-grid > div {
+    background: #fff; border: 1px solid var(--border-light); border-radius: 6px;
+    padding: 8px 12px;
+}
+.sign-plan-grid .muted { font-size: 12px; }
+.sign-plan-grid b { display: block; font-size: 16px; margin-top: 4px; }
 
-.duty-panel {
-    display: flex; flex-direction: column; gap: 10px;
-    min-width: 80px;
+/* 今日值班人员：按班次网格铺开 */
+.duty-panel { display: flex; flex-direction: column; gap: 10px; }
+.duty-label { font-size: 13px; font-weight: 600; }
+.duty-grid { display: grid; gap: 8px; }
+.duty-cell {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 12px;
+    border: 1px solid var(--border-light); border-radius: 6px;
+    background: #fafbfc;
 }
-.duty-label { font-size: 13px; }
-.duty-row { display: flex; align-items: flex-start; gap: 8px; }
-.duty-shift { font-size: 12px; white-space: nowrap; line-height: 28px; }
-.duty-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.duty-cell-hd { font-size: 12px; white-space: nowrap; min-width: 92px; }
+.duty-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .duty-tag {
     display: inline-flex; align-items: center; justify-content: center;
-    height: 28px; padding: 0 14px;
-    border-radius: 14px;
+    height: 26px; padding: 0 12px;
+    border-radius: 13px;
     background: #ecf5ff; color: var(--primary);
-    font-size: 13px;
+    font-size: 12px;
 }
 
-.sign-meta {
-    display: flex; align-items: flex-start; justify-content: center;
-    gap: 36px;
-    margin-bottom: 16px;
-    flex-shrink: 0;
-}
-.meta-item { text-align: center; }
-.meta-label { font-size: 12px; margin-bottom: 6px; }
-.meta-value {
-    font-size: 14px; font-weight: 500; color: var(--text);
-    white-space: nowrap;
-}
 .sign-actual {
-    display: flex; justify-content: center; gap: 32px;
-    font-size: 13px; color: var(--text-muted);
-    margin: -6px 0 10px; line-height: 1.5; flex-shrink: 0;
+    display: flex; gap: 24px; flex-wrap: wrap;
+    margin-top: 16px; padding-top: 14px;
+    border-top: 1px dashed var(--border);
+    font-size: 13px; color: var(--text-muted); line-height: 1.5;
 }
 .sign-actual .actual-item b {
     color: var(--text); font-weight: 600; margin-left: 4px;
 }
 .sign-window-tip {
-    font-size: 12px; color: var(--text-muted); text-align: center;
-    margin: 0 0 8px; line-height: 1.5;
+    font-size: 12px; color: var(--text-muted);
+    margin: 12px 0 0; line-height: 1.5;
 }
 .sign-actions {
     display: flex; gap: 10px; justify-content: center;
+    margin-top: auto; padding-top: 16px;
     flex-shrink: 0;
 }
 
@@ -664,8 +684,10 @@ onUnmounted(() => {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
-    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.6;
 }
 .notice-summary-content {
     color: var(--text-muted);
