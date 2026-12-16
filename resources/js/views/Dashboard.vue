@@ -10,32 +10,38 @@
         </div>
 
         <div class="sign-body">
-          <div class="sign-primary">
-            <div class="sign-ring" :class="{ 'is-out': signStatus === '已签退', 'is-in': signStatus === '已签到' }">
-              <div class="ring-time">{{ currentTime }}</div>
-              <div class="ring-date">{{ dashboard.date }} {{ dashboard.weekday }}</div>
-            </div>
-            <div class="sign-primary-info">
-              <div class="sign-status-row">
-                <span class="qt-tag qt-tag-lg" :class="statusTagClass">{{ signStatus }}</span>
-                <span class="muted sign-shift-inline">我的班次 · {{ dashboard.sign_info?.shift_name || '—' }}</span>
-              </div>
-              <div class="sign-plan-grid">
-                <div><div class="muted">计划签到</div><b>{{ dashboard.sign_info?.plan_check_in || '—' }}</b></div>
-                <div><div class="muted">计划签退</div><b>{{ dashboard.sign_info?.plan_check_out || '—' }}</b></div>
-              </div>
-            </div>
+          <div class="sign-ring" :class="{ 'is-out': signStatus === '已签退', 'is-in': signStatus === '已签到' }">
+            <div class="ring-time">{{ currentTime }}</div>
           </div>
           <div v-if="dashboard.duty_users?.length" class="duty-panel">
             <div class="duty-label muted">今日值班人员</div>
-            <div class="duty-grid">
-              <div v-for="g in dashboard.duty_users" :key="g.shift_name" class="duty-cell">
-                <div class="duty-cell-hd">{{ g.shift_name }}<span v-if="g.shift_time && g.shift_time !== '—'" class="muted"> {{ g.shift_time }}</span></div>
-                <div class="duty-tags">
-                  <span v-for="u in g.users" :key="u.id" class="duty-tag">{{ u.name }}</span>
-                </div>
-              </div>
+            <div v-for="g in dashboard.duty_users" :key="g.shift_name" class="duty-row">
+              <span class="duty-shift muted">{{ g.shift_name }}<template v-if="g.shift_time && g.shift_time !== '—'"> {{ g.shift_time }}</template></span>
+              <span class="duty-tags">
+                <span v-for="u in g.users" :key="u.id" class="duty-tag">{{ u.name }}</span>
+              </span>
             </div>
+          </div>
+        </div>
+
+        <div class="sign-meta">
+          <div class="meta-item">
+            <div class="meta-label muted">当前状态</div>
+            <div class="meta-value">
+              <span class="qt-tag" :class="statusTagClass">{{ signStatus }}</span>
+            </div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label muted">我的班次</div>
+            <div class="meta-value">{{ dashboard.sign_info?.shift_name || '—' }}</div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label muted">计划签到</div>
+            <div class="meta-value">{{ dashboard.sign_info?.plan_check_in || '—' }}</div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label muted">计划签退</div>
+            <div class="meta-value">{{ dashboard.sign_info?.plan_check_out || '—' }}</div>
           </div>
         </div>
 
@@ -578,87 +584,76 @@ onUnmounted(() => {
 }
 .card-date { font-size: 13px; }
 
-/* 签到卡：自上而下三层布局，内容自然铺开而非 space-between 拉出空洞 */
-.sign-card { gap: 0; }
-.sign-body {
-    display: flex; flex-direction: column; gap: 18px;
+/* 签到卡：保留原样式，仅把 space-between 改为均匀分布，消除画面中间的大块空洞 */
+.sign-card {
+    justify-content: space-evenly;
 }
-
-/* 主视觉：时钟环 + 状态/班次/计划时间 */
-.sign-primary {
-    display: flex; align-items: center; gap: 22px;
-    padding: 22px 20px;
-    background: linear-gradient(120deg, #f3fbf0, #fafcff);
-    border: 1px solid var(--border-light); border-radius: 8px;
+.sign-body {
+    display: flex; align-items: center; justify-content: center;
+    gap: 20px;
+    min-height: 0;
+    padding: 2px 0;
 }
 .sign-ring {
-    width: 114px; height: 114px; border-radius: 50%;
+    width: 92px; height: 92px; border-radius: 50%;
     background: linear-gradient(135deg, #67c23a 0%, #5daf34 100%);
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    display: flex; align-items: center; justify-content: center;
     box-shadow: 0 8px 24px rgba(103, 194, 58, 0.32);
     color: #fff;
     flex-shrink: 0;
     transition: transform .2s, box-shadow .2s;
 }
 .sign-ring:hover { transform: scale(1.03); }
-.sign-ring.is-in, .sign-ring.is-out {
+.sign-ring.is-out {
     background: linear-gradient(135deg, #67c23a 0%, #5daf34 100%);
 }
-.ring-time { font-size: 21px; font-weight: 700; letter-spacing: 0; }
-.ring-date { font-size: 11px; margin-top: 4px; opacity: .9; white-space: nowrap; }
-.sign-primary-info { flex: 1; min-width: 0; }
-.sign-status-row {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
-    margin-bottom: 18px;
+.sign-ring.is-in {
+    background: linear-gradient(135deg, #67c23a 0%, #5daf34 100%);
 }
-.qt-tag-lg { font-size: 14px; padding: 4px 12px; }
-.sign-shift-inline { font-size: 13px; }
-.sign-plan-grid {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
-}
-.sign-plan-grid > div {
-    background: #fff; border: 1px solid var(--border-light); border-radius: 6px;
-    padding: 8px 12px;
-}
-.sign-plan-grid .muted { font-size: 12px; }
-.sign-plan-grid b { display: block; font-size: 16px; margin-top: 4px; }
+.ring-time { font-size: 20px; font-weight: 700; letter-spacing: 0; }
 
-/* 今日值班人员：按班次网格铺开 */
-.duty-panel { display: flex; flex-direction: column; gap: 10px; }
-.duty-label { font-size: 13px; font-weight: 600; }
-.duty-grid { display: grid; gap: 8px; }
-.duty-cell {
-    display: flex; align-items: center; gap: 10px;
-    padding: 8px 12px;
-    border: 1px solid var(--border-light); border-radius: 6px;
-    background: #fafbfc;
+.duty-panel {
+    display: flex; flex-direction: column; gap: 10px;
+    min-width: 80px;
 }
-.duty-cell-hd { font-size: 12px; white-space: nowrap; min-width: 92px; }
-.duty-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.duty-label { font-size: 13px; }
+.duty-row { display: flex; align-items: flex-start; gap: 8px; }
+.duty-shift { font-size: 12px; white-space: nowrap; line-height: 28px; }
+.duty-tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .duty-tag {
     display: inline-flex; align-items: center; justify-content: center;
-    height: 26px; padding: 0 12px;
-    border-radius: 13px;
+    height: 28px; padding: 0 14px;
+    border-radius: 14px;
     background: #ecf5ff; color: var(--primary);
-    font-size: 12px;
+    font-size: 13px;
 }
 
+.sign-meta {
+    display: flex; align-items: flex-start; justify-content: center;
+    gap: 36px;
+    margin-bottom: 16px;
+    flex-shrink: 0;
+}
+.meta-item { text-align: center; }
+.meta-label { font-size: 12px; margin-bottom: 6px; }
+.meta-value {
+    font-size: 14px; font-weight: 500; color: var(--text);
+    white-space: nowrap;
+}
 .sign-actual {
-    display: flex; gap: 24px; flex-wrap: wrap;
-    margin-top: 16px; padding-top: 14px;
-    border-top: 1px dashed var(--border);
-    font-size: 13px; color: var(--text-muted); line-height: 1.5;
+    display: flex; justify-content: center; gap: 32px;
+    font-size: 13px; color: var(--text-muted);
+    margin: -6px 0 10px; line-height: 1.5; flex-shrink: 0;
 }
 .sign-actual .actual-item b {
     color: var(--text); font-weight: 600; margin-left: 4px;
 }
 .sign-window-tip {
-    font-size: 12px; color: var(--text-muted);
-    margin: 12px 0 0; line-height: 1.5;
+    font-size: 12px; color: var(--text-muted); text-align: center;
+    margin: 0 0 8px; line-height: 1.5;
 }
 .sign-actions {
     display: flex; gap: 10px; justify-content: center;
-    margin-top: auto; padding-top: 16px;
     flex-shrink: 0;
 }
 
