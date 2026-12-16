@@ -352,6 +352,10 @@ async function onSaveCheck() {
   const sysDate = checkForm.check_date || today();
   const sysInspectors = checkForm.inspector_ids?.length ? checkForm.inspector_ids : (auth.user?.id ? [auth.user.id] : []);
   if (!sysInspectors.length) { ElMessage.error('未获取到当前登录人，无法保存'); return; }
+  // 任一隐患项勾选即为 abnormal，否则 normal；后端在 normal 时会清空整改状态，
+  // 若写死 normal 会导致用户选的状态存不进去。
+  const hasIssue = ['private_wiring', 'strip_overload', 'power_off', 'trash_at_door', 'smoke_blocked']
+    .some((k) => !!checkForm[k]) || !!checkForm.high_wattage || !!checkForm.other_appliance;
   const payload = {
     category: 'dorm_fire',
     check_date: sysDate,
@@ -362,7 +366,7 @@ async function onSaveCheck() {
     remark: checkForm.remark || null,
     rectify_measure: checkForm.rectify_measure || null,
     rectify: checkForm.rectify || null,
-    result: 'normal',
+    result: hasIssue ? 'abnormal' : 'normal',
     images: (checkForm.images || []).slice(-9),
   };
   electricItems.concat(hazardItems).forEach((it) => { payload[it.key] = !!checkForm[it.key]; });

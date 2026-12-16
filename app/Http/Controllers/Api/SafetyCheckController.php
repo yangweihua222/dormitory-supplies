@@ -289,8 +289,14 @@ class SafetyCheckController extends Controller
                 'result' => ['required', 'in:normal,abnormal'],
                 'rectify' => ['nullable', 'in:done,pending'],
                 'remark' => ['nullable', 'string', 'max:500'],
-                // 入室安全检查新增字段
+                // 入室安全检查：7 个勾选项全部要在规则里声明，否则 validate() 会丢弃未声明字段
+                'private_wiring' => ['nullable', 'boolean'],
+                'strip_overload' => ['nullable', 'boolean'],
+                'high_wattage' => ['nullable', 'boolean'],
                 'other_appliance' => ['nullable', 'boolean'],
+                'power_off' => ['nullable', 'boolean'],
+                'trash_at_door' => ['nullable', 'boolean'],
+                'smoke_blocked' => ['nullable', 'boolean'],
                 'rectify_measure' => ['nullable', 'string', 'max:1000'],
                 'images' => ['nullable', 'array'],
                 'images.*' => ['string', 'max:120'],
@@ -386,6 +392,7 @@ class SafetyCheckController extends Controller
             'rectify' => $c->rectify,
             'rectify_label' => $c->rectifyLabel(),
             'rectify_measure' => $c->rectify_measure,
+            'high_wattage' => $c->high_wattage,
             'other_appliance' => $c->other_appliance,
             'external_inspector' => $c->external_inspector,
             'remark' => $c->remark,

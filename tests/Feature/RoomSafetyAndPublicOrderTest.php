@@ -62,9 +62,17 @@ class RoomSafetyAndPublicOrderTest extends TestCase
         $res->assertOk()->assertJsonPath('code', 0);
         $id = $res->json('data.id');
 
+        // 7 个勾选项必须全部落库（rules() 漏声明会令 validate() 丢弃字段）
         $this->assertDatabaseHas('safety_checks', [
             'id' => $id,
+            'private_wiring' => 1,
+            'strip_overload' => 0,
+            'high_wattage' => 1,
             'other_appliance' => 1,
+            'power_off' => 0,
+            'trash_at_door' => 0,
+            'smoke_blocked' => 1,
+            'rectify' => 'pending',
             'rectify_measure' => '限期清理并复查',
         ]);
 
@@ -74,10 +82,19 @@ class RoomSafetyAndPublicOrderTest extends TestCase
         $this->assertCount(1, $list->json('data.list'));
         $this->assertSame('限期清理并复查', $list->json('data.list.0.rectify_measure'));
         $this->assertTrue($list->json('data.list.0.other_appliance'));
+        $this->assertTrue($list->json('data.list.0.high_wattage'));
+        $this->assertTrue($list->json('data.list.0.fire_items.private_wiring.value'));
+        $this->assertFalse($list->json('data.list.0.fire_items.strip_overload.value'));
+        $this->assertTrue($list->json('data.list.0.fire_items.smoke_blocked.value'));
 
-        // 详情
-        $this->actingAs($admin)->getJson("/api/room-safety/checks/{$id}")
-            ->assertOk()->assertJsonPath('data.id', $id);
+        // 详情：编辑弹窗据此回显，7 个勾选项 + 状态必须完整
+        $show = $this->actingAs($admin)->getJson("/api/room-safety/checks/{$id}");
+        $show->assertOk()->assertJsonPath('data.id', $id);
+        $this->assertTrue($show->json('data.high_wattage'));
+        $this->assertTrue($show->json('data.other_appliance'));
+        $this->assertTrue($show->json('data.fire_items.private_wiring.value'));
+        $this->assertTrue($show->json('data.fire_items.power_off.value') === false);
+        $this->assertSame('pending', $show->json('data.rectify'));
 
         // 关键词 + 状态筛选
         $this->actingAs($admin)->getJson("/api/room-safety/checks?room_id={$room->id}&keyword=杂物")
