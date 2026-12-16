@@ -26,8 +26,8 @@
     <div class="qt-table-wrap">
       <el-table :data="rows" v-loading="loading" style="width:100%">
         <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
-        <el-table-column prop="record_date" label="日期" width="120" />
-        <el-table-column label="内保人员" width="140" v-if="canSeeAll">
+        <el-table-column prop="record_date" label="日期" min-width="120" />
+        <el-table-column label="内保人员" min-width="140" v-if="canSeeAll">
           <template #default="{ row }">{{ row.user_name || '—' }}</template>
         </el-table-column>
         <el-table-column label="早巡" width="90" align="center">
@@ -50,7 +50,7 @@
             <el-tag :type="row.status === 'done' ? 'success' : 'warning'" disable-transitions>{{ row.status_label }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="updated_at" label="修改时间" width="150" />
+        <el-table-column prop="updated_at" label="修改时间" min-width="150" />
         <template #empty><el-empty description="暂无巡查记录" /></template>
       </el-table>
       <div class="po-pager">
