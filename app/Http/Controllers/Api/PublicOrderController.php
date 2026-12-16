@@ -57,8 +57,17 @@ class PublicOrderController extends Controller
             $records = $records->filter(fn ($r) => $r['status'] === $status)->values();
         }
 
+        $total = $records->count();
+        // 兼容旧调用：不传 pageSize 时返回全量；传了才分页（status 为派生值，先筛后分页）
+        $pageSize = (int) $request->input('pageSize', 0);
+        if ($pageSize > 0) {
+            $page = max(1, (int) $request->input('page', 1));
+            $records = $records->slice(($page - 1) * $pageSize, $pageSize)->values();
+        }
+
         return $this->ok([
             'list' => $records,
+            'total' => $total,
             'security_users' => $this->securityUsers(),
             'can_see_all' => $this->canSeeAll($request->user()),
         ]);

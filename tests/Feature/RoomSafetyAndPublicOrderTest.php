@@ -177,6 +177,33 @@ class RoomSafetyAndPublicOrderTest extends TestCase
         $this->assertCount(1, $list->json('data.list'));
     }
 
+    public function test_public_order_pagination_with_page_size(): void
+    {
+        Carbon::setTestNow('2026-12-16 10:00:00');
+        $admin = $this->adminUser();
+        $this->grantMenus($admin, 'public-order');
+        // 造 3 个内保各 1 条，admin 看全部共 3 条
+        $this->actingAs($this->securityUser('9001'))->getJson('/api/public-order/records');
+        $this->actingAs($this->securityUser('9002'))->getJson('/api/public-order/records');
+        $this->actingAs($this->securityUser('9003'))->getJson('/api/public-order/records');
+
+        // 传 pageSize=2：第 1 页 2 条，total 仍为 3
+        $p1 = $this->actingAs($admin)->getJson('/api/public-order/records?pageSize=2&page=1');
+        $p1->assertOk();
+        $this->assertCount(2, $p1->json('data.list'));
+        $this->assertSame(3, $p1->json('data.total'));
+
+        // 第 2 页剩 1 条
+        $p2 = $this->actingAs($admin)->getJson('/api/public-order/records?pageSize=2&page=2');
+        $this->assertCount(1, $p2->json('data.list'));
+        $this->assertSame(3, $p2->json('data.total'));
+
+        // 不传 pageSize：兼容旧调用，返回全量 3 条
+        $all = $this->actingAs($admin)->getJson('/api/public-order/records');
+        $this->assertCount(3, $all->json('data.list'));
+        $this->assertSame(3, $all->json('data.total'));
+    }
+
     private function securityUser(string $no = '9001'): User
     {
         $user = User::factory()->create([
