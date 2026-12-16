@@ -24,8 +24,8 @@
       <div class="qt-card pc-card">
         <div class="pc-title"><QtIcon name="clock" :size="16" /> 出勤率 <span class="muted">{{ center.attendance?.month }}</span></div>
         <div class="attendance-rates">
-          <div class="attendance-rate"><b>{{ center.attendance?.rate || 0 }}%</b><span class="rate-label">出勤率 · 已签到 {{ center.attendance?.actual || 0 }} / 应到 {{ center.attendance?.expected || 0 }} 班次</span></div>
-          <div class="attendance-rate is-warning"><b>{{ center.attendance?.late_early_rate || 0 }}%</b><span class="rate-label">迟到早退率 · {{ (center.attendance?.late || 0) + (center.attendance?.early || 0) }} / 应到 {{ center.attendance?.expected || 0 }} 班次</span></div>
+          <div class="attendance-rate"><b>{{ center.attendance?.rate || 0 }}%</b><span class="rate-label">出勤率 · 已签到 {{ center.attendance?.actual || 0 }} / 应到 {{ center.attendance?.expected || 0 }}</span></div>
+          <div class="attendance-rate is-warning"><b>{{ center.attendance?.late_early_rate || 0 }}%</b><span class="rate-label">迟到早退率 · {{ (center.attendance?.late || 0) + (center.attendance?.early || 0) }} / 应到 {{ center.attendance?.expected || 0 }}</span></div>
         </div>
         <div class="attendance-grid">
           <div><span>迟到</span><b>{{ center.attendance?.late || 0 }}</b></div><div><span>早退</span><b>{{ center.attendance?.early || 0 }}</b></div>
