@@ -3,11 +3,11 @@
     <!-- 顶部信息条 -->
     <div class="rsd-head">
       <div class="rsd-head-left">
-        <el-button text @click="goBack">&lt; 返回网图</el-button>
+        <el-button text @click="goBack">&lt; 返回</el-button>
         <span class="rsd-title">房间 {{ bedsInfo.room_no }}</span>
         <el-tag size="small" type="info">{{ bedsInfo.occupied }} / {{ bedsInfo.beds }} 已住</el-tag>
       </div>
-      <el-button size="small" type="success" plain @click="openCreateCheck">
+      <el-button type="primary" @click="openCreateCheck">
         <QtIcon name="plus" :size="13" />&nbsp;新增检查
       </el-button>
     </div>
@@ -52,10 +52,11 @@
             <el-option label="未整改" value="pending" />
           </el-select>
           <el-input v-model.trim="checkQuery.keyword" placeholder="关键字" clearable style="width:150px" @keyup.enter="loadChecks" />
-          <el-button size="small" @click="loadChecks"><QtIcon name="search" :size="12" />&nbsp;搜索</el-button>
+          <el-button type="primary" @click="loadChecks"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
         </div>
       </div>
       <el-table :data="checkRows" size="small" v-loading="checkLoading" style="width:100%" border>
+        <el-table-column type="index" label="序号" width="70" :index="(i) => (checkQuery.page - 1) * checkQuery.pageSize + i + 1" />
         <el-table-column prop="check_date" label="检查日期" width="110" />
         <el-table-column label="用电/违规/隐患" min-width="240">
           <template #default="{ row }">
@@ -83,9 +84,11 @@
         </el-table-column>
         <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }">
-            <a class="qt-link" @click="openCheckShow(row)">详情</a>
-            <a class="qt-link" @click="openCheckEdit(row)">编辑</a>
-            <a class="qt-link danger" @click="onCheckDelete(row)">删除</a>
+            <div class="row-actions">
+              <a class="qt-link" @click="openCheckShow(row)"><QtIcon name="eye" :size="13" /> 详情</a>
+              <a class="qt-link" @click="openCheckEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+              <a class="qt-link danger" @click="onCheckDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+            </div>
           </template>
         </el-table-column>
         <template #empty><el-empty description="该房间暂无检查记录" :image-size="60" /></template>
@@ -415,9 +418,10 @@ onMounted(() => {
 .rs-thumb{width:40px;height:40px;border-radius:4px;cursor:pointer}
 .rs-pager{display:flex;justify-content:flex-end;margin-top:12px}
 .rs-detail-item{display:block;font-size:12px;line-height:1.9}
-.qt-link{color:var(--primary,#409eff);cursor:pointer;font-size:12px;margin-right:10px}
+.qt-link{color:var(--primary,#409eff);cursor:pointer;font-size:12px;margin-right:10px;display:inline-flex;align-items:center;gap:2px}
 .qt-link.danger{color:#f56c6c}
 .qt-link:hover{text-decoration:underline}
+.row-actions{display:flex;flex-wrap:wrap;gap:6px 10px}
 .rs-form-body{padding:4px 2px 8px}
 .rs-check-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}
 .rs-form-fields{margin-top:0;display:flex;flex-direction:column;gap:0}
