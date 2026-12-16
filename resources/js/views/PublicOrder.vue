@@ -54,8 +54,9 @@
         <template #empty><el-empty description="暂无巡查记录" /></template>
       </el-table>
       <div class="po-pager">
-        <el-pagination background layout="total, prev, pager, next" :total="total"
-          :page-size="query.pageSize" :current-page="query.page"
+        <el-pagination background layout="total, sizes, prev, pager, next" :total="total"
+          :page-sizes="[10, 15, 20, 50]" :page-size="query.pageSize" :current-page="query.page"
+          @size-change="(s) => { query.pageSize = s; reloadFromStart(); }"
           @current-change="(p) => { query.page = p; load(); }" />
       </div>
     </div>

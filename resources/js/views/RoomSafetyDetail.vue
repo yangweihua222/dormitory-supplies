@@ -93,8 +93,9 @@
         <template #empty><el-empty description="该房间暂无检查记录" :image-size="60" /></template>
       </el-table>
       <div class="rs-pager">
-        <el-pagination background layout="total, prev, pager, next" :total="checkTotal"
-          :page-size="checkQuery.pageSize" :current-page="checkQuery.page"
+        <el-pagination background layout="total, sizes, prev, pager, next" :total="checkTotal"
+          :page-sizes="[10, 15, 20, 50]" :page-size="checkQuery.pageSize" :current-page="checkQuery.page"
+          @size-change="(s) => { checkQuery.pageSize = s; checkQuery.page = 1; loadChecks(); }"
           @current-change="(p) => { checkQuery.page = p; loadChecks(); }" />
       </div>
     </div>
