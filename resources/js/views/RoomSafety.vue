@@ -178,7 +178,7 @@
               <div class="hint">支持 jpg / png，最多 9 张</div>
             </el-form-item>
             <el-form-item label="状态" class="rs-field-status">
-              <el-select v-model="checkForm.rectify" placeholder="请选择" style="width:100%;max-width:260px">
+              <el-select v-model="checkForm.rectify" placeholder="请选择" style="width:100%">
                 <el-option label="已整改" value="done" />
                 <el-option label="未整改" value="pending" />
               </el-select>
@@ -519,7 +519,7 @@ onMounted(async () => {
 .qt-link:hover{text-decoration:underline}
 .rs-form-body{padding:4px 2px 8px}
 .rs-check-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}
-.rs-form-fields{margin-top:0;display:grid;grid-template-columns:1fr 1fr;gap:0 24px}
+.rs-form-fields{margin-top:0;display:flex;flex-direction:column;gap:0}
 :deep(.el-form-item){margin-bottom:14px}
 :deep(.el-form-item__label){font-weight:600;padding-bottom:6px}
 .rs-check-section{min-width:0}
@@ -529,8 +529,7 @@ onMounted(async () => {
 .rs-check-item:last-child{border-bottom:none}
 .rs-check-item:nth-child(odd){background:#fafbfc}
 .rs-check-item-label{color:var(--text-primary,#303133);line-height:1.3}
-.rs-field-status,.rs-field-image{margin-bottom:6px}
-:deep(.el-upload--picture-card),:deep(.el-upload-list--picture-card .el-upload-list__item){width:88px;height:88px;line-height:88px}
-.hint{font-size:11px;color:var(--text-muted);margin-top:2px}
+:deep(.el-upload--picture-card),:deep(.el-upload-list--picture-card .el-upload-list__item){width:108px;height:108px;line-height:108px}
+.hint{font-size:11px;color:var(--text-muted);margin-top:4px}
 @media(max-width:1000px){.rg-stats{grid-template-columns:repeat(2,1fr)}.rg-legend{margin-left:0}}
 </style>
