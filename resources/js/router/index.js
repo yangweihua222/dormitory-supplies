@@ -32,6 +32,7 @@ const routes = [
             { path: 'roomcard', name: 'card', component: () => import('../views/RoomCard.vue'), meta: { menu: 'card', title: '房卡借售' } },
             { path: 'repair', name: 'repair', component: () => import('../views/Repair.vue'), meta: { menu: 'repair', title: '报修管理' } },
             { path: 'safety', name: 'safety', component: () => import('../views/RoomSafety.vue'), meta: { menu: 'safety', title: '入室安全检查' } },
+            { path: 'room-safety-detail', name: 'room-safety-detail', component: () => import('../views/RoomSafetyDetail.vue'), meta: { perm: 'safety', title: '房间检查详情' } },
             { path: 'public-order', name: 'public-order', component: () => import('../views/PublicOrder.vue'), meta: { menu: 'public-order', title: '公共秩序' } },
             { path: 'volunteer', name: 'volunteer', component: () => import('../views/FireVolunteer.vue'), meta: { menu: 'volunteer', title: '消防志愿服务' } },
             { path: 'training', name: 'training', component: () => import('../views/FireTraining.vue'), meta: { menu: 'training', title: '消防培训' } },
