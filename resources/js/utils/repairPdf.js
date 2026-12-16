@@ -5,12 +5,12 @@ import { jsPDF } from 'jspdf';
  * 报修登记表单 PDF 导出（纯前端，服务器零依赖）。
  *
  * 甲方要求：导出的表格按「国际学生公寓报修登记表」表单样式呈现，
- * 表头 + 全边框 + 7 列，A4 横向可直接打印 / 另存 PDF。
+ * 表头 + 全边框 + 8 列（首列序号），A4 横向可直接打印 / 另存 PDF。
  *
  * 中文用 html2canvas 截图渲染（走浏览器系统字体），不依赖 jsPDF 字体嵌入。
  */
-const HEADERS = ['报修日期', '报修地点', '报修类别', '报修项目', '报修内容', '是否同意代修', '报修人联系方式'];
-const COL_WIDTHS = [92, 112, 82, 132, 300, 96, 136]; // px，合计 950
+const HEADERS = ['序号', '报修日期', '报修地点', '报修类别', '报修项目', '报修内容', '是否同意代修', '报修人联系方式'];
+const COL_WIDTHS = [50, 92, 112, 82, 132, 250, 96, 136]; // px，合计 950
 
 /** 构造离屏表单 DOM */
 function buildForm(rows) {
@@ -56,14 +56,14 @@ function buildForm(rows) {
         tr.appendChild(td);
         tbody.appendChild(tr);
     } else {
-        rows.forEach((r) => {
+        rows.forEach((r, rowIdx) => {
             const tr = document.createElement('tr');
-            [r.report_date, r.location, r.category, r.sub_category, r.description, r.agree, r.contact]
+            [rowIdx + 1, r.report_date, r.location, r.category, r.sub_category, r.description, r.agree, r.contact]
                 .forEach((v, i) => {
                     const td = document.createElement('td');
                     td.textContent = v ?? '';
                     // 报修内容左对齐更好读，其余居中
-                    td.style.cssText = `${cellStyle}text-align:${i === 4 ? 'left' : 'center'};`;
+                    td.style.cssText = `${cellStyle}text-align:${i === 5 ? 'left' : 'center'};`;
                     tr.appendChild(td);
                 });
             tbody.appendChild(tr);
@@ -77,7 +77,7 @@ function buildForm(rows) {
 
 /**
  * 生成并下载 PDF。
- * @param {Array} rows 7 列数据（report_date/location/category/sub_category/description/agree/contact）
+ * @param {Array} rows 数据行（report_date/location/category/sub_category/description/agree/contact；序号由前端按行序生成）
  * @param {string} filename 文件名（不含扩展名）
  */
 export async function exportRepairFormPdf(rows, filename = '国际学生公寓报修登记表') {
