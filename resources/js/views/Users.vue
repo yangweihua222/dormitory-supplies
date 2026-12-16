@@ -45,16 +45,18 @@
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" width="150" />
         <el-table-column prop="updated_at" label="修改时间" width="150" />
-        <el-table-column label="操作" width="130" fixed="right">
+        <el-table-column label="操作" width="170" fixed="right">
           <template #default="{ row }">
-            <template v-if="row.is_super">
-              <span class="qt-tag qt-tag-super">超级管理员</span>
-              <a v-if="row.id === auth.user?.id" class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-            </template>
-            <template v-else>
-              <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-              <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
-            </template>
+            <div class="row-actions">
+              <template v-if="row.is_super">
+                <span class="qt-tag qt-tag-super">超级管理员</span>
+                <a v-if="row.id === auth.user?.id" class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+              </template>
+              <template v-else>
+                <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+                <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+              </template>
+            </div>
           </template>
         </el-table-column>
         <template #empty><el-empty description="暂无用户" /></template>
@@ -312,3 +314,8 @@ onMounted(async () => {
     }
 });
 </script>
+
+<style scoped>
+.row-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:10px}
+.row-actions .qt-link{margin-right:0;white-space:nowrap}
+</style>
