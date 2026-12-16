@@ -26,6 +26,7 @@
 
     <div class="qt-table-wrap">
       <el-table :data="rows" v-loading="loading" style="width:100%">
+        <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
         <el-table-column prop="student_name" label="学生姓名" min-width="110" />
         <el-table-column prop="student_no" label="学号" min-width="130" />
         <el-table-column prop="grade" label="年级" min-width="90">
@@ -41,10 +42,12 @@
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" min-width="150" />
         <el-table-column prop="updated_at" label="修改时间" min-width="150" />
-        <el-table-column label="操作" width="130" fixed="right">
+        <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }">
-            <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-            <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+            <div class="row-actions">
+              <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+              <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+            </div>
           </template>
         </el-table-column>
         <template #empty><el-empty description="暂无消防志愿服务记录" /></template>
@@ -290,4 +293,6 @@ onMounted(async () => {
     line-height: 1.6;
     padding: 0 0 4px 100px;
 }
+.row-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:10px}
+.row-actions .qt-link{margin-right:0;white-space:nowrap}
 </style>
