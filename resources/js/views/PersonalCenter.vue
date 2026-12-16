@@ -116,13 +116,11 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref, watch } from 'vue';
+import { onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
 import http from '../api';
 
-const props = defineProps({ refreshToken: { type: Number, default: 0 } });
-const emit = defineEmits(['changed']);
 const center = ref({ work: {}, attendance: {}, week_schedules: [] });
 const memos = ref([]), summaries = ref([]), saving = ref(false);
 const memoDialog = ref(false), summaryDialog = ref(false);
@@ -146,7 +144,7 @@ function openMemoDetail(m) { currentMemo.value = { ...m }; memoDetailVisible.val
 async function saveMemo() {
   if (!await memoRef.value?.validate().catch(() => false)) return;
   saving.value = true;
-  try { const res = memoForm.id ? await http.put(`/me/memos/${memoForm.id}`, memoForm) : await http.post('/me/memos', memoForm); if (res.code === 0) { ElMessage.success('已保存'); memoForm.visible = false; await loadAll(); emit('changed'); } } finally { saving.value = false; }
+  try { const res = memoForm.id ? await http.put(`/me/memos/${memoForm.id}`, memoForm) : await http.post('/me/memos', memoForm); if (res.code === 0) { ElMessage.success('已保存'); memoForm.visible = false; await loadAll(); } } finally { saving.value = false; }
 }
 async function removeMemo(m) { if (!await ElMessageBox.confirm(`确定删除备忘录“${m.title}”？`, '提示', { type: 'warning' }).then(() => true).catch(() => false)) return; const res = await http.delete(`/me/memos/${m.id}`); if (res.code === 0) { ElMessage.success('已删除'); await loadAll(); } }
 function openSummary(s = null) { Object.assign(summaryForm, emptySummary(), s ? { ...s, file: null, file_name: '' } : {}, { visible: true }); }
@@ -179,12 +177,11 @@ async function fileAction(s, download) {
   if (!download && isPdf) { window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 60000); return; }
   const a = document.createElement('a'); a.href = url; a.download = s.attachment?.original_name || s.title; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-watch(() => props.refreshToken, () => loadAll());
 onMounted(loadAll);
 </script>
 
 <style scoped>
-.personal-center { display: flex; flex-direction: column; gap: 16px; margin-top: 28px; }
+.personal-center { display: flex; flex-direction: column; gap: 16px; padding: 14px 20px 20px; }
 .pc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(220px, auto)); gap: 16px; align-items: stretch; }
 .pc-card { min-width: 0; padding: 20px; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, .04); }
 .pc-work { grid-row: span 2; display: flex; flex-direction: column; }

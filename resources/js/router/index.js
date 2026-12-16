@@ -15,6 +15,8 @@ const routes = [
         children: [
             { path: '', redirect: '/dashboard' },
             { path: 'dashboard', name: 'dashboard', component: () => import('../views/Dashboard.vue'), meta: { menu: 'dashboard', title: '工作台' } },
+            // 个人中心：所有登录人可见，不挂业务菜单权限（不设 meta.menu，守卫不拦截）
+            { path: 'personal-center', name: 'personal-center', component: () => import('../views/PersonalCenter.vue'), meta: { title: '个人中心' } },
             { path: 'users', name: 'user', component: () => import('../views/Users.vue'), meta: { menu: 'user', title: '用户管理' } },
             { path: 'attendance', name: 'attendance', component: () => import('../views/Attendance.vue'), meta: { menu: 'attendance', title: '考勤统计' } },
             { path: 'shift', name: 'shift', component: () => import('../views/Shift.vue'), meta: { menu: 'shift', title: '班次管理' } },

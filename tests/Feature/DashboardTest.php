@@ -278,4 +278,21 @@ class DashboardTest extends TestCase
         $this->assertLessThanOrEqual(100, $rate, '完成率不得 >100%');
         $this->assertSame(100, $rate);
     }
+
+    /** 侧边栏角标数据源：/api/me 的 pending_counts 与 /dashboard 角标同一口径（共享 MenuBadgeService） */
+    public function test_me_exposes_pending_counts_for_sidebar_badges(): void
+    {
+        $admin = $this->adminUser();
+        $this->createTodo(TodoType::HANDOVER, ['source_type' => Accommodation::class, 'source_id' => 1]);
+        $this->createTodo(TodoType::HANDOVER, ['source_type' => Todo::class, 'source_id' => 2]); // 非住宿交接不计
+        $this->createTodo(TodoType::CARD_RETURN);
+        $this->createTodo(TodoType::REPAIR);
+        $this->createTodo(TodoType::REPAIR, ['status' => TodoStatus::COMPLETED, 'completed_at' => now()]);
+        $this->createTodo(TodoType::SCRAP); // 物资未开放，不挂角标
+
+        $this->actingAs($admin)->getJson('/api/me')->assertOk()
+            ->assertJsonPath('data.pending_counts.accommodation', 1)
+            ->assertJsonPath('data.pending_counts.card', 1)
+            ->assertJsonPath('data.pending_counts.repair', 1);
+    }
 }

@@ -1,14 +1,5 @@
 <template>
   <div class="qt-page">
-    <!-- 快速入口 -->
-    <div class="qe-grid">
-      <div v-for="m in quickEntries" :key="m.key" class="qe-card" @click="$router.push(menuPath(m.key))">
-        <QtIcon :name="m.icon" :size="22" />
-        <span>{{ m.label }}</span>
-        <span v-if="m.pending_count > 0" class="qe-badge">{{ m.pending_count > 99 ? '99+' : m.pending_count }}</span>
-      </div>
-    </div>
-
     <!-- 签到打卡 + 待办事项 + 通知公告 -->
     <div class="dashboard-row" :class="{ 'is-loading': !loaded }">
       <!-- 签到打卡 -->
@@ -156,8 +147,6 @@
       </div>
     </div>
 
-    <PersonalCenter :refresh-token="centerRefreshToken" @changed="refreshQuickEntryCounts" />
-
     <el-dialog v-model="noticeVisible" title="公告详情" width="760px" destroy-on-close class="nt-detail-dialog">
       <template v-if="currentNotice">
         <div class="nt-detail-banner">
@@ -244,11 +233,8 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { useAuthStore } from '../stores/auth';
-import { menuPath } from '../router';
 import QtIcon from '../components/QtIcon.vue';
-import PersonalCenter from './PersonalCenter.vue';
 import http from '../api';
-import { isMenuDisabled } from '../config/menus';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -267,20 +253,14 @@ function onTodoClick(t) {
 const dashboard = ref({
     date: '',
     weekday: '',
-    quick_entries: [],
     sign_info: {},
     duty_users: [],
     todos: { list: [], pending: 0, done: 0, total: 0, rate: 0, month_handover: 0 },
 });
 
 const todos = computed(() => dashboard.value.todos || { list: [], pending: 0, done: 0, total: 0, rate: 0, month_handover: 0, page: 1, pages: 1, size: 10 });
-// 快捷入口的 label/icon 以 menus 表为准（后端已按表下发，前端再用 auth.menuMap 覆盖兜底，避免缓存旧数据）
-const quickEntries = computed(() => (dashboard.value.quick_entries || [])
-    .filter((e) => !isMenuDisabled(e.key))
-    .map((e) => ({ ...e, label: auth.menuMap[e.key]?.label || e.label, icon: auth.menuMap[e.key]?.icon || e.icon })));
 
 const currentTime = ref('');
-const centerRefreshToken = ref(0);
 const notices = ref([]);
 const noticeVisible = ref(false);
 const currentNotice = ref({});
@@ -495,26 +475,14 @@ async function onSignOut() {
     }
 }
 
-/** 完成待办后只刷新快捷入口角标，保留当前待办列表与分页状态。 */
-async function refreshQuickEntryCounts() {
-    try {
-        const res = await http.get('/dashboard');
-        if (res.code === 0) {
-            dashboard.value.quick_entries = res.data.quick_entries || [];
-        }
-    } catch (e) {
-        // error handled by interceptor
-    }
-}
-
 async function completeTodo(id) {
     try {
         const res = await http.post(`/todos/${id}/complete`);
         if (res.code === 0) {
             ElMessage.success('完成成功');
             await loadTodos(todos.value.page || 1);
-            await refreshQuickEntryCounts();
-            centerRefreshToken.value++;
+            // 角标已移到侧边栏导航，走全局刷新（不影响当前列表与分页）
+            await auth.refreshPendingCounts();
         }
     } catch (e) {
         // handled by interceptor
@@ -530,8 +498,7 @@ async function completeAll() {
         if (res.code === 0) {
             ElMessage.success('一键完成成功');
             await loadTodos(todos.value.page || 1);
-            await refreshQuickEntryCounts();
-            centerRefreshToken.value++;
+            await auth.refreshPendingCounts();
         }
     } catch (e) {
         // handled by interceptor
@@ -571,38 +538,6 @@ onUnmounted(() => {
     overflow-x: hidden;
     scrollbar-gutter: stable;
     padding-right: 2px;
-}
-
-/* 快速入口：原型 7 列 */
-.qe-grid {
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 10px;
-    margin-bottom: 14px;
-    min-height: 82px; /* 数据到位前先占位，避免签到卡被顶下来产生位移 */
-}
-.qe-card {
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 8px;
-    padding: 16px 6px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 13px;
-    transition: all .15s;
-    background: #fff;
-    color: var(--primary);
-    min-height: 82px;
-}
-.qe-card:hover { border-color: var(--primary); background: var(--primary-bg); }
-.qe-card span { color: var(--text); }
-.qe-card { position: relative; }
-.qe-badge {
-    position: absolute; top: 6px; right: 6px;
-    min-width: 18px; height: 18px; padding: 0 5px;
-    display: inline-flex; align-items: center; justify-content: center;
-    border-radius: 9px; background: var(--danger, #f56c6c); color: #fff !important;
-    font-size: 11px; line-height: 1; font-weight: 600;
 }
 
 /* 左右两卡 */

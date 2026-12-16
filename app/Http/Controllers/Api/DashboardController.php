@@ -5,12 +5,12 @@ namespace App\Http\Controllers\Api;
 use App\Enums\TodoStatus;
 use App\Enums\TodoType;
 use App\Http\Controllers\Controller;
-use App\Models\Accommodation;
 use App\Models\AttendanceRecord;
 use App\Models\Menu;
 use App\Models\Schedule;
 use App\Models\Todo;
 use App\Models\User;
+use App\Services\MenuBadgeService;
 use App\Support\ApiResponse;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -27,7 +27,8 @@ class DashboardController extends Controller
         $today = Carbon::today();
 
         // 1. 快速入口：按权限过滤的全部菜单项，并挂载当前可见的未完成待办数量
-        $pendingCounts = $this->pendingTodoCounts($user);
+        //    角标统计已抽到 MenuBadgeService，与 /api/me 共用同一口径
+        $pendingCounts = MenuBadgeService::counts($user);
         $quickEntries = $this->quickEntries($user, $pendingCounts);
 
         // 2. 今日排班与签到状态
@@ -53,38 +54,7 @@ class DashboardController extends Controller
         ]);
     }
 
-    /**
-     * 快捷入口：是否展示、顺序、名称和图标均由 menus 表控制，
-     * is_quick_entry=true 且当前用户有该菜单权限时才展示。
-     */
-
-    /** 快捷入口待办角标：复用待办流的可见范围，仅统计未完成；交接按来源模块归类。 */
-    private function pendingTodoCounts(User $user): array
-    {
-        $counts = Todo::query()
-            ->visibleTo($user)
-            ->where('status', TodoStatus::PENDING)
-            ->where(function ($q) {
-                $q->where(function ($repair) {
-                    $repair->where('type', TodoType::REPAIR)
-                        ->orWhere('type', TodoType::CARD_RETURN);
-                })
-                    ->orWhere(function ($handover) {
-                        $handover->where('type', TodoType::HANDOVER)
-                            ->where('source_type', Accommodation::class);
-                    });
-            })
-            ->selectRaw('type, COUNT(*) as aggregate')
-            ->groupBy('type')
-            ->pluck('aggregate', 'type');
-
-        return [
-            'accommodation' => (int) $counts->get(TodoType::HANDOVER->value, 0),
-            'card' => (int) $counts->get(TodoType::CARD_RETURN->value, 0),
-            'repair' => (int) $counts->get(TodoType::REPAIR->value, 0),
-        ];
-    }
-
+    /** 快捷入口：是否展示、顺序、名称和图标均由 menus 表控制（保留字段，供历史验收兼容） */
     private function quickEntries(User $user, array $pendingCounts): array
     {
         $keys = $user->menuKeys();

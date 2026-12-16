@@ -13,6 +13,7 @@
             <router-link class="qt-menu-item"
               :class="{ active: activeKey === item.key }" :to="menuPath(item.key)" @click="onNavClick">
               <QtIcon :name="item.icon" :size="16" /><span v-show="!collapsed">{{ item.label }}</span>
+              <span v-if="badgeOf(item.key) > 0" class="qt-menu-badge">{{ badgeOf(item.key) > 99 ? '99+' : badgeOf(item.key) }}</span>
             </router-link>
           </el-tooltip>
 
@@ -29,6 +30,7 @@
                 <router-link class="qt-menu-item"
                   :class="{ active: activeKey === c.key }" :to="menuPath(c.key)" @click="onNavClick">
                   <QtIcon :name="c.icon" :size="15" /><span v-show="!collapsed">{{ c.label }}</span>
+                  <span v-if="badgeOf(c.key) > 0" class="qt-menu-badge">{{ badgeOf(c.key) > 99 ? '99+' : badgeOf(c.key) }}</span>
                 </router-link>
               </el-tooltip>
             </div>
@@ -49,6 +51,9 @@
           <span class="qt-topbar-title">{{ pageTitle }}</span>
         </div>
         <div class="qt-topbar-right">
+          <router-link class="qt-topbar-center" :class="{ active: route.name === 'personal-center' }" to="/personal-center">
+            <QtIcon name="user" :size="14" /> 个人中心
+          </router-link>
           <el-dropdown trigger="click" @command="handleCommand">
             <div class="qt-user-trigger">
               <div class="qt-user-avatar"><QtIcon name="user" :size="14" /></div>
@@ -137,6 +142,11 @@ const visibleMenu = computed(() =>
 /** 当前激活菜单 key（/users → user；/m/:key → key） */
 const activeKey = computed(() => route.meta.menu || route.params.key || '');
 
+/** 菜单项角标数：仅住宿办理/房卡借售/报修管理挂未完成待办数（来自 /api/me，全局共享） */
+function badgeOf(key) {
+    return Number(auth.pendingCounts?.[key] || 0);
+}
+
 /** 顶部栏页面标题（/m/:key 占位页从 MENU_TREE 取 label） */
 const pageTitle = computed(() => {
     if (route.meta.title) return route.meta.title;
@@ -159,6 +169,30 @@ async function handleCommand(cmd) {
 </script>
 
 <style scoped>
+/* 菜单数字角标（挂在菜单项右侧；折叠态定位到图标右上角） */
+.qt-menu-item { position: relative; }
+.qt-menu-badge {
+  position: absolute; top: 4px; right: 8px;
+  min-width: 17px; height: 17px; padding: 0 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 9px; background: #f56c6c; color: #fff;
+  font-size: 11px; line-height: 1; font-weight: 600;
+}
+.qt-sidebar.collapsed .qt-menu-badge { top: 2px; right: 2px; min-width: 15px; height: 15px; font-size: 10px; }
+
+/* 顶部栏右侧：个人中心入口 + 账号下拉 */
+.qt-topbar-right { display: flex; align-items: center; }
+
+/* 顶部栏个人中心入口 */
+.qt-topbar-center {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 6px 10px; margin-right: 6px;
+  border-radius: 4px; font-size: 14px; color: var(--text);
+  transition: background .15s, color .15s;
+}
+.qt-topbar-center:hover { background: #f5f7fa; color: var(--primary); }
+.qt-topbar-center.active { color: var(--primary); background: var(--primary-bg); }
+
 /* 顶部栏账号下拉触发 */
 .qt-user-trigger {
   display: flex; align-items: center; gap: 8px; cursor: pointer;
