@@ -148,61 +148,19 @@
 
     <!-- 新增 / 编辑检查 -->
     <el-dialog v-model="checkDialog.visible" :title="checkDialog.isEdit ? '编辑检查' : '新增检查'"
-      width="760px" top="4vh" :close-on-click-modal="false" destroy-on-close>
-      <el-form ref="checkFormRef" :model="checkForm" :rules="checkRules" label-width="120px">
-        <div class="form-grid-2">
-          <el-form-item label="房间号">
-            <el-input :value="bedsInfo.room_no" disabled />
-          </el-form-item>
-          <el-form-item label="检查日期" prop="check_date">
-            <el-date-picker v-model="checkForm.check_date" type="date" value-format="YYYY-MM-DD" placeholder="请选择" style="width:100%" />
-          </el-form-item>
-        </div>
-        <el-form-item label="检查人员" prop="inspector_ids">
-          <el-select v-model="checkForm.inspector_ids" multiple collapse-tags collapse-tags-tooltip
-            placeholder="可多选" style="width:100%">
-            <el-option v-for="u in users" :key="u.id" :label="u.name" :value="u.id" />
-          </el-select>
-        </el-form-item>
-
-        <div class="check-list-title">用电安全检查</div>
-        <div class="check-list">
-          <div v-for="it in electricItems" :key="it.key" class="check-row">
-            <span class="check-label">{{ it.label }}</span>
-            <el-radio-group v-model="checkForm[it.key]">
-              <el-radio :value="true">是</el-radio>
-              <el-radio :value="false">否</el-radio>
-            </el-radio-group>
+      width="720px" top="5vh" :close-on-click-modal="false" destroy-on-close>
+      <el-form ref="checkFormRef" :model="checkForm" :rules="checkRules" label-width="92px">
+        <div v-for="sec in checkSections" :key="sec.title" class="rs-check-section">
+          <div class="rs-check-sec-title">{{ sec.title }}</div>
+          <div class="rs-check-items">
+            <div v-for="it in sec.items" :key="it.key" class="rs-check-item">
+              <span class="rs-check-item-label">{{ it.label }}</span>
+              <el-checkbox v-model="checkForm[it.key]" />
+            </div>
           </div>
         </div>
 
-        <div class="check-list-title">违规电器</div>
-        <div class="check-list">
-          <div class="check-row">
-            <span class="check-label">使用大于或等于1000瓦的电器设备</span>
-            <el-radio-group v-model="checkForm.high_wattage">
-              <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
-            </el-radio-group>
-          </div>
-          <div class="check-row">
-            <span class="check-label">其他</span>
-            <el-radio-group v-model="checkForm.other_appliance">
-              <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
-            </el-radio-group>
-          </div>
-        </div>
-
-        <div class="check-list-title">安全隐患</div>
-        <div class="check-list">
-          <div v-for="it in hazardItems" :key="it.key" class="check-row">
-            <span class="check-label">{{ it.label }}</span>
-            <el-radio-group v-model="checkForm[it.key]">
-              <el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio>
-            </el-radio-group>
-          </div>
-        </div>
-
-        <el-form-item label="图片" style="margin-top:12px">
+        <el-form-item label="图片" style="margin-top:14px">
           <el-upload list-type="picture-card" :file-list="fileList" :http-request="uploadImage"
             :on-remove="removeImage" accept="image/jpeg,image/png">
             <QtIcon name="plus" :size="16" />
@@ -217,8 +175,8 @@
         </el-form-item>
         <el-form-item label="状态">
           <el-radio-group v-model="checkForm.rectify">
-            <el-radio value="done">已整改</el-radio>
-            <el-radio value="pending">未整改</el-radio>
+            <el-radio-button value="done">已整改</el-radio-button>
+            <el-radio-button value="pending">未整改</el-radio-button>
           </el-radio-group>
         </el-form-item>
       </el-form>
@@ -362,6 +320,14 @@ const checkFormRef = ref();
 const users = ref([]);
 const fileList = ref([]);
 const checkForm = reactive({});
+const checkSections = [
+  { title: '用电安全检查', items: electricItems },
+  { title: '违规电器', items: [
+    { key: 'high_wattage', label: '使用大于或等于1000瓦的电器设备' },
+    { key: 'other_appliance', label: '其他' },
+  ] },
+  { title: '安全隐患', items: hazardItems },
+];
 
 function blankCheck() {
   const f = {
@@ -373,10 +339,7 @@ function blankCheck() {
   hazardItems.forEach((it) => { f[it.key] = false; });
   return f;
 }
-const checkRules = {
-  check_date: [{ required: true, message: '请选择检查日期', trigger: 'change' }],
-  inspector_ids: [{ required: true, type: 'array', min: 1, message: '请选择检查人员', trigger: 'change' }],
-};
+const checkRules = {};
 
 function today() {
   const d = new Date();
@@ -395,8 +358,8 @@ async function openCheckEdit(row) {
   const res = await safetyApi.roomShow(row.id);
   const d = res.data || row;
   const f = blankCheck();
-  f.check_date = d.check_date;
-  f.inspector_ids = d.inspector_ids || [];
+  f.check_date = d.check_date || today();
+  f.inspector_ids = d.inspector_ids?.length ? d.inspector_ids : (auth.user?.id ? [auth.user.id] : []);
   f.high_wattage = !!d.high_wattage;
   f.other_appliance = !!d.other_appliance;
   f.remark = d.remark || '';
@@ -415,11 +378,14 @@ async function openCheckEdit(row) {
 
 async function onSaveCheck() {
   await checkFormRef.value.validate();
+  const sysDate = checkForm.check_date || today();
+  const sysInspectors = checkForm.inspector_ids?.length ? checkForm.inspector_ids : (auth.user?.id ? [auth.user.id] : []);
+  if (!sysInspectors.length) { ElMessage.error('未获取到当前登录人，无法保存'); return; }
   const payload = {
     category: 'dorm_fire',
-    check_date: checkForm.check_date,
+    check_date: sysDate,
     room_id: bedsInfo.room_id,
-    inspector_ids: checkForm.inspector_ids,
+    inspector_ids: sysInspectors,
     high_wattage: !!checkForm.high_wattage,
     other_appliance: !!checkForm.other_appliance,
     remark: checkForm.remark || null,
@@ -540,11 +506,13 @@ onMounted(async () => {
 .qt-link{color:var(--primary,#409eff);cursor:pointer;font-size:12px;margin-right:10px}
 .qt-link.danger{color:#f56c6c}
 .qt-link:hover{text-decoration:underline}
-.form-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
-.check-list-title{font-size:13px;font-weight:700;color:var(--text-primary,#303133);margin:14px 0 6px;padding-left:8px;border-left:3px solid var(--primary,#409eff)}
-.check-list{border:1px solid var(--line,#ebeef5);border-radius:6px;padding:6px 12px;background:#fafafa}
-.check-row{display:flex;align-items:center;justify-content:space-between;min-height:34px;font-size:13px}
-.check-label{color:var(--text-primary,#303133)}
+.rs-check-section{margin-bottom:14px}
+.rs-check-sec-title{font-size:13px;font-weight:700;color:var(--text-primary,#303133);padding-left:9px;border-left:3px solid var(--primary,#409eff);margin-bottom:8px;line-height:1.2}
+.rs-check-items{border:1px solid var(--line,#ebeef5);border-radius:8px;overflow:hidden;background:#fff}
+.rs-check-item{display:flex;align-items:center;justify-content:space-between;min-height:38px;padding:0 14px;font-size:13px;border-bottom:1px solid var(--line,#ebeef5)}
+.rs-check-item:last-child{border-bottom:none}
+.rs-check-item:nth-child(odd){background:#fafbfc}
+.rs-check-item-label{color:var(--text-primary,#303133)}
 .hint{font-size:11px;color:var(--text-muted);margin-top:4px}
 @media(max-width:1000px){.rg-stats{grid-template-columns:repeat(2,1fr)}.rg-legend{margin-left:0}}
 </style>
