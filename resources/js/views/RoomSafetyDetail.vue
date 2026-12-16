@@ -51,7 +51,6 @@
             <el-option label="已整改" value="done" />
             <el-option label="未整改" value="pending" />
           </el-select>
-          <el-input v-model.trim="checkQuery.keyword" placeholder="关键字" clearable style="width:150px" @keyup.enter="loadChecks" />
           <el-button type="primary" @click="loadChecks"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
         </div>
       </div>
@@ -102,16 +101,16 @@
 
     <!-- 新增 / 编辑检查 -->
     <el-dialog v-model="checkDialog.visible" :title="checkDialog.isEdit ? '编辑检查' : '新增检查'"
-      width="960px" top="5vh" :close-on-click-modal="false" destroy-on-close append-to-body>
+      width="760px" top="2vh" :close-on-click-modal="false" destroy-on-close append-to-body>
       <div class="rs-form-body">
         <el-form ref="checkFormRef" :model="checkForm" :rules="checkRules" label-position="top">
           <div class="rs-check-groups">
             <div v-for="sec in checkSections" :key="sec.title" class="rs-check-section">
               <div class="rs-check-sec-title">{{ sec.title }}</div>
               <div class="rs-check-items">
-                <div v-for="it in sec.items" :key="it.key" class="rs-check-item">
-                  <span class="rs-check-item-label">{{ it.label }}</span>
+                <div v-for="it in sec.items" :key="it.key" class="rs-check-item rs-check-item-form">
                   <el-checkbox v-model="checkForm[it.key]" />
+                  <span class="rs-check-item-label">{{ it.label }}</span>
                 </div>
               </div>
             </div>
@@ -254,7 +253,7 @@ const accDialogs = ref();
 function openPersonShow(student) { accDialogs.value.openDetail(student); }
 
 // ---------- 检查记录列表 ----------
-const checkQuery = reactive({ date: '', rectify: '', keyword: '', page: 1, pageSize: 10 });
+const checkQuery = reactive({ date: '', rectify: '', page: 1, pageSize: 10 });
 const checkRows = ref([]);
 const checkTotal = ref(0);
 const checkLoading = ref(false);
@@ -266,7 +265,6 @@ async function loadChecks() {
     const params = { room_id: bedsInfo.room_id, page: checkQuery.page, pageSize: checkQuery.pageSize };
     if (checkQuery.date) params.date = checkQuery.date;
     if (checkQuery.rectify) params.rectify = checkQuery.rectify;
-    if (checkQuery.keyword) params.keyword = checkQuery.keyword;
     const res = await safetyApi.roomChecks(params);
     checkRows.value = res.data?.list || [];
     checkTotal.value = res.data?.total || 0;
@@ -456,7 +454,7 @@ onMounted(() => {
 .row-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:10px}
 .row-actions .qt-link{margin-right:0}
 .rs-form-body{padding:4px 2px 8px}
-.rs-check-groups{display:grid;grid-template-columns:1fr;gap:14px;margin-bottom:16px}
+.rs-check-groups{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:10px}
 .rs-detail-head{display:flex;flex-wrap:wrap;gap:8px 24px;padding:10px 14px;background:#f5f7fa;border-radius:8px;margin-bottom:16px;font-size:13px}
 .rs-detail-meta{color:var(--text-muted)}
 .rs-detail-meta b{color:var(--text-primary,#303133);font-weight:600;margin-left:4px}
@@ -464,15 +462,17 @@ onMounted(() => {
 .rs-detail-val.val-yes{color:#f56c6c;font-weight:600}
 .rs-detail-text{font-size:13px;color:var(--text-primary,#303133);white-space:pre-wrap;line-height:1.6}
 .rs-form-fields{margin-top:0;display:flex;flex-direction:column;gap:0}
-:deep(.el-form-item){margin-bottom:14px}
+:deep(.el-form-item){margin-bottom:9px}
+:deep(.el-textarea__inner){height:46px;padding:5px 8px}
 :deep(.el-form-item__label){font-weight:600;padding-bottom:6px}
 .rs-check-section{min-width:0}
-.rs-check-sec-title{font-size:13px;font-weight:700;color:var(--text-primary,#303133);padding-left:9px;border-left:3px solid var(--primary,#409eff);margin-bottom:8px;line-height:1.2}
+.rs-check-sec-title{font-size:13px;font-weight:700;color:var(--text-primary,#303133);padding-left:9px;border-left:3px solid var(--primary,#409eff);margin-bottom:5px;line-height:1.2}
 .rs-check-items{border:1px solid var(--line,#ebeef5);border-radius:8px;overflow:hidden;background:#fff}
-.rs-check-item{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:36px;padding:0 12px;font-size:12px;border-bottom:1px solid var(--line,#ebeef5)}
+.rs-check-item{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:30px;padding:0 10px;font-size:12px;border-bottom:1px solid var(--line,#ebeef5)}
+.rs-check-item-form{justify-content:flex-start;gap:9px}
 .rs-check-item:last-child{border-bottom:none}
 .rs-check-item:nth-child(odd){background:#fafbfc}
 .rs-check-item-label{color:var(--text-primary,#303133);line-height:1.3}
-:deep(.el-upload--picture-card),:deep(.el-upload-list--picture-card .el-upload-list__item){width:108px;height:108px;line-height:108px}
+:deep(.el-upload--picture-card),:deep(.el-upload-list--picture-card .el-upload-list__item){width:80px;height:80px;line-height:80px}
 .hint{font-size:11px;color:var(--text-muted);margin-top:4px}
 </style>
