@@ -146,9 +146,9 @@
       </div>
     </el-dialog>
 
-    <!-- 新增 / 编辑检查（全屏，打开时关闭底层房间详情） -->
+    <!-- 新增 / 编辑检查（普通弹窗，叠加在房间详情之上） -->
     <el-dialog v-model="checkDialog.visible" :title="checkDialog.isEdit ? '编辑检查' : '新增检查'"
-      fullscreen :close-on-click-modal="false" destroy-on-close @closed="onShowClosed">
+      width="760px" top="5vh" :close-on-click-modal="false" destroy-on-close append-to-body>
       <div class="rs-form-body">
         <el-form ref="checkFormRef" :model="checkForm" :rules="checkRules" label-position="top">
           <div v-for="sec in checkSections" :key="sec.title" class="rs-check-section">
@@ -190,8 +190,9 @@
       </template>
     </el-dialog>
 
-    <!-- 检查详情（只读） -->
-    <el-dialog v-model="showDialog.visible" title="检查详情" fullscreen destroy-on-close @closed="onShowClosed">
+    <!-- 检查详情（只读，普通弹窗叠加） -->
+    <el-dialog v-model="showDialog.visible" title="检查详情" width="700px" top="6vh"
+      destroy-on-close append-to-body>
       <div class="rs-form-body">
       <el-descriptions :column="1" border v-if="showRow">
         <el-descriptions-item label="检查日期">{{ showRow.check_date }}</el-descriptions-item>
@@ -357,7 +358,6 @@ async function openCreateCheck() {
   checkDialog.editId = null;
   Object.assign(checkForm, blankCheck());
   fileList.value = [];
-  bedsDialog.visible = false;
   checkDialog.visible = true;
 }
 
@@ -380,7 +380,6 @@ async function openCheckEdit(row) {
   checkDialog.editId = row.id;
   Object.assign(checkForm, f);
   fileList.value = (f.images || []).map((url, i) => ({ name: `图片${i + 1}`, url }));
-  bedsDialog.visible = false;
   checkDialog.visible = true;
 }
 
@@ -413,7 +412,6 @@ async function onSaveCheck() {
       ElMessage.success('已添加检查');
     }
     checkDialog.visible = false;
-    bedsDialog.visible = true;
     await loadChecks();
   } finally {
     checkDialog.saving = false;
@@ -427,8 +425,7 @@ async function onCheckDelete(row) {
   loadChecks();
 }
 
-function closeCheck() { checkDialog.visible = false; bedsDialog.visible = true; loadChecks(); }
-function onShowClosed() { bedsDialog.visible = true; }
+function closeCheck() { checkDialog.visible = false; loadChecks(); }
 
 // ---------- 检查详情 ----------
 const showDialog = reactive({ visible: false });
@@ -436,7 +433,6 @@ const showRow = ref(null);
 async function openCheckShow(row) {
   const res = await safetyApi.roomShow(row.id);
   showRow.value = res.data || row;
-  bedsDialog.visible = false;
   showDialog.visible = true;
 }
 
