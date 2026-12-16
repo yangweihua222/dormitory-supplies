@@ -148,9 +148,10 @@
 
     <!-- 新增 / 编辑检查（普通弹窗，叠加在房间详情之上） -->
     <el-dialog v-model="checkDialog.visible" :title="checkDialog.isEdit ? '编辑检查' : '新增检查'"
-      width="760px" top="5vh" :close-on-click-modal="false" destroy-on-close append-to-body>
+      width="960px" top="5vh" :close-on-click-modal="false" destroy-on-close append-to-body>
       <div class="rs-form-body">
         <el-form ref="checkFormRef" :model="checkForm" :rules="checkRules" label-position="top">
+          <div class="rs-check-groups">
           <div v-for="sec in checkSections" :key="sec.title" class="rs-check-section">
             <div class="rs-check-sec-title">{{ sec.title }}</div>
             <div class="rs-check-items">
@@ -160,23 +161,24 @@
               </div>
             </div>
           </div>
+          </div>
 
           <div class="rs-form-fields">
             <el-form-item label="隐患问题描述">
-              <el-input v-model.trim="checkForm.remark" type="textarea" :rows="3" placeholder="选填" />
+              <el-input v-model.trim="checkForm.remark" type="textarea" :rows="2" placeholder="选填" />
             </el-form-item>
             <el-form-item label="整改措施">
-              <el-input v-model.trim="checkForm.rectify_measure" type="textarea" :rows="3" placeholder="选填" />
+              <el-input v-model.trim="checkForm.rectify_measure" type="textarea" :rows="2" placeholder="选填" />
             </el-form-item>
-            <el-form-item label="现场图片">
+            <el-form-item label="现场图片" class="rs-field-image">
               <el-upload list-type="picture-card" :file-list="fileList" :http-request="uploadImage"
                 :on-remove="removeImage" accept="image/jpeg,image/png">
                 <QtIcon name="plus" :size="16" />
               </el-upload>
               <div class="hint">支持 jpg / png，最多 9 张</div>
             </el-form-item>
-            <el-form-item label="状态">
-              <el-select v-model="checkForm.rectify" placeholder="请选择" style="width:220px">
+            <el-form-item label="状态" class="rs-field-status">
+              <el-select v-model="checkForm.rectify" placeholder="请选择" style="width:100%;max-width:260px">
                 <el-option label="已整改" value="done" />
                 <el-option label="未整改" value="pending" />
               </el-select>
@@ -515,18 +517,20 @@ onMounted(async () => {
 .qt-link{color:var(--primary,#409eff);cursor:pointer;font-size:12px;margin-right:10px}
 .qt-link.danger{color:#f56c6c}
 .qt-link:hover{text-decoration:underline}
-.rs-form-body{max-width:880px;margin:0 auto;padding:8px 4px 24px}
-.rs-form-fields{margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:0 24px}
-.rs-form-fields .el-form-item:last-child{grid-column:1 / -1}
-:deep(.el-form-item){margin-bottom:18px}
+.rs-form-body{padding:4px 2px 8px}
+.rs-check-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.rs-form-fields{margin-top:0;display:grid;grid-template-columns:1fr 1fr;gap:0 24px}
+:deep(.el-form-item){margin-bottom:14px}
 :deep(.el-form-item__label){font-weight:600;padding-bottom:6px}
-.rs-check-section{margin-bottom:14px}
+.rs-check-section{min-width:0}
 .rs-check-sec-title{font-size:13px;font-weight:700;color:var(--text-primary,#303133);padding-left:9px;border-left:3px solid var(--primary,#409eff);margin-bottom:8px;line-height:1.2}
 .rs-check-items{border:1px solid var(--line,#ebeef5);border-radius:8px;overflow:hidden;background:#fff}
-.rs-check-item{display:flex;align-items:center;justify-content:space-between;min-height:38px;padding:0 14px;font-size:13px;border-bottom:1px solid var(--line,#ebeef5)}
+.rs-check-item{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:36px;padding:0 12px;font-size:12px;border-bottom:1px solid var(--line,#ebeef5)}
 .rs-check-item:last-child{border-bottom:none}
 .rs-check-item:nth-child(odd){background:#fafbfc}
-.rs-check-item-label{color:var(--text-primary,#303133)}
-.hint{font-size:11px;color:var(--text-muted);margin-top:4px}
+.rs-check-item-label{color:var(--text-primary,#303133);line-height:1.3}
+.rs-field-status,.rs-field-image{margin-bottom:6px}
+:deep(.el-upload--picture-card),:deep(.el-upload-list--picture-card .el-upload-list__item){width:88px;height:88px;line-height:88px}
+.hint{font-size:11px;color:var(--text-muted);margin-top:2px}
 @media(max-width:1000px){.rg-stats{grid-template-columns:repeat(2,1fr)}.rg-legend{margin-left:0}}
 </style>
