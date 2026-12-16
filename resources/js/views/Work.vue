@@ -160,9 +160,8 @@
           <div class="work-stats">
             <div class="stat-card"><div class="stat-num primary">{{ d.room_cards.borrow_count }}</div><div class="stat-label">借卡次数</div></div>
             <div class="stat-card"><div class="stat-num ok">{{ d.room_cards.resell_qty }}</div><div class="stat-label">售卡张数（代售）</div></div>
-            <div class="stat-card"><div class="stat-num warn">{{ d.room_cards.checkout_qty }}</div><div class="stat-label">退卡张数（退宿）</div></div>
           </div>
-          <div class="work-legend"><span>借卡按登记次数，售卡 / 退卡按登记张数汇总；按发生日期取 {{ year }} 年</span></div>
+          <div class="work-legend"><span>借卡按登记次数，售卡按登记张数汇总；按发生日期取 {{ year }} 年</span></div>
         </div>
       </div>
 
@@ -287,7 +286,7 @@ const d = reactive({
     duty: { month: '', total: 0, on_duty: 0, on_time: 0, leave: 0, duty_rate: 0, time_rate: 0, by_user: [] },
     handover_days: [],
     repair_by_category: [],
-    room_cards: { borrow_count: 0, resell_qty: 0, checkout_qty: 0 },
+    room_cards: { borrow_count: 0, resell_qty: 0 },
 });
 
 const repairColors = ['#409eff', '#67c23a', '#e6a23c', '#f56c6c', '#909399'];

@@ -165,7 +165,7 @@ class PersonalCenterController extends Controller
 
         if ($user->hasMenu('card')) {
             $metrics = [];
-            foreach (['borrow' => '借用', 'resell' => '代售', 'checkout' => '退宿'] as $type => $label) {
+            foreach (['borrow' => '借用', 'resell' => '代售'] as $type => $label) {
                 $base = \App\Models\RoomCard::where('created_by', $user->id)->where('type', $type)
                     ->whereBetween('created_at', [$monthStart, $end]);
                 $metrics[] = $metric($type, $label, (clone $base)->count());

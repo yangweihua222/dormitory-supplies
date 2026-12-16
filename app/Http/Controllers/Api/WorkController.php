@@ -204,14 +204,13 @@ class WorkController extends Controller
             'count' => (int) ($repairCounts[$c->value] ?? 0),
         ], RepairCategory::cases());
 
-        // —— 房卡统计（所选年度，按发生日期）：借卡按登记次数，售卡/退卡按张数（quantity）汇总 ——
+        // —— 房卡统计（所选年度，按发生日期）：借卡按登记次数，售卡按张数（quantity）汇总；退卡已下线不统计 ——
         $cardAgg = RoomCard::query()->whereYear('happened_at', $year)
             ->selectRaw('type, COUNT(*) cnt, COALESCE(SUM(quantity), 0) qty')
             ->groupBy('type')->get()->keyBy(fn ($r) => $r->type->value);
         $roomCards = [
             'borrow_count' => (int) ($cardAgg->get(RoomCardType::BORROW->value)?->cnt ?? 0),
             'resell_qty' => (int) ($cardAgg->get(RoomCardType::RESELL->value)?->qty ?? 0),
-            'checkout_qty' => (int) ($cardAgg->get(RoomCardType::CHECKOUT->value)?->qty ?? 0),
         ];
 
         return $this->ok([

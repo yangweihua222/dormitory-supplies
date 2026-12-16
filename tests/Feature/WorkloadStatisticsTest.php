@@ -129,7 +129,7 @@ class WorkloadStatisticsTest extends TestCase
             'visitor' => ['count' => 2],
             'work-record' => ['count' => 2],
             'accommodation' => ['arrange_checkin' => 1, 'checkin_complete' => 1, 'transfer' => 2, 'checkout' => 1, 'handover' => 2],
-            'card' => ['borrow' => 2, 'resell' => 1, 'checkout' => 1],
+            'card' => ['borrow' => 2, 'resell' => 1],
             'repair' => ['followed' => 1, 'completed' => 1],
         ], $this->metrics($response->json('data.work.modules')));
     }

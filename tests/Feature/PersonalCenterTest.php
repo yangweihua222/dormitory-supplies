@@ -76,7 +76,7 @@ class PersonalCenterTest extends TestCase
             ->assertJsonPath('data.work.modules.0.key', 'accommodation');
         $modules = collect($response->json('data.work.modules'))->keyBy('key');
         $this->assertSame([1, 1, 0, 0, 1], collect($modules['accommodation']['metrics'])->pluck('count')->all());
-        $this->assertSame([1, 1, 1], collect($modules['card']['metrics'])->pluck('count')->all());
+        $this->assertSame([1, 1], collect($modules['card']['metrics'])->pluck('count')->all());
         $this->assertSame([1, 1], collect($modules['repair']['metrics'])->pluck('count')->all());
         $this->assertNotEmpty($response->json('data.work.recent_activity'));
     }

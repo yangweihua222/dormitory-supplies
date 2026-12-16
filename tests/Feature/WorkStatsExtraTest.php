@@ -57,7 +57,7 @@ class WorkStatsExtraTest extends TestCase
         $this->assertSame(0, $rows['other']['count']);
     }
 
-    public function test_room_card_stats_use_count_for_borrow_and_quantity_sum_for_resell_checkout(): void
+    public function test_room_card_stats_use_count_for_borrow_and_quantity_sum_for_resell(): void
     {
         $admin = $this->adminUser();
         $y = (int) now()->format('Y');
@@ -66,16 +66,15 @@ class WorkStatsExtraTest extends TestCase
         $this->card("{$y}-02-01", 'borrow');
         $this->card("{$y}-02-02", 'resell', 3);
         $this->card("{$y}-03-01", 'resell', 2);
-        $this->card("{$y}-03-02", 'checkout', 4);
         $this->card(($y - 1).'-12-30', 'borrow'); // 上一年，不计入
-        $this->card("{$y}-04-01", 'checkout');   // 张数空，按 0 计
+        $this->card("{$y}-03-02", 'checkout', 4); // 退宿已下线，不计入统计
 
         $res = $this->actingAs($admin)->getJson('/api/work/stats', ['year' => $y]);
         $res->assertOk()->assertJsonPath('code', 0);
 
         $this->assertSame(2, $res->json('data.room_cards.borrow_count'), '借卡按登记次数，不按 quantity');
         $this->assertSame(5, $res->json('data.room_cards.resell_qty'), '售卡按 quantity 求和');
-        $this->assertSame(4, $res->json('data.room_cards.checkout_qty'), '退卡按 quantity 求和');
+        $this->assertArrayNotHasKey('checkout_qty', $res->json('data.room_cards'), '退卡统计已下线');
     }
 
     public function test_empty_year_returns_zero_stats(): void
@@ -88,6 +87,5 @@ class WorkStatsExtraTest extends TestCase
         $this->assertSame(0, collect($res->json('data.repair_by_category'))->sum('count'));
         $this->assertSame(0, $res->json('data.room_cards.borrow_count'));
         $this->assertSame(0, $res->json('data.room_cards.resell_qty'));
-        $this->assertSame(0, $res->json('data.room_cards.checkout_qty'));
     }
 }

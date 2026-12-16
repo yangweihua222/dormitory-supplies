@@ -3,7 +3,6 @@
     <el-tabs v-model="activeTab" class="card-tabs">
       <el-tab-pane label="借用" name="borrow" />
       <el-tab-pane label="代售" name="resell" />
-      <el-tab-pane label="退宿" name="checkout" />
     </el-tabs>
 
     <!-- 借用 -->
@@ -108,64 +107,9 @@
       </div>
     </template>
 
-    <!-- 退宿 -->
-    <template v-else>
-      <div class="qt-filter-bar">
-        <div class="qt-filter">
-          <span class="qt-filter-label">房间号</span>
-          <el-input v-model.trim="query.room_no" placeholder="请输入" clearable style="width:160px" @keyup.enter="search" />
-        </div>
-        <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
-        <el-button type="primary" style="margin-left:auto;" @click="openCreate">
-          <QtIcon name="plus" :size="13" />&nbsp;退宿登记
-        </el-button>
-      </div>
-
-      <div class="qt-table-wrap">
-        <el-table :data="rows" v-loading="loading" style="width:100%">
-          <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
-          <el-table-column prop="happened_at" label="日期" min-width="120" />
-          <el-table-column prop="room_no" label="房间号" min-width="150" />
-          <el-table-column prop="student_no" label="学号" min-width="150" />
-          <el-table-column prop="quantity" label="数量" min-width="100" />
-          <el-table-column label="房卡交回情况" min-width="130">
-            <template #default="{ row }">
-              <el-tag :type="row.is_returned ? 'success' : 'warning'" disable-transitions>{{ row.is_returned_label }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="卡状态" min-width="120">
-            <template #default="{ row }">
-              <el-tag :type="row.card_status === 'disabled' ? 'info' : 'warning'" disable-transitions>{{ row.card_status_label }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="created_at" label="创建时间" min-width="150" />
-          <el-table-column prop="updated_at" label="修改时间" min-width="150" />
-          <el-table-column label="操作" width="130" fixed="right">
-            <template #default="{ row }">
-              <div class="row-actions">
-                <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-                <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
-              </div>
-            </template>
-          </el-table-column>
-          <template #empty><el-empty description="暂无退宿房卡记录" /></template>
-        </el-table>
-        <div style="display:flex;justify-content:flex-end;margin-top:14px;">
-          <el-pagination background layout="total, sizes, prev, pager, next" :page-sizes="[10, 15, 20, 30]" :total="total"
-            :page-size="query.pageSize" :current-page="query.page"
-            @size-change="(size) => { query.pageSize = size; query.page = 1; load(1); }" @current-change="(p) => load(p)" />
-        </div>
-      </div>
-    </template>
-
-    <!-- 登记弹窗（原型：弹窗内带 借用/代售/退宿 三个 tab） -->
+    <!-- 登记弹窗：类型由列表当前 tab 决定，弹窗内不再切换；借用/代售表单字段按 formTab 渲染 -->
     <el-dialog v-model="dialog.visible" :title="dialogTitle" width="560px"
       :close-on-click-modal="false" destroy-on-close>
-      <el-tabs v-model="formTab" class="dialog-tabs">
-        <el-tab-pane label="借用" name="borrow" />
-        <el-tab-pane label="代售" name="resell" />
-        <el-tab-pane label="退宿" name="checkout" />
-      </el-tabs>
       <el-form ref="formRef" class="card-record-form" :model="form" :rules="rules" label-width="120px" label-position="left">
         <el-form-item label="日期" prop="happened_at">
           <el-date-picker v-model="form.happened_at" type="date" value-format="YYYY-MM-DD"
@@ -189,7 +133,7 @@
           <el-input v-model.trim="form.name" placeholder="请输入借卡人姓名" />
         </el-form-item>
 
-        <el-form-item v-if="formTab !== 'checkout'" label="联系方式" prop="contact">
+        <el-form-item label="联系方式" prop="contact">
           <el-input v-model.trim="form.contact" placeholder="请输入手机号" />
         </el-form-item>
 
@@ -220,12 +164,6 @@
           </div>
         </el-form-item>
 
-        <el-form-item v-if="formTab === 'checkout'" label="卡状态" prop="card_status">
-          <el-radio-group v-model="form.card_status">
-            <el-radio value="disabled">停用</el-radio>
-            <el-radio value="active">未停用</el-radio>
-          </el-radio-group>
-        </el-form-item>
       </el-form>
 
       <template #footer>
@@ -333,7 +271,8 @@ function openCreate() {
 function openEdit(row) {
     dialog.isEdit = true;
     dialog.editId = row.id;
-    formTab.value = row.type || activeTab.value;
+    // 退宿已从入口移除；历史数据若异常带入，归入借用，避免表单字段错乱
+    formTab.value = (row.type === 'borrow' || row.type === 'resell') ? row.type : activeTab.value;
     Object.assign(form, {
         happened_at: row.happened_at,
         room_id: row.room_id,
