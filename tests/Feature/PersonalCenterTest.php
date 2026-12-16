@@ -97,11 +97,43 @@ class PersonalCenterTest extends TestCase
         $this->actingAs($me)->getJson('/api/me/center')->assertOk()
             ->assertJsonPath('data.attendance.expected', 2)
             ->assertJsonPath('data.attendance.actual', 1)
+            ->assertJsonPath('data.attendance.late', 1)
+            ->assertJsonPath('data.attendance.early', 0)
+            ->assertJsonPath('data.attendance.late_early_rate', 50)
             ->assertJsonPath('data.attendance.absent', 1)
             ->assertJsonPath('data.attendance.leave', 1)
             ->assertJsonPath('data.attendance.ongoing', 1)
             ->assertJsonPath('data.leave_balance.remain_days', 7.5)
             ->assertJsonCount(7, 'data.week_schedules');
+    }
+
+    public function test_late_early_rate_counts_both_same_shift_and_can_exceed_hundred(): void
+    {
+        Carbon::setTestNow('2026-12-10 16:00:00');
+        $me = $this->staffUser();
+        $shift = Shift::factory()->create(['check_in_time' => '08:00:00', 'check_out_time' => '17:00:00']);
+        Schedule::create(['user_id' => $me->id, 'shift_id' => $shift->id, 'date' => '2026-12-01', 'status' => 'normal']);
+        // 同一班次既迟到又早退：late=1、early=1，分母 expected=1 → 200%
+        AttendanceRecord::create([
+            'user_id' => $me->id, 'shift_id' => $shift->id, 'date' => '2026-12-01',
+            'check_in_at' => '2026-12-01 08:10:00', 'late_minutes' => 10, 'early_leave_minutes' => 15,
+        ]);
+
+        $this->actingAs($me)->getJson('/api/me/center')->assertOk()
+            ->assertJsonPath('data.attendance.expected', 1)
+            ->assertJsonPath('data.attendance.late', 1)
+            ->assertJsonPath('data.attendance.early', 1)
+            ->assertJsonPath('data.attendance.late_early_rate', 200);
+    }
+
+    public function test_late_early_rate_is_zero_when_no_expected_shifts(): void
+    {
+        Carbon::setTestNow('2026-12-10 16:00:00');
+        $me = $this->staffUser();
+
+        $this->actingAs($me)->getJson('/api/me/center')->assertOk()
+            ->assertJsonPath('data.attendance.expected', 0)
+            ->assertJsonPath('data.attendance.late_early_rate', 0);
     }
 
     public function test_memos_are_private_crud_and_pinned_first(): void

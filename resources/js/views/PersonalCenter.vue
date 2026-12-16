@@ -23,7 +23,10 @@
 
       <div class="qt-card pc-card">
         <div class="pc-title"><QtIcon name="clock" :size="16" /> 出勤率 <span class="muted">{{ center.attendance?.month }}</span></div>
-        <div class="attendance-rate"><b>{{ center.attendance?.rate || 0 }}%</b><span>已签到 {{ center.attendance?.actual || 0 }} / 应到 {{ center.attendance?.expected || 0 }} 班次</span></div>
+        <div class="attendance-rates">
+          <div class="attendance-rate"><b>{{ center.attendance?.rate || 0 }}%</b><span class="rate-label">出勤率 · 已签到 {{ center.attendance?.actual || 0 }} / 应到 {{ center.attendance?.expected || 0 }} 班次</span></div>
+          <div class="attendance-rate is-warning"><b>{{ center.attendance?.late_early_rate || 0 }}%</b><span class="rate-label">迟到早退率 · {{ (center.attendance?.late || 0) + (center.attendance?.early || 0) }} / 应到 {{ center.attendance?.expected || 0 }} 班次</span></div>
+        </div>
         <div class="attendance-grid">
           <div><span>迟到</span><b>{{ center.attendance?.late || 0 }}</b></div><div><span>早退</span><b>{{ center.attendance?.early || 0 }}</b></div>
           <div><span>缺勤</span><b>{{ center.attendance?.absent || 0 }}</b></div><div><span>请假</span><b>{{ center.attendance?.leave || 0 }}</b></div>
@@ -230,7 +233,12 @@ onMounted(loadAll);
 .summary-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .summary-file { margin-top: 6px; }
 .summary-file > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.attendance-rate { display: flex; align-items: baseline; gap: 12px; }.attendance-rate b { font-size: 30px; color: var(--primary); }.attendance-rate span { font-size: 12px; color: var(--text-muted); }
+.attendance-rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.attendance-rate { display: flex; flex-direction: column; gap: 2px; background: #eef4ff; border-radius: 4px; padding: 10px 12px; min-width: 0; }
+.attendance-rate.is-warning { background: #fdf6ec; }
+.attendance-rate b { font-size: 24px; line-height: 1.2; color: var(--primary); }
+.attendance-rate.is-warning b { color: #e6a23c; }
+.attendance-rate .rate-label { font-size: 11px; color: var(--text-muted); line-height: 1.4; }
 .attendance-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
 .attendance-grid div { display: flex; flex-direction: column; align-items: center; background: #f6f8fa; padding: 8px; border-radius: 4px; font-size: 12px; }.attendance-grid b { font-size: 17px; margin-top: 3px; }
 .leave-balance { display: flex; justify-content: space-between; border-top: 1px solid var(--border-light); margin-top: 12px; padding-top: 12px; font-size: 13px; }.leave-balance b { color: var(--primary); }

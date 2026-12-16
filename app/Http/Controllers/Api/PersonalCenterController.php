@@ -111,6 +111,8 @@ class PersonalCenterController extends Controller
                 'month' => $monthStart->format('Y-m'), 'expected' => $expected, 'actual' => $actual,
                 'late' => $late, 'early' => $early, 'absent' => $absent, 'leave' => $leave, 'ongoing' => $ongoing,
                 'rate' => $expected ? round($actual / $expected * 100) : 0,
+                // 迟到早退率 = (迟到班次数 + 早退班次数) / 应到班次；同一班次既迟到又早退计 2 次，故可能 >100%
+                'late_early_rate' => $expected ? round(($late + $early) / $expected * 100) : 0,
             ],
             'leave_balance' => $balance ? ['total_days' => $balance->total_days, 'remain_days' => $balance->remain_days] : null,
             'week_schedules' => $week,
