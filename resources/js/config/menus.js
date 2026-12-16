@@ -5,7 +5,6 @@
  * 直接输入 URL 仍可访问（不封死路由）。
  */
 export const DISABLED_MENU_KEYS = [
-    'safety', 'volunteer', 'training',           // 安全管理（检查列表 / 消防志愿 / 消防培训）
     'material', 'inbound', 'outbound',           // 物资管理（物资列表 / 入库 / 出库）
     'assess', 'assess-appeal', 'peer-review',    // 考核管理（月度考核 / 考核申诉 / 同行评议）
 ];

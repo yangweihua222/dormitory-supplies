@@ -75,7 +75,7 @@ class VisitorRecordController extends Controller
             'visit_date' => ['required', 'date'],
             'visit_time' => ['required', 'date_format:H:i'],
             'visitor_name' => ['required', 'string', 'max:50'],
-            'id_number' => ['nullable', 'string', 'max:30'],
+            'id_number' => ['required', 'string', 'max:30'],
             'phone' => ['nullable', 'string', 'max:30'],
             'purpose' => ['nullable', 'string', 'max:500'],
             'leave_time' => ['nullable', 'date_format:H:i'],

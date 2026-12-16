@@ -72,7 +72,7 @@
           <template v-if="mode === 'visitor'">
             <el-form-item label="时间" prop="visit_time"><el-time-picker v-model="form.visit_time" format="HH:mm" value-format="HH:mm" placeholder="选择时间" style="width:100%" /></el-form-item>
             <el-form-item label="来访客姓名" prop="visitor_name"><el-input v-model.trim="form.visitor_name" placeholder="请输入姓名" maxlength="50" /></el-form-item>
-            <el-form-item label="证件号码"><el-input v-model.trim="form.id_number" placeholder="请输入证件号码" maxlength="30" /></el-form-item>
+            <el-form-item label="证件号码" prop="id_number"><el-input v-model.trim="form.id_number" placeholder="请输入证件号码" maxlength="30" /></el-form-item>
             <el-form-item label="联系电话"><el-input v-model.trim="form.phone" placeholder="请输入联系电话" maxlength="30" /></el-form-item>
             <el-form-item label="离开时间"><el-time-picker v-model="form.leave_time" format="HH:mm" value-format="HH:mm" placeholder="选择时间" style="width:100%" /></el-form-item>
           </template>
@@ -130,6 +130,7 @@ const rules = computed(() => props.mode === 'visitor' ? {
   visit_date: [{ required: true, message: '请选择日期', trigger: 'change' }],
   visit_time: [{ required: true, message: '请选择时间', trigger: 'change' }],
   visitor_name: [{ required: true, message: '请输入来访客姓名', trigger: 'blur' }],
+  id_number: [{ required: true, message: '请输入证件号码', trigger: 'blur' }],
 } : {
   record_date: [{ required: true, message: '请选择日期', trigger: 'change' }],
   type: [{ required: true, message: '请选择类型', trigger: 'change' }],

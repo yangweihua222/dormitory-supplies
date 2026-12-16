@@ -118,6 +118,7 @@ class OpenFunctionGapCoverageTest extends TestCase
             'visit_date' => '2026-12-08',
             'visit_time' => '10:00',
             'visitor_name' => '李四',
+            'id_number' => '110101199202022345',
         ])->assertOk()->assertJsonPath('code', 0)->assertJsonPath('data.visitor_name', '李四');
 
         // 日期 + 姓名组合搜索
@@ -136,7 +137,12 @@ class OpenFunctionGapCoverageTest extends TestCase
         // 必填校验：缺字段必须 422
         $this->actingAs($user)->postJson('/api/visitor-records', [])
             ->assertStatus(422)->assertJsonPath('code', 2001)
-            ->assertJsonStructure(['data' => ['errors' => ['visit_date', 'visit_time', 'visitor_name']]]);
+            ->assertJsonStructure(['data' => ['errors' => ['visit_date', 'visit_time', 'visitor_name', 'id_number']]]);
+        // 证件号码必填：其它字段齐全但缺证件号码，仍须 422
+        $this->actingAs($user)->postJson('/api/visitor-records', [
+            'visit_date' => '2026-12-10', 'visit_time' => '11:00', 'visitor_name' => '王五',
+        ])->assertStatus(422)->assertJsonPath('code', 2001)
+            ->assertJsonStructure(['data' => ['errors' => ['id_number']]]);
 
         // 删除后软删，且搜索不再出现
         $this->actingAs($user)->deleteJson("/api/visitor-records/{$id}")
