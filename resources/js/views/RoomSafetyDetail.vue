@@ -7,9 +7,6 @@
         <span class="rsd-title">房间 {{ bedsInfo.room_no }}</span>
         <el-tag size="small" type="info">{{ bedsInfo.occupied }} / {{ bedsInfo.beds }} 已住</el-tag>
       </div>
-      <el-button type="primary" @click="openCreateCheck">
-        <QtIcon name="plus" :size="13" />&nbsp;新增检查
-      </el-button>
     </div>
 
     <!-- 入住人（只读，仅详情） -->
@@ -40,21 +37,27 @@
       </div>
     </div>
 
-    <!-- 检查信息列表（铺满整页） -->
-    <div class="rsd-section">
-      <div class="rsd-check-head">
-        <div class="rsd-sec-title">检查信息</div>
-        <div class="rs-check-filter">
-          <el-date-picker v-model="checkQuery.date" type="date" value-format="YYYY-MM-DD"
-            placeholder="检查日期" clearable style="width:150px" @change="loadChecks" />
-          <el-select v-model="checkQuery.rectify" placeholder="状态" clearable style="width:110px" @change="loadChecks">
-            <el-option label="已整改" value="done" />
-            <el-option label="未整改" value="pending" />
-          </el-select>
-          <el-button type="primary" @click="loadChecks"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
-        </div>
+    <!-- 检查记录列表（与其他列表页同结构：filter-bar + table-wrap） -->
+    <div class="qt-filter-bar">
+      <div class="qt-filter">
+        <span class="qt-filter-label">检查日期</span>
+        <el-date-picker v-model="checkQuery.date" type="date" value-format="YYYY-MM-DD"
+          placeholder="请选择" clearable style="width:150px" @change="loadChecks" />
       </div>
-      <el-table :data="checkRows" size="small" v-loading="checkLoading" style="width:100%" border>
+      <div class="qt-filter">
+        <span class="qt-filter-label">状态</span>
+        <el-select v-model="checkQuery.rectify" placeholder="全部" clearable style="width:110px" @change="loadChecks">
+          <el-option label="已整改" value="done" />
+          <el-option label="未整改" value="pending" />
+        </el-select>
+      </div>
+      <el-button type="primary" @click="loadChecks"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
+      <el-button type="primary" style="margin-left:auto;" @click="openCreateCheck">
+        <QtIcon name="plus" :size="13" />&nbsp;新增检查
+      </el-button>
+    </div>
+    <div class="qt-table-wrap">
+      <el-table :data="checkRows" size="small" v-loading="checkLoading" style="width:100%">
         <el-table-column type="index" label="序号" width="70" :index="(i) => (checkQuery.page - 1) * checkQuery.pageSize + i + 1" />
         <el-table-column prop="check_date" label="检查日期" width="110" />
         <el-table-column label="用电/违规/隐患" min-width="240">
@@ -440,9 +443,6 @@ onMounted(() => {
 .rg-bed-ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;padding-top:7px;border-top:1px dashed var(--line,#ebeef5)}
 .rg-bed-ops a{font-size:11px;color:var(--primary,#409eff);cursor:pointer}
 .rg-bed-ops a:hover{text-decoration:underline}
-.rsd-check-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:10px}
-.rsd-check-head .rsd-sec-title{margin-bottom:0}
-.rs-check-filter{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .rs-tags{display:flex;flex-wrap:wrap;gap:4px}
 .rs-none{color:var(--text-muted);font-size:12px}
 .rs-thumb{width:40px;height:40px;border-radius:4px;cursor:pointer}
