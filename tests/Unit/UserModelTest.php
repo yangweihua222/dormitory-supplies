@@ -44,6 +44,6 @@ class UserModelTest extends TestCase
 
     public function test_identity_enum_values(): void
     {
-        $this->assertSame(['admin', 'supervisor', 'staff'], array_column(Identity::cases(), 'value'));
+        $this->assertSame(['admin', 'supervisor', 'staff', 'security'], array_column(Identity::cases(), 'value'));
     }
 }

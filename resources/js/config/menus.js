@@ -48,7 +48,8 @@ export const MENU_TREE = [
     { key: 'repair', label: '报修管理', icon: 'tool' },
     {
         label: '安全管理', icon: 'shield', children: [
-            { key: 'safety', label: '检查列表', icon: 'shield' },
+            { key: 'safety', label: '入室安全检查', icon: 'shield' },
+            { key: 'public-order', label: '公共秩序', icon: 'shield' },
             { key: 'volunteer', label: '消防志愿服务', icon: 'users' },
             { key: 'training', label: '消防培训', icon: 'list' },
         ],
@@ -89,7 +90,8 @@ export const PERMISSION_OPTIONS = [
     { label: '住宿办理', keys: ['accommodation'] },
     { label: '房卡借售', keys: ['card'] },
     { label: '报修管理', keys: ['repair'] },
-    { label: '检查列表', keys: ['safety'] },
+    { label: '入室安全检查', keys: ['safety'] },
+    { label: '公共秩序', keys: ['public-order'] },
     { label: '消防志愿服务', keys: ['volunteer'] },
     { label: '消防培训', keys: ['training'] },
     { label: '物资列表', keys: ['material'] },

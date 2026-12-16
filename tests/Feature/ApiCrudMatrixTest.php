@@ -29,7 +29,7 @@ class ApiCrudMatrixTest extends TestCase
     {
         $res = $this->actingAs($this->staffUser())->getJson('/api/dicts');
         $res->assertOk()->assertJsonPath('code', 0);
-        $this->assertCount(3, $res->json('data.identity'));
+        $this->assertCount(4, $res->json('data.identity'));
         $this->assertSame('admin', $res->json('data.identity.0.value'));
     }
 

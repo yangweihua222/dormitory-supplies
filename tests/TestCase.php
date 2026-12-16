@@ -85,7 +85,7 @@ abstract class TestCase extends BaseTestCase
         'dashboard', 'user', 'attendance', 'shift', 'schedule',
         'leave', 'leavebalance', 'room', 'accommodation', 'card', 'repair', 'safety',
         'visitor', 'work-record',
-        'volunteer', 'training', 'material', 'inbound', 'outbound', 'work',
+        'volunteer', 'training', 'public-order', 'material', 'inbound', 'outbound', 'work',
         'assess', 'assess-appeal', 'peer-review', 'notice', 'notice-publish',
     ];
 

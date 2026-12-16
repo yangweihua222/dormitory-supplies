@@ -1,0 +1,188 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\Identity;
+use App\Models\PublicOrderRecord;
+use App\Models\Room;
+use App\Models\SafetyCheck;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * 批次10：入室安全检查（复用 safety_checks）+ 公共秩序（每日巡查补生成）。
+ */
+class RoomSafetyAndPublicOrderTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    private function room(): Room
+    {
+        return Room::create([
+            'room_code' => 'RS'.fake()->unique()->numerify('####'),
+            'room_no' => 'RS'.fake()->unique()->numerify('###'),
+            'type' => 'dorm', 'beds' => 4,
+        ]);
+    }
+
+    // ---------- 入室安全检查 ----------
+
+    public function test_room_safety_store_with_new_fields_and_room_list(): void
+    {
+        $admin = $this->adminUser();
+        $room = $this->room();
+
+        $payload = [
+            'category' => 'dorm_fire',
+            'check_date' => '2026-12-16',
+            'room_id' => $room->id,
+            'inspector_ids' => [$admin->id],
+            'private_wiring' => true,
+            'strip_overload' => false,
+            'high_wattage' => true,
+            'other_appliance' => true,
+            'power_off' => false,
+            'trash_at_door' => false,
+            'smoke_blocked' => true,
+            'result' => 'abnormal',
+            'rectify' => 'pending',
+            'remark' => '存放杂物',
+            'rectify_measure' => '限期清理并复查',
+            'images' => [],
+        ];
+        $res = $this->actingAs($admin)->postJson('/api/safety-checks', $payload);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $id = $res->json('data.id');
+
+        $this->assertDatabaseHas('safety_checks', [
+            'id' => $id,
+            'other_appliance' => 1,
+            'rectify_measure' => '限期清理并复查',
+        ]);
+
+        // 房间维度列表只返回该房间记录，含新字段
+        $list = $this->actingAs($admin)->getJson("/api/room-safety/checks?room_id={$room->id}");
+        $list->assertOk()->assertJsonPath('code', 0);
+        $this->assertCount(1, $list->json('data.list'));
+        $this->assertSame('限期清理并复查', $list->json('data.list.0.rectify_measure'));
+        $this->assertTrue($list->json('data.list.0.other_appliance'));
+
+        // 详情
+        $this->actingAs($admin)->getJson("/api/room-safety/checks/{$id}")
+            ->assertOk()->assertJsonPath('data.id', $id);
+
+        // 关键词 + 状态筛选
+        $this->actingAs($admin)->getJson("/api/room-safety/checks?room_id={$room->id}&keyword=杂物")
+            ->assertOk();
+        $pending = $this->actingAs($admin)->getJson("/api/room-safety/checks?room_id={$room->id}&rectify=pending");
+        $this->assertCount(1, $pending->json('data.list'));
+    }
+
+    public function test_rectify_label_is_changed_to_yi_zheng_gai(): void
+    {
+        $admin = $this->adminUser();
+        $room = $this->room();
+        SafetyCheck::create([
+            'category' => 'dorm_fire', 'check_date' => '2026-12-16', 'room_id' => $room->id,
+            'inspector_ids' => [$admin->id], 'result' => 'abnormal', 'rectify' => 'done',
+        ]);
+        $list = $this->actingAs($admin)->getJson("/api/room-safety/checks?room_id={$room->id}");
+        $this->assertSame('已整改', $list->json('data.list.0.rectify_label'));
+    }
+
+    // ---------- 公共秩序 ----------
+
+    public function test_public_order_first_visit_creates_only_today(): void
+    {
+        Carbon::setTestNow('2026-12-16 10:00:00');
+        $sec = $this->securityUser();
+
+        $res = $this->actingAs($sec)->getJson('/api/public-order/records');
+        $res->assertOk()->assertJsonPath('code', 0);
+        $this->assertCount(1, $res->json('data.list'));
+        $this->assertSame('2026-12-16', $res->json('data.list.0.record_date'));
+        $this->assertFalse($res->json('data.list.0.morning'));
+        $this->assertSame('pending', $res->json('data.list.0.status'));
+    }
+
+    public function test_public_order_backfill_two_missed_days_creates_three_records(): void
+    {
+        // 12-15 首次进入建 1 条；12-16、12-17 未登录；12-18 进入补 3 条
+        Carbon::setTestNow('2026-12-15 10:00:00');
+        $sec = $this->securityUser();
+        $this->actingAs($sec)->getJson('/api/public-order/records')->assertOk();
+        $this->assertSame(1, PublicOrderRecord::where('user_id', $sec->id)->count());
+
+        Carbon::setTestNow('2026-12-18 10:00:00');
+        $res = $this->actingAs($sec)->getJson('/api/public-order/records');
+        $res->assertOk();
+        $dates = collect($res->json('data.list'))->pluck('record_date')->sort()->values()->all();
+        $this->assertSame(['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'], $dates);
+        // 补生成的记录全部未勾选
+        foreach ($res->json('data.list') as $row) {
+            $this->assertFalse($row['morning']);
+            $this->assertFalse($row['noon'] ?? false);
+            $this->assertFalse($row['evening']);
+            $this->assertSame('pending', $row['status']);
+        }
+    }
+
+    public function test_public_order_all_three_checked_marks_done(): void
+    {
+        Carbon::setTestNow('2026-12-16 10:00:00');
+        $sec = $this->securityUser();
+        $this->actingAs($sec)->getJson('/api/public-order/records');
+        $id = PublicOrderRecord::where('user_id', $sec->id)->value('id');
+
+        $this->actingAs($sec)->putJson("/api/public-order/records/{$id}", ['morning' => true, 'noon' => true])
+            ->assertOk()->assertJsonPath('data.status', 'pending');
+        $this->actingAs($sec)->putJson("/api/public-order/records/{$id}", ['evening' => true])
+            ->assertOk()->assertJsonPath('data.status', 'done')
+            ->assertJsonPath('data.status_label', '完成');
+    }
+
+    public function test_public_order_security_only_sees_own(): void
+    {
+        Carbon::setTestNow('2026-12-16 10:00:00');
+        $sec1 = $this->securityUser('1001');
+        $sec2 = $this->securityUser('1002');
+        $this->actingAs($sec1)->getJson('/api/public-order/records');
+        $this->actingAs($sec2)->getJson('/api/public-order/records');
+        $this->assertSame(2, PublicOrderRecord::count());
+
+        $list = $this->actingAs($sec1)->getJson('/api/public-order/records');
+        $this->assertCount(1, $list->json('data.list'));
+        $this->assertSame($sec1->id, $list->json('data.list.0.user_id'));
+    }
+
+    public function test_public_order_admin_sees_all(): void
+    {
+        Carbon::setTestNow('2026-12-16 10:00:00');
+        $admin = $this->adminUser();
+        $sec = $this->securityUser();
+        $this->grantMenus($admin, 'public-order');
+        $this->actingAs($sec)->getJson('/api/public-order/records');
+
+        $list = $this->actingAs($admin)->getJson('/api/public-order/records');
+        $list->assertOk();
+        $this->assertTrue($list->json('data.0') !== null || count($list->json('data.list')) >= 1);
+        $this->assertCount(1, $list->json('data.list'));
+    }
+
+    private function securityUser(string $no = '9001'): User
+    {
+        $user = User::factory()->create([
+            'employee_no' => $no,
+            'identity' => Identity::Security,
+        ]);
+        return $this->grantMenus($user, 'public-order');
+    }
+}

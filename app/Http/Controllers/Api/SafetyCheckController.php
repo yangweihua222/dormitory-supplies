@@ -151,6 +151,46 @@ class SafetyCheckController extends Controller
         return $this->xlsxDownload('安全检查导出', $headers, $rows);
     }
 
+    /**
+     * GET /api/room-safety/checks?room_id=xx 入室安全检查：某房间的检查记录列表。
+     * 只返回宿舍消防安全检查类（dorm_fire），按日期倒序，含全部检查字段。
+     */
+    public function roomChecks(Request $request): JsonResponse
+    {
+        $query = SafetyCheck::query()
+            ->where('category', SafetyCategory::DORM_FIRE->value)
+            ->with('room');
+
+        if ($roomId = $request->input('room_id')) {
+            $query->where('room_id', $roomId);
+        }
+        if ($kw = trim((string) $request->input('keyword', ''))) {
+            $query->where(function ($q) use ($kw) {
+                $q->where('remark', 'like', "%{$kw}%")
+                    ->orWhere('rectify_measure', 'like', "%{$kw}%")
+                    ->orWhere('external_inspector', 'like', "%{$kw}%");
+            });
+        }
+        if ($rectify = $request->input('rectify')) {
+            $query->where('rectify', $rectify);
+        }
+        if ($date = $request->input('date')) {
+            $query->whereDate('check_date', $date);
+        }
+
+        $paginator = $query->orderByDesc('check_date')->orderByDesc('id')
+            ->paginate((int) $request->input('pageSize', 10));
+        $paginator->setCollection($paginator->getCollection()->map(fn ($c) => $this->toRow($c)));
+
+        return $this->page($paginator);
+    }
+
+    /** GET /api/room-safety/checks/{safetyCheck} 入室安全检查：单条详情 */
+    public function roomShow(SafetyCheck $safetyCheck): JsonResponse
+    {
+        return $this->ok($this->toRow($safetyCheck->load('room')));
+    }
+
     /** POST /api/safety-checks 新增 */
     public function store(Request $request): JsonResponse
     {
@@ -249,6 +289,11 @@ class SafetyCheckController extends Controller
                 'result' => ['required', 'in:normal,abnormal'],
                 'rectify' => ['nullable', 'in:done,pending'],
                 'remark' => ['nullable', 'string', 'max:500'],
+                // 入室安全检查新增字段
+                'other_appliance' => ['nullable', 'boolean'],
+                'rectify_measure' => ['nullable', 'string', 'max:1000'],
+                'images' => ['nullable', 'array'],
+                'images.*' => ['string', 'max:120'],
             ];
         }
 
@@ -293,12 +338,12 @@ class SafetyCheckController extends Controller
                 $data['rectify'] = null;
             }
             $nulls = [
-                'event_desc', 'event_time', 'place', 'person', 'process', 'images', 'event_category',
+                'event_desc', 'event_time', 'place', 'person', 'process', 'event_category',
                 'scope_range', 'location', 'content', 'summary',
             ];
         } else {
             $nulls = [
-                'room_id', 'external_inspector', 'rectify',
+                'room_id', 'external_inspector', 'rectify', 'rectify_measure', 'other_appliance',
                 'private_wiring', 'strip_overload', 'high_wattage', 'power_off', 'trash_at_door', 'smoke_blocked',
                 'scope_range', 'location', 'content', 'result', 'summary', 'inspector_ids',
             ];
@@ -340,6 +385,8 @@ class SafetyCheckController extends Controller
             'result_type' => $c->result?->tagType(),
             'rectify' => $c->rectify,
             'rectify_label' => $c->rectifyLabel(),
+            'rectify_measure' => $c->rectify_measure,
+            'other_appliance' => $c->other_appliance,
             'external_inspector' => $c->external_inspector,
             'remark' => $c->remark,
             'inspector_ids' => $c->inspector_ids ?? [],

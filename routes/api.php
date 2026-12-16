@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\MenuController;
 use App\Http\Controllers\Api\NoticeController;
 use App\Http\Controllers\Api\PeerReviewController;
 use App\Http\Controllers\Api\PersonalCenterController;
+use App\Http\Controllers\Api\PublicOrderController;
 use App\Http\Controllers\Api\RepairController;
 use App\Http\Controllers\Api\RoomCardController;
 use App\Http\Controllers\Api\RoomController;
@@ -175,6 +176,17 @@ Route::middleware('auth')->group(function () {
     Route::delete('/safety-checks/{safetyCheck}', [SafetyCheckController::class, 'destroy'])->middleware('menu:safety');
     Route::post('/safety-checks/upload', [SafetyCheckController::class, 'upload'])->middleware('menu:safety');
     Route::get('/safety-checks/image', [SafetyCheckController::class, 'image'])->middleware('menu:safety');
+
+    // 安全管理 · 入室安全检查（复用 safety_checks 表，按房间维度查检查记录）
+    Route::get('/room-safety/checks', [SafetyCheckController::class, 'roomChecks'])->middleware('menu:safety');
+    Route::get('/room-safety/checks/{safetyCheck}', [SafetyCheckController::class, 'roomShow'])->middleware('menu:safety');
+    Route::get('/room-safety/options', [SafetyCheckController::class, 'options']);
+    // 房间网图（入室安全检查用，与房源网格同一数据，权限挂 menu:safety）
+    Route::get('/room-safety/grid', [RoomController::class, 'grid'])->middleware('menu:safety');
+
+    // 安全管理 · 公共秩序（内保人员每日巡查，进页面按日期补生成）
+    Route::get('/public-order/records', [PublicOrderController::class, 'index'])->middleware('menu:public-order');
+    Route::put('/public-order/records/{record}', [PublicOrderController::class, 'update'])->middleware('menu:public-order');
 
     // 安全管理 · 消防志愿服务（需求 §7.2；原型无导出，P3 提供导出）
     Route::get('/fire-volunteers', [FireVolunteerController::class, 'index'])->middleware('menu:volunteer');

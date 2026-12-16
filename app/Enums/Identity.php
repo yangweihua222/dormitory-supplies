@@ -10,6 +10,7 @@ enum Identity: string
     case Admin = 'admin';
     case Supervisor = 'supervisor';
     case Staff = 'staff';
+    case Security = 'security'; // 内保人员（公共秩序巡查）
 
     public function label(): string
     {
@@ -17,6 +18,7 @@ enum Identity: string
             self::Admin => '管理员',
             self::Supervisor => '主管',
             self::Staff => '工作人员',
+            self::Security => '内保人员',
         };
     }
 

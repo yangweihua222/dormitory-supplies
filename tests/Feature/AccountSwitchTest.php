@@ -25,7 +25,7 @@ class AccountSwitchTest extends TestCase
     private const ALL_MENU_KEYS = [
         'dashboard', 'user', 'attendance', 'shift', 'schedule', 'dutylog', 'dutyrecord',
         'leave', 'leavebalance', 'room', 'accommodation', 'card', 'repair', 'safety',
-        'volunteer', 'training', 'material', 'inbound', 'outbound', 'work',
+        'volunteer', 'training', 'public-order', 'material', 'inbound', 'outbound', 'work',
         'assess', 'assess-appeal', 'peer-review', 'visitor', 'work-record',
         'notice', 'notice-publish',
     ];

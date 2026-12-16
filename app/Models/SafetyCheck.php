@@ -27,15 +27,15 @@ class SafetyCheck extends Model
     public const RECTIFY_PENDING = 'pending';
 
     public const RECTIFY_LABELS = [
-        self::RECTIFY_DONE => '已完成',
-        self::RECTIFY_PENDING => '未完成',
+        self::RECTIFY_DONE => '已整改',
+        self::RECTIFY_PENDING => '未整改',
     ];
 
     protected $fillable = [
         'category', 'check_date', 'room_id',
-        'private_wiring', 'strip_overload', 'high_wattage', 'power_off', 'trash_at_door', 'smoke_blocked',
-        'rectify', 'external_inspector',
-        'result', 'remark', 'inspector_ids',
+        'private_wiring', 'strip_overload', 'high_wattage', 'other_appliance', 'power_off', 'trash_at_door', 'smoke_blocked',
+        'rectify', 'rectify_measure', 'external_inspector',
+        'result', 'remark', 'inspector_ids', 'images',
         'event_desc', 'event_time', 'place', 'person', 'process', 'images',
         'event_category', 'created_by',
     ];
@@ -53,6 +53,7 @@ class SafetyCheck extends Model
             'private_wiring' => 'boolean',
             'strip_overload' => 'boolean',
             'high_wattage' => 'boolean',
+            'other_appliance' => 'boolean',
             'power_off' => 'boolean',
             'trash_at_door' => 'boolean',
             'smoke_blocked' => 'boolean',
