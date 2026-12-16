@@ -82,7 +82,7 @@
             <span v-else>—</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
               <a class="qt-link" @click="openCheckShow(row)"><QtIcon name="eye" :size="13" /> 详情</a>
@@ -149,28 +149,60 @@
     <!-- 检查详情（只读） -->
     <el-dialog v-model="showDialog.visible" title="检查详情" width="700px" top="6vh"
       destroy-on-close append-to-body>
-      <div class="rs-form-body">
-        <el-descriptions :column="1" border v-if="showRow">
-          <el-descriptions-item label="检查日期">{{ showRow.check_date }}</el-descriptions-item>
-          <el-descriptions-item label="检查人员">{{ showRow.inspectors_text || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="用电安全检查">
-            <span v-for="it in electricItems" :key="it.key" class="rs-detail-item">{{ it.label }}：{{ showRow.fire_items?.[it.key]?.text || '—' }}</span>
-          </el-descriptions-item>
-          <el-descriptions-item label="违规电器">
-            ≥1000瓦：{{ showRow.high_wattage ? '是' : '否' }}；其他：{{ showRow.other_appliance ? '是' : '否' }}
-          </el-descriptions-item>
-          <el-descriptions-item label="安全隐患">
-            <span v-for="it in hazardItems" :key="it.key" class="rs-detail-item">{{ it.label }}：{{ showRow.fire_items?.[it.key]?.text || '—' }}</span>
-          </el-descriptions-item>
-          <el-descriptions-item label="隐患问题描述">{{ showRow.remark || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="整改措施">{{ showRow.rectify_measure || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="状态">{{ showRow.rectify_label || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="现场图片">
-            <el-image v-for="(img, i) in showRow.images || []" :key="i" :src="img" :preview-src-list="showRow.images"
-              fit="cover" class="rs-thumb" :preview-teleported="true" />
-            <span v-if="!showRow.images?.length">—</span>
-          </el-descriptions-item>
-        </el-descriptions>
+      <div class="rs-form-body" v-if="showRow">
+        <div class="rs-detail-head">
+          <span class="rs-detail-meta">检查日期：<b>{{ showRow.check_date }}</b></span>
+          <span class="rs-detail-meta">检查人员：<b>{{ showRow.inspectors_text || '—' }}</b></span>
+          <span class="rs-detail-meta">状态：
+            <el-tag :type="showRow.rectify === 'done' ? 'success' : 'warning'" size="small" disable-transitions>
+              {{ showRow.rectify_label || (showRow.rectify === 'done' ? '已整改' : '未整改') }}
+            </el-tag>
+          </span>
+        </div>
+        <div class="rs-check-groups">
+          <div class="rs-check-section">
+            <div class="rs-check-sec-title">用电安全检查</div>
+            <div class="rs-check-items">
+              <div v-for="it in electricItems" :key="it.key" class="rs-check-item">
+                <span class="rs-check-item-label">{{ it.label }}</span>
+                <span class="rs-detail-val" :class="{ 'val-yes': showRow.fire_items?.[it.key]?.value === true }">{{ showRow.fire_items?.[it.key]?.text || '否' }}</span>
+              </div>
+            </div>
+          </div>
+          <div class="rs-check-section">
+            <div class="rs-check-sec-title">违规电器</div>
+            <div class="rs-check-items">
+              <div class="rs-check-item">
+                <span class="rs-check-item-label">使用大于或等于1000瓦的电器设备</span>
+                <span class="rs-detail-val" :class="{ 'val-yes': showRow.high_wattage }">{{ showRow.high_wattage ? '是' : '否' }}</span>
+              </div>
+              <div class="rs-check-item">
+                <span class="rs-check-item-label">其他</span>
+                <span class="rs-detail-val" :class="{ 'val-yes': showRow.other_appliance }">{{ showRow.other_appliance ? '是' : '否' }}</span>
+              </div>
+            </div>
+          </div>
+          <div class="rs-check-section">
+            <div class="rs-check-sec-title">安全隐患</div>
+            <div class="rs-check-items">
+              <div v-for="it in hazardItems" :key="it.key" class="rs-check-item">
+                <span class="rs-check-item-label">{{ it.label }}</span>
+                <span class="rs-detail-val" :class="{ 'val-yes': showRow.fire_items?.[it.key]?.value === true }">{{ showRow.fire_items?.[it.key]?.text || '否' }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="rs-form-fields">
+          <el-form-item label="隐患问题描述"><span class="rs-detail-text">{{ showRow.remark || '—' }}</span></el-form-item>
+          <el-form-item label="整改措施"><span class="rs-detail-text">{{ showRow.rectify_measure || '—' }}</span></el-form-item>
+          <el-form-item label="现场图片">
+            <div>
+              <el-image v-for="(img, i) in showRow.images || []" :key="i" :src="img" :preview-src-list="showRow.images"
+                fit="cover" class="rs-thumb" :preview-teleported="true" />
+              <span v-if="!showRow.images?.length">—</span>
+            </div>
+          </el-form-item>
+        </div>
       </div>
     </el-dialog>
 
@@ -421,9 +453,16 @@ onMounted(() => {
 .qt-link{color:var(--primary,#409eff);cursor:pointer;font-size:12px;margin-right:10px;display:inline-flex;align-items:center;gap:2px}
 .qt-link.danger{color:#f56c6c}
 .qt-link:hover{text-decoration:underline}
-.row-actions{display:flex;flex-wrap:wrap;gap:6px 10px}
+.row-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:10px}
+.row-actions .qt-link{margin-right:0}
 .rs-form-body{padding:4px 2px 8px}
-.rs-check-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.rs-check-groups{display:grid;grid-template-columns:1fr;gap:14px;margin-bottom:16px}
+.rs-detail-head{display:flex;flex-wrap:wrap;gap:8px 24px;padding:10px 14px;background:#f5f7fa;border-radius:8px;margin-bottom:16px;font-size:13px}
+.rs-detail-meta{color:var(--text-muted)}
+.rs-detail-meta b{color:var(--text-primary,#303133);font-weight:600;margin-left:4px}
+.rs-detail-val{font-size:12px;color:var(--text-muted)}
+.rs-detail-val.val-yes{color:#f56c6c;font-weight:600}
+.rs-detail-text{font-size:13px;color:var(--text-primary,#303133);white-space:pre-wrap;line-height:1.6}
 .rs-form-fields{margin-top:0;display:flex;flex-direction:column;gap:0}
 :deep(.el-form-item){margin-bottom:14px}
 :deep(.el-form-item__label){font-weight:600;padding-bottom:6px}
