@@ -161,6 +161,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/repairs', [RepairController::class, 'index'])->middleware('menu:repair');
     Route::get('/repairs/options', [RepairController::class, 'options']); // 字典：登录即可
     Route::get('/repairs/export', [RepairController::class, 'export'])->middleware('menu:repair');
+    Route::get('/repairs/export-rows', [RepairController::class, 'exportRows'])->middleware('menu:repair'); // PDF 表单导出：7 列结构化数据
     Route::post('/repairs', [RepairController::class, 'store'])->middleware('menu:repair');
     Route::put('/repairs/{repair}', [RepairController::class, 'update'])->middleware('menu:repair');
     Route::delete('/repairs/{repair}', [RepairController::class, 'destroy'])->middleware('menu:repair');

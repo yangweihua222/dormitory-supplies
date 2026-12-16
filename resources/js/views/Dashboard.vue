@@ -584,15 +584,16 @@ onUnmounted(() => {
 }
 .card-date { font-size: 13px; }
 
-/* 签到卡：保留原样式，仅把 space-between 改为均匀分布，消除画面中间的大块空洞 */
+/* 签到卡：标题贴顶与待办卡对齐，中部内容垂直居中利用空间，避免标题被下拉显得突兀 */
 .sign-card {
-    justify-content: space-evenly;
+    justify-content: flex-start;
 }
 .sign-body {
     display: flex; align-items: center; justify-content: center;
     gap: 20px;
     min-height: 0;
     padding: 2px 0;
+    flex: 1;
 }
 .sign-ring {
     width: 92px; height: 92px; border-radius: 50%;

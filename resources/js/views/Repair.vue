@@ -167,6 +167,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { repairApi } from '../api/repair';
 import { useAuthStore } from '../stores/auth';
+import { exportRepairFormPdf } from '../utils/repairPdf';
 import QtIcon from '../components/QtIcon.vue';
 
 const auth = useAuthStore();
@@ -337,21 +338,15 @@ async function onDelete(row) {
 
 async function onExport() {
     try {
-        const res = await repairApi.export({
+        const params = {
             location: query.location || undefined,
             category: query.category || undefined,
             date: query.date || undefined,
             repair_status: query.repair_status || undefined,
-        });
-        const blob = new Blob([res], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `报修管理导出_${new Date().toISOString().slice(0, 10)}.xlsx`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
+        };
+        const res = await repairApi.exportRows(params);
+        const rows = res?.data || [];
+        await exportRepairFormPdf(rows, `国际学生公寓报修登记表_${new Date().toISOString().slice(0, 10)}`);
         ElMessage.success('导出成功');
     } catch {
         ElMessage.error('导出失败，请重试');

@@ -7,4 +7,5 @@ export const repairApi = {
     update: (id, data) => http.put(`/repairs/${id}`, data),
     destroy: (id) => http.delete(`/repairs/${id}`),
     export: (params) => http.get('/repairs/export', { params, responseType: 'blob' }),
+    exportRows: (params) => http.get('/repairs/export-rows', { params }),
 };

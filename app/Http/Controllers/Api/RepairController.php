@@ -162,8 +162,8 @@ class RepairController extends Controller
         return $this->ok(null, '已删除');
     }
 
-    /** GET /api/repairs/export 导出（按搜索条件） */
-    public function export(Request $request)
+    /** 导出/表单共用的搜索过滤（报修地点/类别/日期/维修情况） */
+    private function filteredExportRows(Request $request)
     {
         $query = Repair::with(['follower', 'reporter']);
 
@@ -180,7 +180,32 @@ class RepairController extends Controller
             $query->where('repair_status', $status);
         }
 
-        $rows = $query->orderByDesc('report_date')->orderBy('id')->get();
+        return $query->orderByDesc('report_date')->orderBy('id')->get();
+    }
+
+    /**
+     * GET /api/repairs/export-rows PDF 表单导出的数据源。
+     * 只返回甲方登记表要求的 7 列，前端据此渲染可直接打印的 A4 表单 PDF。
+     */
+    public function exportRows(Request $request)
+    {
+        $rows = $this->filteredExportRows($request)->map(fn ($row) => [
+            'report_date' => $row->report_date?->format('Y-m-d') ?? '',
+            'location' => $row->location,
+            'category' => $row->category->label(),
+            'sub_category' => $row->sub_category,
+            'description' => $row->description ?? '',
+            'agree' => $row->is_agree_proxy ? '是' : '否',
+            'contact' => $row->contact ?? '',
+        ]);
+
+        return $this->ok($rows);
+    }
+
+    /** GET /api/repairs/export 导出 xlsx（保留原明细列，兼容既有导出习惯） */
+    public function export(Request $request)
+    {
+        $rows = $this->filteredExportRows($request);
 
         $headers = [
             '日期', '报修地点', '报修类别', '报修项目', '问题描述', '维修日期', '预约时间',
