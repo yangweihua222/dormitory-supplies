@@ -545,9 +545,8 @@ onUnmounted(() => {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
-    flex: none;
-    /* 完整容纳标题、统计、3 条待办及分页，避免第三条被裁切 */
-    height: 360px;
+    /* 撑满工作台剩余高度，避免下方出现大片空白；仍保留最小高度容纳 3 条待办与分页 */
+    flex: 1;
     min-height: 360px;
 }
 .qt-card {

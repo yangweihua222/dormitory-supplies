@@ -181,8 +181,9 @@ onMounted(loadAll);
 </script>
 
 <style scoped>
-.personal-center { display: flex; flex-direction: column; gap: 16px; padding: 14px 20px 20px; }
-.pc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(220px, auto)); gap: 16px; align-items: stretch; }
+.personal-center { display: flex; flex-direction: column; gap: 16px; padding: 14px 20px 20px; height: 100%; min-height: 0; }
+/* 两行平分可用高度填满视口，避免下方大片空白；minmax 保底 220px，内容多时随父容器滚动 */
+.pc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(220px, 1fr)); gap: 16px; align-items: stretch; flex: 1; min-height: 0; }
 .pc-card { min-width: 0; padding: 20px; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, .04); }
 .pc-work { grid-row: span 2; display: flex; flex-direction: column; }
 .pc-title { display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 600; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border-light); }
@@ -254,7 +255,8 @@ onMounted(loadAll);
 .week-shift-time { display: block; margin-top: 4px; font-size: 10px; line-height: 1.3; color: var(--text-muted); word-break: break-all; }
 .week-rest { display: block; padding-top: 24px; text-align: center; font-size: 11px; color: var(--text-muted); }
 .row-actions { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-@media (max-width: 1250px) { .pc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(220px, auto); } .pc-work { grid-row: auto; } }
+/* 窄屏改为 2 列：高度回归内容自适应（不再撑满），避免卡片被压扁；由父容器滚动 */
+@media (max-width: 1250px) { .personal-center { height: auto; min-height: 100%; } .pc-grid { flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(220px, auto); } .pc-work { grid-row: auto; } }
 @media (max-width: 760px) { .pc-grid { grid-template-columns: 1fr; } .pc-card { padding: 16px; } }
 @media (max-width: 520px) {
   .week-calendar { grid-template-columns: 1fr; }

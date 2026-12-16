@@ -188,6 +188,7 @@ async function handleCommand(cmd) {
   display: inline-flex; align-items: center; gap: 5px;
   padding: 6px 10px; margin-right: 6px;
   border-radius: 4px; font-size: 14px; color: var(--text);
+  text-decoration: none;
   transition: background .15s, color .15s;
 }
 .qt-topbar-center:hover { background: #f5f7fa; color: var(--primary); }
