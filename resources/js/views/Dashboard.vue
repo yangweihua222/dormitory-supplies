@@ -337,9 +337,10 @@ function formatAssignees(list) {
     return list.map(a => a.name || a.username).join('、');
 }
 
-async function loadDashboard() {
+async function loadDashboard(size) {
     try {
-        const res = await http.get('/dashboard');
+        // 首屏按卡片可视高度一次取足待办，避免 /dashboard 只返 3 条后再二次拉 /todos
+        const res = await http.get('/dashboard', { params: { todo_size: size } });
         if (res.code === 0) {
             dashboard.value = res.data;
             if (!dashboard.value.todos.page) dashboard.value.todos.page = 1;
@@ -372,39 +373,47 @@ function goNotices() {
     router.push('/notice');
 }
 
+/** 拉取 /attendance/today：只返回数据，不写 dashboard，供首屏并行调用（避免覆盖竞态） */
+async function fetchToday() {
+    try {
+        const res = await http.get('/attendance/today');
+        return res.code === 0 ? res.data : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+/** 把 /attendance/today 的打卡窗口字段合并进 sign_info（纯同步，无竞态） */
+function applySignInfo(d) {
+    if (!d) return;
+    let status = '未签到';
+    if (d.leave) status = '请假';
+    else if (!d.shift_name) status = '今日无排班';
+    else if (d.check_in_at && d.check_out_at) status = '已签退';
+    else if (d.check_in_at) status = '已签到';
+    dashboard.value.sign_info = {
+        ...dashboard.value.sign_info,
+        shift_name: d.shift_name || '—',
+        plan_check_in: d.plan_check_in || '—',
+        plan_check_out: d.plan_check_out || '—',
+        check_in_at: d.check_in_at || '—',
+        check_out_at: d.check_out_at || '—',
+        returned_cards: d.returned_cards ?? 0,
+        returned_keys: d.returned_keys ?? 0,
+        status,
+        check_in_early_minutes: d.check_in_early_minutes ?? 15,
+        check_out_late_minutes: d.check_out_late_minutes ?? 15,
+        sign_in_start_ts: d.sign_in_start_ts ?? null,
+        sign_out_end_ts: d.sign_out_end_ts ?? null,
+    };
+}
+
 /**
  * 只刷新签到信息（签到/签退成功后调用）：
  * 不整页 loadDashboard，避免待办列表被重置、签到卡片闪烁
  */
 async function refreshSignInfo() {
-    try {
-        const res = await http.get('/attendance/today');
-        if (res.code === 0) {
-            const d = res.data;
-            let status = '未签到';
-            if (d.leave) status = '请假';
-            else if (!d.shift_name) status = '今日无排班';
-            else if (d.check_in_at && d.check_out_at) status = '已签退';
-            else if (d.check_in_at) status = '已签到';
-            dashboard.value.sign_info = {
-                ...dashboard.value.sign_info,
-                shift_name: d.shift_name || '—',
-                plan_check_in: d.plan_check_in || '—',
-                plan_check_out: d.plan_check_out || '—',
-                check_in_at: d.check_in_at || '—',
-                check_out_at: d.check_out_at || '—',
-                returned_cards: d.returned_cards ?? 0,
-                returned_keys: d.returned_keys ?? 0,
-                status,
-                check_in_early_minutes: d.check_in_early_minutes ?? 15,
-                check_out_late_minutes: d.check_out_late_minutes ?? 15,
-                sign_in_start_ts: d.sign_in_start_ts ?? null,
-                sign_out_end_ts: d.sign_out_end_ts ?? null,
-            };
-        }
-    } catch (e) {
-        // error handled by interceptor
-    }
+    applySignInfo(await fetchToday());
 }
 
 /** 待办每页条数：按列表可视高度自适应，把撑高的卡片填满；下限 3、上限 20（接口上限） */
@@ -414,10 +423,15 @@ const todosLoading = ref(false);
 let todoResizeObserver = null;
 
 /** 单行待办约 44px（padding 20 + tag 22）+ 间距 8px = 52px，预留一行给分页呼吸 */
-async function fitTodoSize(force = false) {
+function calcTodoSize() {
     const el = todoListRef.value;
-    if (!el || !el.clientHeight) return;
-    const size = Math.max(3, Math.min(20, Math.floor(el.clientHeight / 52)));
+    if (!el || !el.clientHeight) return todoSize.value;
+    return Math.max(3, Math.min(20, Math.floor(el.clientHeight / 52)));
+}
+
+/** 尺寸变化（ResizeObserver）时按新高度重算条数并重新拉 /todos */
+async function fitTodoSize(force = false) {
+    const size = calcTodoSize();
     if (force || size !== todoSize.value) {
         todoSize.value = size;
         await loadTodos(1, size);
@@ -523,14 +537,19 @@ const loaded = ref(false);
 onMounted(async () => {
     updateTime();
     timer = setInterval(updateTime, 1000);
-    await loadDashboard();
-    await loadNotices();
-    // /dashboard 的 sign_info 不含打卡窗口字段，首屏再拉一次 /attendance/today 补齐，
-    // 否则提示文案与按钮窗口判断会退回默认 15 分钟
-    await refreshSignInfo();
+    // 先让骨架 DOM 渲染完，才能按待办卡片可视高度算出每页条数
     await nextTick();
-    // 按列表可视高度自适应每页条数，把撑高的卡片真正填满（不再是固定 3 条留一片空白）
-    await fitTodoSize(true);
+    const size = calcTodoSize();
+    todoSize.value = size; // 与 /dashboard 用同一 size，避免 ResizeObserver 首次回调重复请求
+    // 首屏三个请求并行发出：/dashboard 一次带回足量待办，/me/center、/attendance/today 同时返回。
+    // 不再串行 await 形成瀑布，也不再二次拉 /todos（旧逻辑会先显示 3 条、约 1 秒后才出后面的数据）
+    const [, , today] = await Promise.all([
+        loadDashboard(size),
+        loadNotices(),
+        fetchToday(),
+    ]);
+    // /dashboard 的 sign_info 不含打卡窗口字段，并行完成后同步补齐（纯合并，无覆盖竞态）
+    applySignInfo(today);
     // 窗口尺寸变化时重新计算条数，保证不同屏幕都能铺满
     if (todoListRef.value && typeof ResizeObserver !== 'undefined') {
         todoResizeObserver = new ResizeObserver(() => fitTodoSize());
@@ -542,7 +561,6 @@ onMounted(async () => {
 onUnmounted(() => {
     if (timer) clearInterval(timer);
     if (todoResizeObserver) { todoResizeObserver.disconnect(); todoResizeObserver = null; }
-    window.removeEventListener('resize', onResize);
 });
 </script>
 

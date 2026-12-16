@@ -295,4 +295,33 @@ class DashboardTest extends TestCase
             ->assertJsonPath('data.pending_counts.card', 1)
             ->assertJsonPath('data.pending_counts.repair', 1);
     }
+
+    /** 首屏一次取足待办：/dashboard 支持 todo_size，避免前端二次拉 /todos 造成瀑布延迟 */
+    public function test_dashboard_accepts_todo_size_for_first_paint(): void
+    {
+        $admin = $this->adminUser();
+        for ($i = 0; $i < 6; $i++) {
+            $this->createTodo(TodoType::REPAIR, ['title' => "待办{$i}"]);
+        }
+
+        // 不传参：沿用历史默认值 3（兼容既有调用方与旧前端）
+        $default = $this->actingAs($admin)->getJson('/api/dashboard')->assertOk();
+        $this->assertSame(3, $default->json('data.todos.size'));
+        $this->assertCount(3, $default->json('data.todos.list'));
+        $this->assertSame(6, $default->json('data.todos.total'));
+
+        // 首屏按卡片高度传入：一次返回足量待办，无需再调 /todos
+        $sized = $this->actingAs($admin)->getJson('/api/dashboard?todo_size=6')->assertOk();
+        $this->assertSame(6, $sized->json('data.todos.size'));
+        $this->assertCount(6, $sized->json('data.todos.list'));
+        $this->assertSame(1, $sized->json('data.todos.pages'));
+        $this->assertSame(6, $sized->json('data.todos.total'));
+
+        // 上下限与 /todos 一致（1~20），防止超大值拖垮首屏
+        $this->assertSame(20, $this->actingAs($admin)->getJson('/api/dashboard?todo_size=999')
+            ->assertOk()->json('data.todos.size'));
+        $min = $this->actingAs($admin)->getJson('/api/dashboard?todo_size=0')->assertOk();
+        $this->assertSame(1, $min->json('data.todos.size'));
+        $this->assertCount(1, $min->json('data.todos.list'));
+    }
 }

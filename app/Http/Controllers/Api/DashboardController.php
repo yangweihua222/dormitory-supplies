@@ -38,7 +38,11 @@ class DashboardController extends Controller
         $dutyUsers = $this->todayDutyUsers($today);
 
         // 4. 待办：数据范围按需求 §1.1
-        $todos = $this->todos($user);
+        //    首屏条数可由前端按卡片可视高度传入，一次取足，避免 /dashboard 先返回 3 条、
+        //    前端再调 /todos 二次拉取造成「先 3 条、约 1 秒后才出后面数据」的瀑布延迟。
+        $size = (int) $request->input('todo_size', Todo::PAGE_SIZE);
+        $size = max(1, min(20, $size));
+        $todos = $this->todos($user, $size);
 
         // 5. 管理员额外统计
         $stats = $user->isAdmin() ? $this->adminStats($today) : null;
@@ -166,9 +170,9 @@ class DashboardController extends Controller
     }
 
     /** 待办：与 /api/todos 共用 Todo::feed()，避免首屏与分页两套口径 */
-    private function todos(User $user): array
+    private function todos(User $user, int $size = Todo::PAGE_SIZE): array
     {
-        return Todo::feed($user, 1);
+        return Todo::feed($user, 1, $size);
     }
 
     private function adminStats(Carbon $today): array
