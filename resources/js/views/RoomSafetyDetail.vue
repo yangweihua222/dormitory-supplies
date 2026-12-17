@@ -172,7 +172,6 @@
         <div class="rs-detail-meta-bar">
           <span>检查日期：<b>{{ showRow.check_date || '—' }}</b></span>
           <span>检查人员：<b>{{ showRow.inspectors_text || '—' }}</b></span>
-          <span>状态：<b :class="showRow.rectify === 'done' ? 'text-done' : 'text-pending'">{{ showRow.rectify_label || (showRow.rectify === 'done' ? '已整改' : '未整改') }}</b></span>
         </div>
         <div class="rs-check-layout">
           <div class="rs-check-groups">
@@ -200,7 +199,7 @@
               </div>
             </el-form-item>
             <el-form-item label="状态">
-              <el-select :model-value="showRow.rectify || 'pending'" disabled style="width:240px">
+              <el-select :model-value="showRow.rectify || 'pending'" disabled style="width:100%">
                 <el-option label="已整改" value="done" />
                 <el-option label="未整改" value="pending" />
               </el-select>
@@ -479,10 +478,8 @@ defineExpose({ open });
 .rs-detail-section{margin-bottom:0}
 .rs-detail-meta-bar{display:flex;gap:28px;padding:0 0 12px;margin-bottom:12px;border-bottom:1px solid var(--line,#ebeef5);font-size:13px;color:var(--text-muted)}
 .rs-detail-meta-bar b{color:var(--text-primary,#303133);font-weight:600;margin-left:4px}
-.rs-detail-meta-bar .text-done{color:#529b2e}
-.rs-detail-meta-bar .text-pending{color:#b88200}
-.rs-readonly-text{min-height:44px;padding:6px 9px;border:1px solid var(--line,#ebeef5);border-radius:4px;background:#fafafa;color:var(--text-primary,#303133);font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
-.rs-readonly-images{display:flex;flex-wrap:wrap;gap:8px;min-height:44px;align-items:center;color:var(--text-muted)}
+.rs-readonly-text{width:100%;box-sizing:border-box;min-height:44px;padding:6px 9px;border:1px solid var(--line,#ebeef5);border-radius:4px;background:#fafafa;color:var(--text-primary,#303133);font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+.rs-readonly-images{width:100%;display:flex;flex-wrap:wrap;gap:8px;min-height:44px;align-items:center;color:var(--text-muted)}
 .rsd-detail-dialog :deep(.el-checkbox.is-disabled),.rsd-detail-dialog :deep(.el-select.is-disabled){opacity:1}
 .rsd-detail-dialog :deep(.el-checkbox__input.is-disabled+span.el-checkbox__label){color:var(--text-primary,#303133)}
 .rsd-detail-dialog :deep(.el-select .el-input.is-disabled .el-input__wrapper){background:#fafafa;box-shadow:0 0 0 1px var(--line,#ebeef5) inset}
