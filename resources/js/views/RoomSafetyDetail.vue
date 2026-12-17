@@ -5,6 +5,7 @@
       <div class="rsd-head-left">
         <span class="rsd-title">房间 {{ bedsInfo.room_no }}</span>
         <el-tag size="small" type="info">{{ bedsInfo.occupied }} / {{ bedsInfo.beds }} 已住</el-tag>
+        <el-button size="small" @click="openHistory">历史检查</el-button>
       </div>
     </template>
 
@@ -76,63 +77,64 @@
       </div>
     </div>
 
-    <!-- 历史检查 -->
-    <div class="rsd-section">
-      <div class="rsd-sec-title">历史检查</div>
-      <div class="qt-filter-bar">
-        <div class="qt-filter">
-          <span class="qt-filter-label">检查日期</span>
-          <el-date-picker v-model="checkQuery.date" type="date" value-format="YYYY-MM-DD"
-            placeholder="请选择" clearable style="width:150px" @change="loadChecks" />
-        </div>
-        <div class="qt-filter">
-          <span class="qt-filter-label">状态</span>
-          <el-select v-model="checkQuery.rectify" placeholder="全部" clearable style="width:110px" @change="loadChecks">
-            <el-option label="已整改" value="done" />
-            <el-option label="未整改" value="pending" />
-          </el-select>
-        </div>
-        <el-button type="primary" @click="loadChecks"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
+    <Teleport to="body">
+      <el-dialog v-model="historyDialog.visible" title="历史检查" width="1100px" top="5vh"
+        destroy-on-close append-to-body class="rsd-history-dialog">
+    <div class="qt-filter-bar">
+      <div class="qt-filter">
+        <span class="qt-filter-label">检查日期</span>
+        <el-date-picker v-model="checkQuery.date" type="date" value-format="YYYY-MM-DD"
+          placeholder="请选择" clearable style="width:150px" @change="loadChecks" />
       </div>
-      <div class="qt-table-wrap">
-        <el-table :data="checkRows" size="small" v-loading="checkLoading" style="width:100%">
-          <el-table-column type="index" label="序号" width="70" :index="(i) => (checkQuery.page - 1) * checkQuery.pageSize + i + 1" />
-          <el-table-column prop="check_date" label="检查日期" width="110" />
-          <el-table-column prop="remark" label="隐患问题描述" min-width="160" show-overflow-tooltip />
-          <el-table-column prop="rectify_measure" label="整改措施" min-width="160" show-overflow-tooltip />
-          <el-table-column label="状态" width="100">
-            <template #default="{ row }">
-              <el-tag :type="row.rectify === 'done' ? 'success' : 'warning'" size="small" disable-transitions>
-                {{ row.rectify_label || (row.rectify === 'done' ? '已整改' : '未整改') || '—' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="images" label="图片" width="90">
-            <template #default="{ row }">
-              <el-image v-if="row.images?.length" :src="row.images[0]" :preview-src-list="row.images"
-                fit="cover" class="rs-thumb" :preview-teleported="true" />
-              <span v-else>—</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="190" fixed="right">
-            <template #default="{ row }">
-              <div class="row-actions">
-                <a class="qt-link" @click="openCheckShow(row)"><QtIcon name="eye" :size="13" /> 详情</a>
-                <a class="qt-link" @click="openCheckEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-                <a class="qt-link danger" @click="onCheckDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
-              </div>
-            </template>
-          </el-table-column>
-          <template #empty><el-empty description="该房间暂无检查记录" :image-size="60" /></template>
-        </el-table>
-        <div class="rs-pager">
-          <el-pagination background layout="total, sizes, prev, pager, next" :total="checkTotal"
-            :page-sizes="[10, 15, 20, 50]" :page-size="checkQuery.pageSize" :current-page="checkQuery.page"
-            @size-change="(s) => { checkQuery.pageSize = s; checkQuery.page = 1; loadChecks(); }"
-            @current-change="(p) => { checkQuery.page = p; loadChecks(); }" />
-        </div>
+      <div class="qt-filter">
+        <span class="qt-filter-label">状态</span>
+        <el-select v-model="checkQuery.rectify" placeholder="全部" clearable style="width:110px" @change="loadChecks">
+          <el-option label="已整改" value="done" />
+          <el-option label="未整改" value="pending" />
+        </el-select>
+      </div>
+      <el-button type="primary" @click="loadChecks"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
+    </div>
+    <div class="qt-table-wrap">
+      <el-table :data="checkRows" size="small" v-loading="checkLoading" style="width:100%">
+        <el-table-column type="index" label="序号" width="70" :index="(i) => (checkQuery.page - 1) * checkQuery.pageSize + i + 1" />
+        <el-table-column prop="check_date" label="检查日期" width="110" />
+        <el-table-column prop="remark" label="隐患问题描述" min-width="160" show-overflow-tooltip />
+        <el-table-column prop="rectify_measure" label="整改措施" min-width="160" show-overflow-tooltip />
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.rectify === 'done' ? 'success' : 'warning'" size="small" disable-transitions>
+              {{ row.rectify_label || (row.rectify === 'done' ? '已整改' : '未整改') || '—' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="images" label="图片" width="90">
+          <template #default="{ row }">
+            <el-image v-if="row.images?.length" :src="row.images[0]" :preview-src-list="row.images"
+              fit="cover" class="rs-thumb" :preview-teleported="true" />
+            <span v-else>—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="190" fixed="right">
+          <template #default="{ row }">
+            <div class="row-actions">
+              <a class="qt-link" @click="openCheckShow(row)"><QtIcon name="eye" :size="13" /> 详情</a>
+              <a class="qt-link" @click="openCheckEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+              <a class="qt-link danger" @click="onCheckDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+            </div>
+          </template>
+        </el-table-column>
+        <template #empty><el-empty description="该房间暂无检查记录" :image-size="60" /></template>
+      </el-table>
+      <div class="rs-pager">
+        <el-pagination background layout="total, sizes, prev, pager, next" :total="checkTotal"
+          :page-sizes="[10, 15, 20, 50]" :page-size="checkQuery.pageSize" :current-page="checkQuery.page"
+          @size-change="(s) => { checkQuery.pageSize = s; checkQuery.page = 1; loadChecks(); }"
+          @current-change="(p) => { checkQuery.page = p; loadChecks(); }" />
       </div>
     </div>
+      </el-dialog>
+    </Teleport>
 
     <!-- 检查详情（只读） -->
     <el-dialog v-model="showDialog.visible" title="检查详情" width="700px" top="6vh"
@@ -241,6 +243,13 @@ const checkQuery = reactive({ date: '', rectify: '', page: 1, pageSize: 10 });
 const checkRows = ref([]);
 const checkTotal = ref(0);
 const checkLoading = ref(false);
+const historyDialog = reactive({ visible: false });
+
+function openHistory() {
+  checkQuery.page = 1;
+  historyDialog.visible = true;
+  loadChecks();
+}
 
 async function loadChecks() {
   if (!bedsInfo.room_id) return;
@@ -289,6 +298,7 @@ function today() {
 }
 
 async function openCheckEdit(row) {
+  historyDialog.visible = false;
   const res = await safetyApi.roomShow(row.id);
   const d = res.data || row;
   const f = blankCheck();
@@ -393,15 +403,18 @@ function open(room) {
   bedsInfo.beds = Number(room.beds) || 0;
   bedsInfo.occupied = Number(room.occupied) || 0;
   checkQuery.page = 1;
+  checkQuery.date = '';
+  checkQuery.rectify = '';
+  historyDialog.visible = false;
   resetCheckForm();
   loadBeds();
-  loadChecks();
 }
 defineExpose({ open });
 </script>
 
 <style scoped>
 .rsd-dialog .el-dialog__body{padding-top:8px;max-height:88vh;overflow-y:auto}
+.rsd-history-dialog .el-dialog__body{padding-top:8px}
 .rs-form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 .rsd-head-left{display:flex;align-items:center;gap:12px}
 .rsd-title{font-size:18px;font-weight:700;color:var(--text-primary,#303133)}
