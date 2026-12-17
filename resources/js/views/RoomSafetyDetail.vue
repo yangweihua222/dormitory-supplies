@@ -75,7 +75,7 @@
         </div>
       </el-form>
       <div class="rs-form-actions">
-        <el-button v-if="checkDialog.isEdit" @click="cancelEdit">取消编辑</el-button>
+        <el-button v-if="checkDialog.isEdit" @click="cancelEdit"><QtIcon name="back" :size="13" />&nbsp;返回</el-button>
         <el-button type="primary" :loading="checkDialog.saving" @click="onSaveCheck">保存</el-button>
       </div>
     </div>
@@ -98,6 +98,7 @@
         </el-select>
       </div>
       <el-button type="primary" @click="loadChecks"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
+      <el-button @click="closeHistory"><QtIcon name="back" :size="13" />&nbsp;返回</el-button>
     </div>
     <div class="qt-table-wrap rs-history-table">
       <el-table :data="checkRows" size="small" v-loading="checkLoading" style="width:100%">
@@ -144,9 +145,15 @@
     </Teleport>
 
     <!-- 检查详情（只读） -->
-    <el-dialog v-model="showDialog.visible" title="检查详情" width="1100px" top="3vh"
+    <el-dialog v-model="showDialog.visible" width="1100px" top="3vh"
       style="--el-dialog-width:1100px;width:1100px;max-width:calc(100vw - 32px)"
       destroy-on-close append-to-body class="rsd-detail-dialog rsd-layer-dialog">
+      <template #header>
+        <div class="rsd-head-left">
+          <span class="rsd-title">检查详情</span>
+          <el-button size="small" @click="backFromDetail"><QtIcon name="back" :size="13" />&nbsp;返回</el-button>
+        </div>
+      </template>
       <div class="rsd-section rs-detail-section" v-if="showRow">
         <div class="rsd-sec-title">学生信息</div>
         <div class="rsd-beds-grid">
@@ -398,6 +405,14 @@ function cancelEdit() {
     historyDialog.visible = true;
     loadChecks();
   }
+}
+
+function closeHistory() {
+  historyDialog.visible = false;
+}
+
+function backFromDetail() {
+  showDialog.visible = false;
 }
 
 function onRoomBeforeClose(done) {
