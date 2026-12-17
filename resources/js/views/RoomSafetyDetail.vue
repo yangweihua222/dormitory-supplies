@@ -1,11 +1,12 @@
 <template>
   <el-dialog v-model="visible" title="房间检查" width="1100px" top="3vh"
+    style="--el-dialog-width:1100px;width:1100px;max-width:calc(100vw - 32px)"
     :close-on-click-modal="false" :before-close="onRoomBeforeClose" destroy-on-close append-to-body class="rsd-dialog rsd-layer-dialog">
     <template #header>
       <div class="rsd-head-left">
         <span class="rsd-title">房间 {{ bedsInfo.room_no }}</span>
         <el-tag size="small" type="info">{{ bedsInfo.occupied }} / {{ bedsInfo.beds }} 已住</el-tag>
-        <el-button size="small" type="primary" @click="openHistory">历史检查</el-button>
+        <el-button v-if="!checkDialog.isEdit" size="small" type="primary" @click="openHistory">历史检查</el-button>
       </div>
     </template>
 
@@ -81,6 +82,7 @@
 
     <Teleport to="body">
       <el-dialog v-model="historyDialog.visible" title="历史检查" width="1100px" top="3vh"
+        style="--el-dialog-width:1100px;width:1100px;max-width:calc(100vw - 32px)"
         destroy-on-close append-to-body class="rsd-history-dialog rsd-layer-dialog">
     <div class="qt-filter-bar">
       <div class="qt-filter">
@@ -140,6 +142,7 @@
 
     <!-- 检查详情（只读） -->
     <el-dialog v-model="showDialog.visible" title="检查详情" width="1100px" top="3vh"
+      style="--el-dialog-width:1100px;width:1100px;max-width:calc(100vw - 32px)"
       destroy-on-close append-to-body class="rsd-detail-dialog rsd-layer-dialog">
       <div class="rs-form-body" v-if="showRow">
         <div class="rs-detail-head">
