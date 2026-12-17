@@ -5,7 +5,7 @@
       <div class="rsd-head-left">
         <span class="rsd-title">房间 {{ bedsInfo.room_no }}</span>
         <el-tag size="small" type="info">{{ bedsInfo.occupied }} / {{ bedsInfo.beds }} 已住</el-tag>
-        <el-button size="small" @click="openHistory">历史检查</el-button>
+        <el-button size="small" type="primary" @click="openHistory">历史检查</el-button>
       </div>
     </template>
 
@@ -39,6 +39,7 @@
     <div class="rsd-section">
       <div class="rsd-sec-title">{{ checkDialog.isEdit ? '编辑检查' : '新增' }}</div>
       <el-form ref="checkFormRef" :model="checkForm" :rules="checkRules" label-position="top">
+        <div class="rs-check-layout">
         <div class="rs-check-groups">
           <div v-for="sec in checkSections" :key="sec.title" class="rs-check-section">
             <div class="rs-check-sec-title">{{ sec.title }}</div>
@@ -69,6 +70,7 @@
               <el-option label="未整改" value="pending" />
             </el-select>
           </el-form-item>
+        </div>
         </div>
       </el-form>
       <div class="rs-form-actions">
@@ -413,16 +415,16 @@ defineExpose({ open });
 </script>
 
 <style scoped>
-.rsd-dialog .el-dialog__body{padding-top:8px;max-height:88vh;overflow-y:auto}
+.rsd-dialog .el-dialog__body{padding:8px 16px 14px;max-height:90vh;overflow-y:auto}
 .rsd-history-dialog .el-dialog__body{padding-top:8px}
 .rs-form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 .rsd-head-left{display:flex;align-items:center;gap:12px;width:100%;padding-right:36px;box-sizing:border-box}
 .rsd-head-left .el-button{margin-left:auto}
 .rsd-title{font-size:18px;font-weight:700;color:var(--text-primary,#303133)}
-.rsd-section{background:#fff;border:1px solid var(--line,#ebeef5);border-radius:8px;padding:16px;margin-bottom:16px}
-.rsd-sec-title{font-size:14px;font-weight:700;padding-left:9px;border-left:3px solid var(--primary,#409eff);line-height:1.2;margin-bottom:14px}
-.rsd-beds-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
-.rg-bed{border:1px solid var(--line,#ebeef5);border-radius:8px;padding:11px 12px;font-size:12px;line-height:1.7}
+.rsd-section{background:#fff;border:1px solid var(--line,#ebeef5);border-radius:8px;padding:12px 14px;margin-bottom:12px}
+.rsd-sec-title{font-size:14px;font-weight:700;padding-left:9px;border-left:3px solid var(--primary,#409eff);line-height:1.2;margin-bottom:10px}
+.rsd-beds-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.rg-bed{border:1px solid var(--line,#ebeef5);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.55}
 .rg-bed.used{background:#f0f9eb;border-color:#c2e7b0}
 .rg-bed.free{background:#fafafa;border:1px dashed #e4e4e4;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:76px}
 .rg-bed-no{font-weight:700;font-size:12px;color:var(--text-muted)}
@@ -430,7 +432,7 @@ defineExpose({ open });
 .rg-bed-sex{font-size:11px;font-weight:400;color:#67c23a;margin-left:4px}
 .rg-bed-line{font-size:11px;color:var(--text-muted)}
 .rg-bed-free{font-size:12px;color:var(--text-muted)}
-.rg-bed-ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;padding-top:7px;border-top:1px dashed var(--line,#ebeef5)}
+.rg-bed-ops{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;padding-top:4px;border-top:1px dashed var(--line,#ebeef5)}
 .rg-bed-ops a{font-size:11px;color:var(--primary,#409eff);cursor:pointer}
 .rg-bed-ops a:hover{text-decoration:underline}
 .rs-thumb{width:40px;height:40px;border-radius:4px;cursor:pointer}
@@ -442,25 +444,28 @@ defineExpose({ open });
 .row-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:10px}
 .row-actions .qt-link{margin-right:0}
 .rs-form-body{padding:4px 2px 8px}
-.rs-check-groups{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:10px}
+.rs-check-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
+.rs-check-groups{display:grid;grid-template-columns:1fr;gap:7px;margin-bottom:0}
 .rs-detail-head{display:flex;flex-wrap:wrap;gap:8px 24px;padding:10px 14px;background:#f5f7fa;border-radius:8px;margin-bottom:16px;font-size:13px}
 .rs-detail-meta{color:var(--text-muted)}
 .rs-detail-meta b{color:var(--text-primary,#303133);font-weight:600;margin-left:4px}
 .rs-detail-val{font-size:12px;color:var(--text-muted)}
 .rs-detail-val.val-yes{color:#f56c6c;font-weight:600}
 .rs-detail-text{font-size:13px;color:var(--text-primary,#303133);white-space:pre-wrap;line-height:1.6}
-.rs-form-fields{margin-top:0;display:flex;flex-direction:column;gap:0}
-:deep(.el-form-item){margin-bottom:9px}
-:deep(.el-textarea__inner){height:46px;padding:5px 8px}
+.rs-form-fields{margin-top:0;display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:start}
+.rs-form-fields .rs-field-image,.rs-form-fields .rs-field-status{grid-column:1 / -1}
+:deep(.el-form-item){margin-bottom:7px}
+:deep(.el-textarea__inner){height:44px;min-height:44px!important;padding:5px 8px}
 :deep(.el-form-item__label){font-weight:600;padding-bottom:6px}
 .rs-check-section{min-width:0}
 .rs-check-sec-title{font-size:13px;font-weight:700;color:var(--text-primary,#303133);padding-left:9px;border-left:3px solid var(--primary,#409eff);margin-bottom:5px;line-height:1.2}
 .rs-check-items{border:1px solid var(--line,#ebeef5);border-radius:8px;overflow:hidden;background:#fff}
-.rs-check-item{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:30px;padding:0 10px;font-size:12px;border-bottom:1px solid var(--line,#ebeef5)}
+.rs-check-item{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:27px;padding:0 9px;font-size:12px;border-bottom:1px solid var(--line,#ebeef5)}
 .rs-check-item-form{justify-content:flex-start;gap:9px}
 .rs-check-item:last-child{border-bottom:none}
 .rs-check-item:nth-child(odd){background:#fafbfc}
 .rs-check-item-label{color:var(--text-primary,#303133);line-height:1.3}
-:deep(.el-upload--picture-card),:deep(.el-upload-list--picture-card .el-upload-list__item){width:80px;height:80px;line-height:80px}
+:deep(.el-upload--picture-card),:deep(.el-upload-list--picture-card .el-upload-list__item){width:64px;height:64px;line-height:64px}
+@media (max-width:900px){.rsd-beds-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rs-check-layout{grid-template-columns:1fr}.rs-form-fields{grid-template-columns:1fr}}
 .hint{font-size:11px;color:var(--text-muted);margin-top:4px}
 </style>
