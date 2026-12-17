@@ -23,7 +23,6 @@
               <span class="rg-bed-sex">{{ b.student.gender_label || b.student.gender }}</span></div>
             <div class="rg-bed-line">{{ b.student.student_no }}</div>
             <div class="rg-bed-line" v-if="b.student.nationality">国籍：{{ b.student.nationality }}</div>
-            <div class="rg-bed-ops"><a @click="openPersonShow(b.student)">详情</a></div>
           </template>
           <template v-else-if="b.occupied">
             <div class="rg-bed-no">床位 {{ b.bed_no }} · 办理中</div>
@@ -509,14 +508,14 @@ defineExpose({ open });
 .rsd-head-left{display:flex;align-items:center;gap:12px;width:100%;padding-right:36px;box-sizing:border-box}
 .rsd-head-left .el-button{margin-left:auto}
 .rsd-title{font-size:18px;font-weight:700;color:var(--text-primary,#303133)}
-.rsd-section{background:#fff;border:1px solid var(--line,#ebeef5);border-radius:8px;padding:12px 14px;margin-bottom:12px}
-.rsd-sec-title{font-size:14px;font-weight:700;padding-left:9px;border-left:3px solid var(--primary,#409eff);line-height:1.2;margin-bottom:10px}
-.rsd-beds-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.rg-bed{border:1px solid var(--line,#ebeef5);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.55}
+.rsd-section{background:#fff;border:1px solid var(--line,#ebeef5);border-radius:8px;padding:10px 14px;margin-bottom:10px}
+.rsd-sec-title{font-size:14px;font-weight:700;padding-left:9px;border-left:3px solid var(--primary,#409eff);line-height:1.2;margin-bottom:8px}
+.rsd-beds-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.rg-bed{border:1px solid var(--line,#ebeef5);border-radius:6px;padding:5px 9px;font-size:11px;line-height:1.35}
 .rg-bed.used{background:#f0f9eb;border-color:#c2e7b0}
-.rg-bed.free{background:#fafafa;border:1px dashed #e4e4e4;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:76px}
-.rg-bed-no{font-weight:700;font-size:12px;color:var(--text-muted)}
-.rg-bed-name{font-weight:700;font-size:15px;color:#303133}
+.rg-bed.free{background:#fafafa;border:1px dashed #e4e4e4;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:48px}
+.rg-bed-no{font-weight:700;font-size:11px;color:var(--text-muted)}
+.rg-bed-name{font-weight:700;font-size:13px;color:#303133}
 .rg-bed-sex{font-size:11px;font-weight:400;color:#67c23a;margin-left:4px}
 .rg-bed-line{font-size:11px;color:var(--text-muted)}
 .rg-bed-free{font-size:12px;color:var(--text-muted)}
