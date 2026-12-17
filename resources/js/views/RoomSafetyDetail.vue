@@ -148,6 +148,26 @@
       style="--el-dialog-width:1100px;width:1100px;max-width:calc(100vw - 32px)"
       destroy-on-close append-to-body class="rsd-detail-dialog rsd-layer-dialog">
       <div class="rsd-section rs-detail-section" v-if="showRow">
+        <div class="rsd-sec-title">学生信息</div>
+        <div class="rsd-beds-grid">
+          <div v-for="b in bedsInfo.bed_list" :key="b.bed_no" class="rg-bed" :class="b.occupied ? 'used' : 'free'">
+            <template v-if="b.occupied && b.student">
+              <div class="rg-bed-no">床位 {{ b.bed_no }} · {{ b.student.stay_status_label || '待入住' }}</div>
+              <div class="rg-bed-name">{{ b.student.name }} <span class="rg-bed-sex">{{ b.student.gender_label || b.student.gender }}</span></div>
+              <div class="rg-bed-line">{{ b.student.student_no }}</div>
+              <div class="rg-bed-line" v-if="b.student.nationality">国籍：{{ b.student.nationality }}</div>
+            </template>
+            <template v-else-if="b.occupied">
+              <div class="rg-bed-no">床位 {{ b.bed_no }} · 办理中</div>
+              <div class="rg-bed-name">已占用</div>
+            </template>
+            <template v-else>
+              <div class="rg-bed-free">○ 床位 {{ b.bed_no }} · 空闲</div>
+            </template>
+          </div>
+        </div>
+      </div>
+      <div class="rsd-section rs-detail-section" v-if="showRow">
         <div class="rsd-sec-title">检查信息</div>
         <div class="rs-detail-meta-bar">
           <span>检查日期：<b>{{ showRow.check_date || '—' }}</b></span>
