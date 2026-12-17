@@ -1,17 +1,16 @@
 <template>
-  <div class="qt-page rsd-page">
-    <!-- 顶部信息条 -->
-    <div class="rsd-head">
+  <el-dialog v-model="visible" title="房间检查" width="1100px" top="3vh"
+    :close-on-click-modal="false" destroy-on-close append-to-body class="rsd-dialog">
+    <template #header>
       <div class="rsd-head-left">
-        <el-button text @click="goBack">&lt; 返回</el-button>
         <span class="rsd-title">房间 {{ bedsInfo.room_no }}</span>
         <el-tag size="small" type="info">{{ bedsInfo.occupied }} / {{ bedsInfo.beds }} 已住</el-tag>
       </div>
-    </div>
+    </template>
 
-    <!-- 入住人（只读，仅详情） -->
+    <!-- 学生信息 -->
     <div class="rsd-section">
-      <div class="rsd-sec-title">入住人</div>
+      <div class="rsd-sec-title">学生信息</div>
       <div v-loading="bedsLoading" class="rsd-beds-grid">
         <div v-for="b in bedsInfo.bed_list" :key="b.bed_no" class="rg-bed"
              :class="b.occupied ? 'used' : 'free'">
@@ -21,9 +20,7 @@
               <span class="rg-bed-sex">{{ b.student.gender_label || b.student.gender }}</span></div>
             <div class="rg-bed-line">{{ b.student.student_no }}</div>
             <div class="rg-bed-line" v-if="b.student.nationality">国籍：{{ b.student.nationality }}</div>
-            <div class="rg-bed-ops">
-              <a @click="openPersonShow(b.student)">详情</a>
-            </div>
+            <div class="rg-bed-ops"><a @click="openPersonShow(b.student)">详情</a></div>
           </template>
           <template v-else-if="b.occupied">
             <div class="rg-bed-no">床位 {{ b.bed_no }} · 办理中</div>
@@ -37,108 +34,105 @@
       </div>
     </div>
 
-    <!-- 检查记录列表（与其他列表页同结构：filter-bar + table-wrap） -->
-    <div class="qt-filter-bar">
-      <div class="qt-filter">
-        <span class="qt-filter-label">检查日期</span>
-        <el-date-picker v-model="checkQuery.date" type="date" value-format="YYYY-MM-DD"
-          placeholder="请选择" clearable style="width:150px" @change="loadChecks" />
-      </div>
-      <div class="qt-filter">
-        <span class="qt-filter-label">状态</span>
-        <el-select v-model="checkQuery.rectify" placeholder="全部" clearable style="width:110px" @change="loadChecks">
-          <el-option label="已整改" value="done" />
-          <el-option label="未整改" value="pending" />
-        </el-select>
-      </div>
-      <el-button type="primary" @click="loadChecks"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
-      <el-button type="primary" style="margin-left:auto;" @click="openCreateCheck">
-        <QtIcon name="plus" :size="13" />&nbsp;新增检查
-      </el-button>
-    </div>
-    <div class="qt-table-wrap">
-      <el-table :data="checkRows" size="small" v-loading="checkLoading" style="width:100%">
-        <el-table-column type="index" label="序号" width="70" :index="(i) => (checkQuery.page - 1) * checkQuery.pageSize + i + 1" />
-        <el-table-column prop="check_date" label="检查日期" width="110" />
-        <el-table-column prop="remark" label="隐患问题描述" min-width="160" show-overflow-tooltip />
-        <el-table-column prop="rectify_measure" label="整改措施" min-width="160" show-overflow-tooltip />
-        <el-table-column label="状态" width="100">
-          <template #default="{ row }">
-            <el-tag :type="row.rectify === 'done' ? 'success' : 'warning'" size="small" disable-transitions>
-              {{ row.rectify_label || (row.rectify === 'done' ? '已整改' : '未整改') || '—' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="images" label="图片" width="90">
-          <template #default="{ row }">
-            <el-image v-if="row.images?.length" :src="row.images[0]" :preview-src-list="row.images"
-              fit="cover" class="rs-thumb" :preview-teleported="true" />
-            <span v-else>—</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="190" fixed="right">
-          <template #default="{ row }">
-            <div class="row-actions">
-              <a class="qt-link" @click="openCheckShow(row)"><QtIcon name="eye" :size="13" /> 详情</a>
-              <a class="qt-link" @click="openCheckEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-              <a class="qt-link danger" @click="onCheckDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
-            </div>
-          </template>
-        </el-table-column>
-        <template #empty><el-empty description="该房间暂无检查记录" :image-size="60" /></template>
-      </el-table>
-      <div class="rs-pager">
-        <el-pagination background layout="total, sizes, prev, pager, next" :total="checkTotal"
-          :page-sizes="[10, 15, 20, 50]" :page-size="checkQuery.pageSize" :current-page="checkQuery.page"
-          @size-change="(s) => { checkQuery.pageSize = s; checkQuery.page = 1; loadChecks(); }"
-          @current-change="(p) => { checkQuery.page = p; loadChecks(); }" />
-      </div>
-    </div>
-
-    <!-- 新增 / 编辑检查 -->
-    <el-dialog v-model="checkDialog.visible" :title="checkDialog.isEdit ? '编辑检查' : '新增检查'"
-      width="760px" top="2vh" :close-on-click-modal="false" destroy-on-close append-to-body>
-      <div class="rs-form-body">
-        <el-form ref="checkFormRef" :model="checkForm" :rules="checkRules" label-position="top">
-          <div class="rs-check-groups">
-            <div v-for="sec in checkSections" :key="sec.title" class="rs-check-section">
-              <div class="rs-check-sec-title">{{ sec.title }}</div>
-              <div class="rs-check-items">
-                <div v-for="it in sec.items" :key="it.key" class="rs-check-item rs-check-item-form">
-                  <el-checkbox v-model="checkForm[it.key]" />
-                  <span class="rs-check-item-label">{{ it.label }}</span>
-                </div>
+    <!-- 新增检查：直接内嵌 -->
+    <div class="rsd-section">
+      <div class="rsd-sec-title">{{ checkDialog.isEdit ? '编辑检查' : '新增' }}</div>
+      <el-form ref="checkFormRef" :model="checkForm" :rules="checkRules" label-position="top">
+        <div class="rs-check-groups">
+          <div v-for="sec in checkSections" :key="sec.title" class="rs-check-section">
+            <div class="rs-check-sec-title">{{ sec.title }}</div>
+            <div class="rs-check-items">
+              <div v-for="it in sec.items" :key="it.key" class="rs-check-item rs-check-item-form">
+                <el-checkbox v-model="checkForm[it.key]" />
+                <span class="rs-check-item-label">{{ it.label }}</span>
               </div>
             </div>
           </div>
-
-          <div class="rs-form-fields">
-            <el-form-item label="隐患问题描述">
-              <el-input v-model.trim="checkForm.remark" type="textarea" :rows="2" placeholder="选填" />
-            </el-form-item>
-            <el-form-item label="整改措施">
-              <el-input v-model.trim="checkForm.rectify_measure" type="textarea" :rows="2" placeholder="选填" />
-            </el-form-item>
-            <el-form-item label="现场图片" class="rs-field-image">
-              <el-upload list-type="picture-card" :file-list="fileList" :http-request="uploadImage"
-                :on-remove="removeImage" accept="image/jpeg,image/png">
-                <QtIcon name="plus" :size="16" />
-              </el-upload>
-            </el-form-item>
-            <el-form-item label="状态" class="rs-field-status">
-              <el-select v-model="checkForm.rectify" placeholder="请选择" style="width:240px">
-                <el-option label="已整改" value="done" />
-                <el-option label="未整改" value="pending" />
-              </el-select>
-            </el-form-item>
-          </div>
-        </el-form>
-      </div>
-      <template #footer>
-        <el-button @click="closeCheck">取消</el-button>
+        </div>
+        <div class="rs-form-fields">
+          <el-form-item label="隐患问题描述">
+            <el-input v-model.trim="checkForm.remark" type="textarea" :rows="2" placeholder="选填" />
+          </el-form-item>
+          <el-form-item label="整改措施">
+            <el-input v-model.trim="checkForm.rectify_measure" type="textarea" :rows="2" placeholder="选填" />
+          </el-form-item>
+          <el-form-item label="现场图片" class="rs-field-image">
+            <el-upload list-type="picture-card" :file-list="fileList" :http-request="uploadImage"
+              :on-remove="removeImage" accept="image/jpeg,image/png">
+              <QtIcon name="plus" :size="16" />
+            </el-upload>
+          </el-form-item>
+          <el-form-item label="状态" class="rs-field-status">
+            <el-select v-model="checkForm.rectify" placeholder="请选择" style="width:240px">
+              <el-option label="已整改" value="done" />
+              <el-option label="未整改" value="pending" />
+            </el-select>
+          </el-form-item>
+        </div>
+      </el-form>
+      <div class="rs-form-actions">
+        <el-button v-if="checkDialog.isEdit" @click="resetCheckForm">取消编辑</el-button>
         <el-button type="primary" :loading="checkDialog.saving" @click="onSaveCheck">保存</el-button>
-      </template>
-    </el-dialog>
+      </div>
+    </div>
+
+    <!-- 历史检查 -->
+    <div class="rsd-section">
+      <div class="rsd-sec-title">历史检查</div>
+      <div class="qt-filter-bar">
+        <div class="qt-filter">
+          <span class="qt-filter-label">检查日期</span>
+          <el-date-picker v-model="checkQuery.date" type="date" value-format="YYYY-MM-DD"
+            placeholder="请选择" clearable style="width:150px" @change="loadChecks" />
+        </div>
+        <div class="qt-filter">
+          <span class="qt-filter-label">状态</span>
+          <el-select v-model="checkQuery.rectify" placeholder="全部" clearable style="width:110px" @change="loadChecks">
+            <el-option label="已整改" value="done" />
+            <el-option label="未整改" value="pending" />
+          </el-select>
+        </div>
+        <el-button type="primary" @click="loadChecks"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
+      </div>
+      <div class="qt-table-wrap">
+        <el-table :data="checkRows" size="small" v-loading="checkLoading" style="width:100%">
+          <el-table-column type="index" label="序号" width="70" :index="(i) => (checkQuery.page - 1) * checkQuery.pageSize + i + 1" />
+          <el-table-column prop="check_date" label="检查日期" width="110" />
+          <el-table-column prop="remark" label="隐患问题描述" min-width="160" show-overflow-tooltip />
+          <el-table-column prop="rectify_measure" label="整改措施" min-width="160" show-overflow-tooltip />
+          <el-table-column label="状态" width="100">
+            <template #default="{ row }">
+              <el-tag :type="row.rectify === 'done' ? 'success' : 'warning'" size="small" disable-transitions>
+                {{ row.rectify_label || (row.rectify === 'done' ? '已整改' : '未整改') || '—' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="images" label="图片" width="90">
+            <template #default="{ row }">
+              <el-image v-if="row.images?.length" :src="row.images[0]" :preview-src-list="row.images"
+                fit="cover" class="rs-thumb" :preview-teleported="true" />
+              <span v-else>—</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="190" fixed="right">
+            <template #default="{ row }">
+              <div class="row-actions">
+                <a class="qt-link" @click="openCheckShow(row)"><QtIcon name="eye" :size="13" /> 详情</a>
+                <a class="qt-link" @click="openCheckEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+                <a class="qt-link danger" @click="onCheckDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+              </div>
+            </template>
+          </el-table-column>
+          <template #empty><el-empty description="该房间暂无检查记录" :image-size="60" /></template>
+        </el-table>
+        <div class="rs-pager">
+          <el-pagination background layout="total, sizes, prev, pager, next" :total="checkTotal"
+            :page-sizes="[10, 15, 20, 50]" :page-size="checkQuery.pageSize" :current-page="checkQuery.page"
+            @size-change="(s) => { checkQuery.pageSize = s; checkQuery.page = 1; loadChecks(); }"
+            @current-change="(p) => { checkQuery.page = p; loadChecks(); }" />
+        </div>
+      </div>
+    </div>
 
     <!-- 检查详情（只读） -->
     <el-dialog v-model="showDialog.visible" title="检查详情" width="700px" top="6vh"
@@ -200,14 +194,12 @@
       </div>
     </el-dialog>
 
-    <!-- 住宿人员详情（复用共用组件） -->
     <AccommodationDialogs ref="accDialogs" @saved="() => {}" />
-  </div>
+  </el-dialog>
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
 import AccommodationDialogs from '../components/AccommodationDialogs.vue';
@@ -216,8 +208,7 @@ import { safetyApi } from '../api/safety';
 import { useAuthStore } from '../stores/auth';
 
 const auth = useAuthStore();
-const route = useRoute();
-const router = useRouter();
+const visible = ref(false);
 
 const electricItems = [
   { key: 'private_wiring', label: '是否私拉乱接' },
@@ -228,8 +219,6 @@ const hazardItems = [
   { key: 'trash_at_door', label: '是否存放垃圾、废旧物品' },
   { key: 'smoke_blocked', label: '遮挡烟感报警器' },
 ];
-
-function goBack() { router.push({ name: 'safety' }); }
 
 // ---------- 房间 / 床位 ----------
 const bedsLoading = ref(false);
@@ -269,7 +258,7 @@ async function loadChecks() {
 }
 
 // ---------- 新增 / 编辑检查 ----------
-const checkDialog = reactive({ visible: false, isEdit: false, editId: null, saving: false });
+const checkDialog = reactive({ isEdit: false, editId: null, saving: false });
 const checkFormRef = ref();
 const fileList = ref([]);
 const checkForm = reactive({});
@@ -299,14 +288,6 @@ function today() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function openCreateCheck() {
-  checkDialog.isEdit = false;
-  checkDialog.editId = null;
-  Object.assign(checkForm, blankCheck());
-  fileList.value = [];
-  checkDialog.visible = true;
-}
-
 async function openCheckEdit(row) {
   const res = await safetyApi.roomShow(row.id);
   const d = res.data || row;
@@ -326,7 +307,6 @@ async function openCheckEdit(row) {
   checkDialog.editId = row.id;
   Object.assign(checkForm, f);
   fileList.value = (f.images || []).map((url, i) => ({ name: `图片${i + 1}`, url }));
-  checkDialog.visible = true;
 }
 
 async function onSaveCheck() {
@@ -361,7 +341,7 @@ async function onSaveCheck() {
       await safetyApi.store(payload);
       ElMessage.success('已添加检查');
     }
-    checkDialog.visible = false;
+    resetCheckForm();
     await loadChecks();
   } finally {
     checkDialog.saving = false;
@@ -375,7 +355,12 @@ async function onCheckDelete(row) {
   loadChecks();
 }
 
-function closeCheck() { checkDialog.visible = false; loadChecks(); }
+function resetCheckForm() {
+  checkDialog.isEdit = false;
+  checkDialog.editId = null;
+  Object.assign(checkForm, blankCheck());
+  fileList.value = [];
+}
 
 // ---------- 检查详情 ----------
 const showDialog = reactive({ visible: false });
@@ -401,18 +386,23 @@ function removeImage(_file, fileListNew) {
   checkForm.images = (checkForm.images || []).filter((n) => names.includes(n));
 }
 
-onMounted(() => {
-  bedsInfo.room_id = Number(route.query.room_id) || null;
-  bedsInfo.room_no = route.query.room_no || '';
-  bedsInfo.beds = Number(route.query.beds) || 0;
-  bedsInfo.occupied = Number(route.query.occupied) || 0;
+function open(room) {
+  visible.value = true;
+  bedsInfo.room_id = room.id;
+  bedsInfo.room_no = room.room_no || '';
+  bedsInfo.beds = Number(room.beds) || 0;
+  bedsInfo.occupied = Number(room.occupied) || 0;
+  checkQuery.page = 1;
+  resetCheckForm();
   loadBeds();
   loadChecks();
-});
+}
+defineExpose({ open });
 </script>
 
 <style scoped>
-.rsd-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;padding:12px 16px;background:#fff;border:1px solid var(--line,#ebeef5);border-radius:8px}
+.rsd-dialog .el-dialog__body{padding-top:8px;max-height:88vh;overflow-y:auto}
+.rs-form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 .rsd-head-left{display:flex;align-items:center;gap:12px}
 .rsd-title{font-size:18px;font-weight:700;color:var(--text-primary,#303133)}
 .rsd-section{background:#fff;border:1px solid var(--line,#ebeef5);border-radius:8px;padding:16px;margin-bottom:16px}

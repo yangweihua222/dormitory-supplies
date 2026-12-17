@@ -48,16 +48,17 @@
       </div>
       <el-empty v-if="!gridFloors.length && !gridLoading" description="无房间数据" />
     </div>
+    <RoomSafetyDetail ref="roomDetail" />
   </div>
 </template>
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
 import QtIcon from '../components/QtIcon.vue';
 import http from '../api/index';
 
-const router = useRouter();
+import RoomSafetyDetail from './RoomSafetyDetail.vue';
+const roomDetail = ref();
 
 const gq = reactive({ floor: null, room_no: '' });
 const gridFloors = ref([]);
@@ -81,10 +82,7 @@ const loadGrid = async () => {
 };
 
 function goDetail(r) {
-  router.push({
-    name: 'room-safety-detail',
-    query: { room_id: r.id, room_no: r.room_no, beds: r.beds, occupied: r.occupied },
-  });
+  roomDetail.value?.open(r);
 }
 
 onMounted(loadGrid);
