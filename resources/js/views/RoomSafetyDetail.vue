@@ -539,7 +539,7 @@ defineExpose({ open });
 .rs-detail-val{font-size:12px;color:var(--text-muted)}
 .rs-detail-val.val-yes{color:#f56c6c;font-weight:600}
 .rs-detail-text{font-size:13px;color:var(--text-primary,#303133);white-space:pre-wrap;line-height:1.6}
-.rs-form-fields{margin-top:0;display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:start}
+.rs-form-fields{margin-top:0;display:grid;grid-template-columns:1fr;gap:0;align-items:start}
 .rs-form-fields .rs-field-image,.rs-form-fields .rs-field-status{grid-column:1 / -1}
 :deep(.el-form-item){margin-bottom:7px}
 :deep(.el-textarea__inner){height:44px;min-height:44px!important;padding:5px 8px}
