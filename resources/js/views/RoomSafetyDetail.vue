@@ -1,6 +1,6 @@
 <template>
   <el-dialog v-model="visible" title="房间检查" width="1100px" top="3vh"
-    :close-on-click-modal="false" destroy-on-close append-to-body class="rsd-dialog">
+    :close-on-click-modal="false" :before-close="onRoomBeforeClose" destroy-on-close append-to-body class="rsd-dialog">
     <template #header>
       <div class="rsd-head-left">
         <span class="rsd-title">房间 {{ bedsInfo.room_no }}</span>
@@ -74,13 +74,13 @@
         </div>
       </el-form>
       <div class="rs-form-actions">
-        <el-button v-if="checkDialog.isEdit" @click="resetCheckForm">取消编辑</el-button>
+        <el-button v-if="checkDialog.isEdit" @click="cancelEdit">取消编辑</el-button>
         <el-button type="primary" :loading="checkDialog.saving" @click="onSaveCheck">保存</el-button>
       </div>
     </div>
 
     <Teleport to="body">
-      <el-dialog v-model="historyDialog.visible" title="历史检查" width="1100px" top="5vh"
+      <el-dialog v-model="historyDialog.visible" title="历史检查" width="1100px" top="3vh"
         destroy-on-close append-to-body class="rsd-history-dialog">
     <div class="qt-filter-bar">
       <div class="qt-filter">
@@ -139,8 +139,8 @@
     </Teleport>
 
     <!-- 检查详情（只读） -->
-    <el-dialog v-model="showDialog.visible" title="检查详情" width="700px" top="6vh"
-      destroy-on-close append-to-body>
+    <el-dialog v-model="showDialog.visible" title="检查详情" width="1100px" top="3vh"
+      destroy-on-close append-to-body class="rsd-detail-dialog">
       <div class="rs-form-body" v-if="showRow">
         <div class="rs-detail-head">
           <span class="rs-detail-meta">检查日期：<b>{{ showRow.check_date }}</b></span>
@@ -269,7 +269,7 @@ async function loadChecks() {
 }
 
 // ---------- 新增 / 编辑检查 ----------
-const checkDialog = reactive({ isEdit: false, editId: null, saving: false });
+const checkDialog = reactive({ isEdit: false, editId: null, saving: false, fromHistory: false });
 const checkFormRef = ref();
 const fileList = ref([]);
 const checkForm = reactive({});
@@ -316,6 +316,7 @@ async function openCheckEdit(row) {
     f[it.key] = d.fire_items?.[it.key]?.value ?? false;
   });
   checkDialog.isEdit = true;
+  checkDialog.fromHistory = true;
   checkDialog.editId = row.id;
   Object.assign(checkForm, f);
   fileList.value = (f.images || []).map((url, i) => ({ name: `图片${i + 1}`, url }));
@@ -353,8 +354,12 @@ async function onSaveCheck() {
       await safetyApi.store(payload);
       ElMessage.success('已添加检查');
     }
+    const fromHistory = checkDialog.fromHistory;
     resetCheckForm();
-    await loadChecks();
+    if (fromHistory) {
+      historyDialog.visible = true;
+      await loadChecks();
+    }
   } finally {
     checkDialog.saving = false;
   }
@@ -370,8 +375,28 @@ async function onCheckDelete(row) {
 function resetCheckForm() {
   checkDialog.isEdit = false;
   checkDialog.editId = null;
+  checkDialog.fromHistory = false;
   Object.assign(checkForm, blankCheck());
   fileList.value = [];
+}
+
+function cancelEdit() {
+  const fromHistory = checkDialog.fromHistory;
+  resetCheckForm();
+  if (fromHistory) {
+    historyDialog.visible = true;
+    loadChecks();
+  }
+}
+
+function onRoomBeforeClose(done) {
+  if (checkDialog.isEdit && checkDialog.fromHistory) {
+    cancelEdit();
+    return;
+  }
+  historyDialog.visible = false;
+  showDialog.visible = false;
+  done();
 }
 
 // ---------- 检查详情 ----------
@@ -416,7 +441,11 @@ defineExpose({ open });
 
 <style scoped>
 .rsd-dialog .el-dialog__body{padding:8px 16px 14px;max-height:90vh;overflow-y:auto}
-.rsd-history-dialog .el-dialog__body{padding-top:8px}
+.rsd-history-dialog .el-dialog__body,.rsd-detail-dialog .el-dialog__body{padding-top:8px}
+.rsd-detail-dialog .rs-check-groups{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.rsd-detail-dialog .rs-form-fields{grid-template-columns:1fr 1fr}
+.rsd-detail-dialog .rs-form-fields .el-form-item:last-child{grid-column:1 / -1}
+@media (max-width:900px){.rsd-detail-dialog .rs-check-groups,.rsd-detail-dialog .rs-form-fields{grid-template-columns:1fr}}
 .rs-form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 .rsd-head-left{display:flex;align-items:center;gap:12px;width:100%;padding-right:36px;box-sizing:border-box}
 .rsd-head-left .el-button{margin-left:auto}
