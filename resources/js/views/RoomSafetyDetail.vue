@@ -416,7 +416,8 @@ defineExpose({ open });
 .rsd-dialog .el-dialog__body{padding-top:8px;max-height:88vh;overflow-y:auto}
 .rsd-history-dialog .el-dialog__body{padding-top:8px}
 .rs-form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
-.rsd-head-left{display:flex;align-items:center;gap:12px}
+.rsd-head-left{display:flex;align-items:center;gap:12px;width:100%;padding-right:36px;box-sizing:border-box}
+.rsd-head-left .el-button{margin-left:auto}
 .rsd-title{font-size:18px;font-weight:700;color:var(--text-primary,#303133)}
 .rsd-section{background:#fff;border:1px solid var(--line,#ebeef5);border-radius:8px;padding:16px;margin-bottom:16px}
 .rsd-sec-title{font-size:14px;font-weight:700;padding-left:9px;border-left:3px solid var(--primary,#409eff);line-height:1.2;margin-bottom:14px}
