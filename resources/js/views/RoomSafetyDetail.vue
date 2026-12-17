@@ -100,7 +100,7 @@
       <el-button type="primary" @click="loadChecks"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
     </div>
     <div class="qt-table-wrap rs-history-table">
-      <el-table :data="checkRows" size="small" v-loading="checkLoading" height="100%" style="width:100%">
+      <el-table :data="checkRows" size="small" v-loading="checkLoading" style="width:100%">
         <el-table-column type="index" label="序号" width="70" :index="(i) => (checkQuery.page - 1) * checkQuery.pageSize + i + 1" />
         <el-table-column prop="check_date" label="检查日期" width="110" />
         <el-table-column prop="remark" label="隐患问题描述" min-width="160" show-overflow-tooltip />
@@ -149,9 +149,9 @@
           <div class="rs-summary-item"><span>检查日期</span><strong>{{ showRow.check_date || '—' }}</strong></div>
           <div class="rs-summary-item"><span>检查人员</span><strong>{{ showRow.inspectors_text || '—' }}</strong></div>
           <div class="rs-summary-item"><span>整改状态</span>
-            <el-tag :type="showRow.rectify === 'done' ? 'success' : 'warning'" effect="light" disable-transitions>
-              {{ showRow.rectify_label || (showRow.rectify === 'done' ? '已整改' : '未整改') }}
-            </el-tag>
+            <span class="rs-status-badge" :class="showRow.rectify === 'done' ? 'is-done' : 'is-pending'">
+              <i></i>{{ showRow.rectify_label || (showRow.rectify === 'done' ? '已整改' : '未整改') }}
+            </span>
           </div>
         </div>
         <div class="rs-check-groups">
@@ -449,6 +449,10 @@ defineExpose({ open });
 .rsd-layer-dialog .el-dialog__header{flex:0 0 auto}
 .rsd-layer-dialog .el-dialog__body{flex:1 1 auto;min-height:0;overflow-y:auto}
 .rsd-layer-dialog .el-dialog__footer{flex:0 0 auto}
+.rsd-history-dialog .el-dialog__body{display:flex!important;flex-direction:column;overflow:hidden!important}
+.rsd-history-dialog .rs-history-table{flex:1 1 auto!important;min-height:0;overflow:hidden;position:relative}
+.rsd-history-dialog .rs-history-table>.el-table{position:absolute;inset:0 0 52px;height:calc(100% - 52px)!important}
+.rsd-history-dialog .rs-pager{position:absolute;left:0;right:0;bottom:0;height:42px;margin-top:0;padding-top:10px;border-top:1px solid var(--line,#ebeef5);box-sizing:border-box}
 </style>
 
 <style scoped>
@@ -459,22 +463,26 @@ defineExpose({ open });
 .rs-history-table :deep(.el-table){flex:1 1 auto}
 .rs-history-table :deep(.el-table__body-wrapper),.rs-history-table :deep(.el-table__empty-block){min-height:180px}
 .rs-history-table .rs-pager{flex:0 0 auto;margin-top:10px}
-.rsd-detail-dialog :deep(.el-dialog__body){padding:16px 20px 20px}
+.rsd-detail-dialog :deep(.el-dialog__body){padding:16px 20px 20px;display:flex}
 .rsd-detail-dialog .rs-check-groups{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-.rs-detail-body{display:flex;flex-direction:column;gap:16px;min-height:100%}
+.rs-detail-body{display:grid;grid-template-rows:auto minmax(190px,1.25fr) minmax(120px,.8fr) minmax(110px,.65fr);gap:14px;width:100%;min-height:100%}
 .rs-detail-summary{display:grid;grid-template-columns:1fr 1.6fr 1fr;background:#f5f7fa;border:1px solid var(--line,#ebeef5);border-radius:8px;padding:14px 18px}
-.rs-summary-item{display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--text-muted)}
+.rs-summary-item{display:flex;flex-direction:column;justify-content:center;gap:8px;font-size:13px;color:var(--text-muted)}
 .rs-summary-item strong{font-size:15px;color:var(--text-primary,#303133);font-weight:600}
-.rsd-detail-dialog .rs-check-section{border:1px solid var(--line,#ebeef5);border-radius:8px;padding:14px;background:#fff}
+.rs-status-badge{display:inline-flex;align-items:center;gap:6px;width:fit-content;padding:4px 10px;border-radius:4px;font-size:13px;font-weight:500;border:1px solid transparent}
+.rs-status-badge i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.rs-status-badge.is-done{color:#529b2e;background:#f0f9eb;border-color:#e1f3d8}
+.rs-status-badge.is-pending{color:#b88200;background:#fdf6ec;border-color:#faecd8}
+.rsd-detail-dialog .rs-check-section{border:1px solid var(--line,#ebeef5);border-radius:8px;padding:16px;background:#fff;display:flex;flex-direction:column}
 .rsd-detail-dialog .rs-check-sec-title{font-size:14px;margin-bottom:10px}
-.rsd-detail-dialog .rs-check-item{min-height:38px;padding:0 10px;font-size:13px}
-.rsd-detail-dialog .rs-check-items{border:none;border-radius:0}
+.rsd-detail-dialog .rs-check-item{flex:1;min-height:42px;padding:0 10px;font-size:13px}
+.rsd-detail-dialog .rs-check-items{flex:1;display:flex;flex-direction:column;border:none;border-radius:0}
 .rsd-detail-dialog .rs-check-item-label{font-size:13px}
-.rs-detail-notes{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.rs-detail-note{border:1px solid var(--line,#ebeef5);border-radius:8px;padding:14px 16px;min-height:96px}
+.rs-detail-notes{display:grid;grid-template-columns:1fr 1fr;gap:14px;min-height:0}
+.rs-detail-note{border:1px solid var(--line,#ebeef5);border-radius:8px;padding:14px 16px;min-height:0;overflow:auto}
 .rs-note-label{display:block;font-size:13px;font-weight:600;color:var(--text-primary,#303133);margin-bottom:10px}
 .rs-note-content{font-size:14px;line-height:1.8;color:#606266;white-space:pre-wrap;word-break:break-word}
-.rs-detail-images{border:1px solid var(--line,#ebeef5);border-radius:8px;padding:14px 16px}
+.rs-detail-images{border:1px solid var(--line,#ebeef5);border-radius:8px;padding:14px 16px;min-height:0;overflow:auto}
 .rs-image-list{display:flex;flex-wrap:wrap;gap:10px}
 .rs-detail-thumb{width:88px;height:88px;border-radius:6px;border:1px solid var(--line,#ebeef5)}
 .rs-image-empty{color:var(--text-muted)}
