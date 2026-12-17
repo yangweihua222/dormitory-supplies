@@ -452,12 +452,13 @@ class SystemRegressionTest extends TestCase
             ->assertOk()->assertJsonPath('code', 0);
     }
 
-    // ==================== 12. 公共秩序：每日6点生成 + 补生成 + 勾选 + 角色 ====================
+    // ==================== 12. 公共秩序：每日6点定时生成 + 补齐 + 勾选 + 角色 ====================
 
     public function test_public_order_daily_six_am_generation_and_backfill(): void
     {
         Carbon::setTestNow('2026-12-16 06:00:00');
         $sec = $this->securityUser();
+        $this->artisan('qiantai:generate-public-order-records')->assertSuccessful();
         $res = $this->actingAs($sec)->getJson('/api/public-order/records');
         $res->assertOk()->assertJsonPath('code', 0);
         $this->assertCount(1, $res->json('data.list'));
@@ -467,11 +468,12 @@ class SystemRegressionTest extends TestCase
 
         // 幂等：同一天 6 点后再次进入不重复生成
         Carbon::setTestNow('2026-12-16 06:05:00');
-        $this->actingAs($sec)->getJson('/api/public-order/records')->assertOk();
+        $this->artisan('qiantai:generate-public-order-records')->assertSuccessful();
         $this->assertSame(1, PublicOrderRecord::where('user_id', $sec->id)->count());
 
-        // 2 天没登录，第 3 天 6 点进入 → 补 3 条（12-17/18/19），全未勾选
+        // 调度中断 2 天，第 3 天 6 点定时补齐 3 条（12-17/18/19），全未勾选
         Carbon::setTestNow('2026-12-19 06:00:00');
+        $this->artisan('qiantai:generate-public-order-records')->assertSuccessful();
         $res2 = $this->actingAs($sec)->getJson('/api/public-order/records');
         $dates = collect($res2->json('data.list'))->pluck('record_date')->sort()->values()->all();
         $this->assertSame(['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19'], $dates);
@@ -494,20 +496,20 @@ class SystemRegressionTest extends TestCase
     {
         Carbon::setTestNow('2026-12-01 06:00:00');
         $sec = $this->securityUser();
-        $this->actingAs($sec)->getJson('/api/public-order/records')->assertOk(); // 建 12-01
+        $this->artisan('qiantai:generate-public-order-records')->assertSuccessful(); // 建 12-01
         Carbon::setTestNow('2026-12-20 06:00:00'); // 距上次 19 天，补 19 条 + 原 1 = 20
-        $this->actingAs($sec)->getJson('/api/public-order/records')->assertOk();
+        $this->artisan('qiantai:generate-public-order-records')->assertSuccessful();
         $c1 = PublicOrderRecord::where('user_id', $sec->id)->count();
         $this->assertSame(20, $c1);
 
         Carbon::setTestNow('2027-01-25 06:00:00'); // 距上次 36 天，最多补 30 条
-        $this->actingAs($sec)->getJson('/api/public-order/records')->assertOk();
+        $this->artisan('qiantai:generate-public-order-records')->assertSuccessful();
         $c2 = PublicOrderRecord::where('user_id', $sec->id)->count();
         $this->assertSame(50, $c2); // 20 + 30
 
         // 角色范围：内保只看本人；admin 看全部
         $sec2 = $this->securityUser('S9002');
-        $this->actingAs($sec2)->getJson('/api/public-order/records')->assertOk();
+        $this->artisan('qiantai:generate-public-order-records')->assertSuccessful();
         $own = $this->actingAs($sec2)->getJson('/api/public-order/records');
         foreach ($own->json('data.list') as $row) {
             $this->assertSame($sec2->id, $row['user_id']);

@@ -12,7 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * 批次10：入室安全检查（复用 safety_checks）+ 公共秩序（每日巡查补生成）。
+ * 批次10：入室安全检查（复用 safety_checks）+ 公共秩序（每日6点定时生成）。
  */
 class RoomSafetyAndPublicOrderTest extends TestCase
 {
@@ -117,11 +117,12 @@ class RoomSafetyAndPublicOrderTest extends TestCase
 
     // ---------- 公共秩序 ----------
 
-    public function test_public_order_first_visit_creates_only_today(): void
+    public function test_public_order_scheduled_command_creates_today_without_login(): void
     {
-        Carbon::setTestNow('2026-12-16 10:00:00');
+        Carbon::setTestNow('2026-12-16 06:00:00');
         $sec = $this->securityUser();
 
+        $this->artisan('qiantai:generate-public-order-records')->assertSuccessful();
         $res = $this->actingAs($sec)->getJson('/api/public-order/records');
         $res->assertOk()->assertJsonPath('code', 0);
         $this->assertCount(1, $res->json('data.list'));
@@ -132,13 +133,14 @@ class RoomSafetyAndPublicOrderTest extends TestCase
 
     public function test_public_order_backfill_two_missed_days_creates_three_records(): void
     {
-        // 12-15 首次进入建 1 条；12-16、12-17 未登录；12-18 进入补 3 条
-        Carbon::setTestNow('2026-12-15 10:00:00');
+        // 12-15 定时建 1 条；12-16、12-17 调度未执行；12-18 定时补齐 3 条
+        Carbon::setTestNow('2026-12-15 06:00:00');
         $sec = $this->securityUser();
-        $this->actingAs($sec)->getJson('/api/public-order/records')->assertOk();
+        $this->artisan('qiantai:generate-public-order-records')->assertSuccessful();
         $this->assertSame(1, PublicOrderRecord::where('user_id', $sec->id)->count());
 
-        Carbon::setTestNow('2026-12-18 10:00:00');
+        Carbon::setTestNow('2026-12-18 06:00:00');
+        $this->artisan('qiantai:generate-public-order-records')->assertSuccessful();
         $res = $this->actingAs($sec)->getJson('/api/public-order/records');
         $res->assertOk();
         $dates = collect($res->json('data.list'))->pluck('record_date')->sort()->values()->all();
@@ -156,7 +158,7 @@ class RoomSafetyAndPublicOrderTest extends TestCase
     {
         Carbon::setTestNow('2026-12-16 10:00:00');
         $sec = $this->securityUser();
-        $this->actingAs($sec)->getJson('/api/public-order/records');
+        $this->artisan('qiantai:generate-public-order-records')->assertSuccessful();
         $id = PublicOrderRecord::where('user_id', $sec->id)->value('id');
 
         $this->actingAs($sec)->putJson("/api/public-order/records/{$id}", ['morning' => true, 'noon' => true])
@@ -171,8 +173,7 @@ class RoomSafetyAndPublicOrderTest extends TestCase
         Carbon::setTestNow('2026-12-16 10:00:00');
         $sec1 = $this->securityUser('1001');
         $sec2 = $this->securityUser('1002');
-        $this->actingAs($sec1)->getJson('/api/public-order/records');
-        $this->actingAs($sec2)->getJson('/api/public-order/records');
+        $this->artisan('qiantai:generate-public-order-records')->assertSuccessful();
         $this->assertSame(2, PublicOrderRecord::count());
 
         $list = $this->actingAs($sec1)->getJson('/api/public-order/records');
@@ -186,7 +187,7 @@ class RoomSafetyAndPublicOrderTest extends TestCase
         $admin = $this->adminUser();
         $sec = $this->securityUser();
         $this->grantMenus($admin, 'public-order');
-        $this->actingAs($sec)->getJson('/api/public-order/records');
+        $this->artisan('qiantai:generate-public-order-records')->assertSuccessful();
 
         $list = $this->actingAs($admin)->getJson('/api/public-order/records');
         $list->assertOk();
@@ -199,10 +200,11 @@ class RoomSafetyAndPublicOrderTest extends TestCase
         Carbon::setTestNow('2026-12-16 10:00:00');
         $admin = $this->adminUser();
         $this->grantMenus($admin, 'public-order');
-        // 造 3 个内保各 1 条，admin 看全部共 3 条
-        $this->actingAs($this->securityUser('9001'))->getJson('/api/public-order/records');
-        $this->actingAs($this->securityUser('9002'))->getJson('/api/public-order/records');
-        $this->actingAs($this->securityUser('9003'))->getJson('/api/public-order/records');
+        // 定时任务为 3 个内保各建 1 条，admin 看全部共 3 条
+        $this->securityUser('9001');
+        $this->securityUser('9002');
+        $this->securityUser('9003');
+        $this->artisan('qiantai:generate-public-order-records')->assertSuccessful();
 
         // 传 pageSize=2：第 1 页 2 条，total 仍为 3
         $p1 = $this->actingAs($admin)->getJson('/api/public-order/records?pageSize=2&page=1');
@@ -219,6 +221,44 @@ class RoomSafetyAndPublicOrderTest extends TestCase
         $all = $this->actingAs($admin)->getJson('/api/public-order/records');
         $this->assertCount(3, $all->json('data.list'));
         $this->assertSame(3, $all->json('data.total'));
+    }
+
+    public function test_public_order_command_generates_for_all_security_users_and_is_idempotent(): void
+    {
+        Carbon::setTestNow('2026-12-16 06:00:00');
+        $sec1 = $this->securityUser('9001');
+        $sec2 = $this->securityUser('9002');
+        $admin = $this->adminUser();
+
+        $this->artisan('qiantai:generate-public-order-records')->assertSuccessful();
+        $this->assertSame(2, PublicOrderRecord::count());
+        $this->assertSame([$sec1->id, $sec2->id], PublicOrderRecord::orderBy('user_id')->pluck('user_id')->all());
+        $this->assertSame(0, PublicOrderRecord::where('user_id', $admin->id)->count());
+
+        $this->artisan('qiantai:generate-public-order-records')->assertSuccessful();
+        $this->assertSame(2, PublicOrderRecord::count());
+    }
+
+    public function test_public_order_page_visits_never_generate_records(): void
+    {
+        Carbon::setTestNow('2026-12-16 10:00:00');
+        $sec = $this->securityUser();
+        $admin = $this->adminUser();
+        $this->grantMenus($admin, 'public-order');
+
+        $this->actingAs($sec)->getJson('/api/public-order/records')->assertOk();
+        $this->actingAs($admin)->getJson('/api/public-order/records')->assertOk();
+        $this->assertSame(0, PublicOrderRecord::count());
+    }
+
+    public function test_public_order_command_is_scheduled_daily_at_six(): void
+    {
+        $events = collect(\Illuminate\Support\Facades\Schedule::events())
+            ->filter(fn ($event) => str_contains($event->command, 'qiantai:generate-public-order-records'))
+            ->values();
+
+        $this->assertCount(1, $events);
+        $this->assertSame('0 6 * * *', $events->first()->expression);
     }
 
     private function securityUser(string $no = '9001'): User

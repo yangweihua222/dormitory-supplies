@@ -184,7 +184,7 @@ Route::middleware('auth')->group(function () {
     // 房间网图（入室安全检查用，与房源网格同一数据，权限挂 menu:safety）
     Route::get('/room-safety/grid', [RoomController::class, 'grid'])->middleware('menu:safety');
 
-    // 安全管理 · 公共秩序（内保人员每日巡查，进页面按日期补生成）
+    // 安全管理 · 公共秩序（内保人员每日巡查，记录由每天 06:00 定时任务统一生成）
     Route::get('/public-order/records', [PublicOrderController::class, 'index'])->middleware('menu:public-order');
     Route::put('/public-order/records/{record}', [PublicOrderController::class, 'update'])->middleware('menu:public-order');
 
