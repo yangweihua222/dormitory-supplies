@@ -192,13 +192,13 @@
             <el-form-item label="整改措施">
               <div class="rs-readonly-text">{{ showRow.rectify_measure || '—' }}</div>
             </el-form-item>
-            <el-form-item label="现场图片">
+            <el-form-item label="现场图片" class="rs-field-image">
               <div class="rs-readonly-images">
                 <el-image v-for="(img, i) in showRow.images || []" :key="i" :src="img" :preview-src-list="showRow.images" fit="cover" class="rs-thumb" :preview-teleported="true" />
                 <span v-if="!showRow.images?.length">—</span>
               </div>
             </el-form-item>
-            <el-form-item label="状态">
+            <el-form-item label="状态" class="rs-field-status">
               <el-select :model-value="showRow.rectify || 'pending'" disabled style="width:100%">
                 <el-option label="已整改" value="done" />
                 <el-option label="未整改" value="pending" />
@@ -478,6 +478,7 @@ defineExpose({ open });
 .rs-detail-section{margin-bottom:0}
 .rs-detail-meta-bar{display:flex;gap:28px;padding:0 0 12px;margin-bottom:12px;border-bottom:1px solid var(--line,#ebeef5);font-size:13px;color:var(--text-muted)}
 .rs-detail-meta-bar b{color:var(--text-primary,#303133);font-weight:600;margin-left:4px}
+.rsd-detail-dialog :deep(.el-form-item__content){display:block;width:100%}
 .rs-readonly-text{width:100%;box-sizing:border-box;min-height:44px;padding:6px 9px;border:1px solid var(--line,#ebeef5);border-radius:4px;background:#fafafa;color:var(--text-primary,#303133);font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
 .rs-readonly-images{width:100%;display:flex;flex-wrap:wrap;gap:8px;min-height:44px;align-items:center;color:var(--text-muted)}
 .rsd-detail-dialog :deep(.el-checkbox.is-disabled),.rsd-detail-dialog :deep(.el-select.is-disabled){opacity:1}
