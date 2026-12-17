@@ -36,9 +36,9 @@
       </div>
     </div>
 
-    <!-- 新增检查：直接内嵌 -->
+    <!-- 检查信息：新增与编辑共用 -->
     <div class="rsd-section">
-      <div class="rsd-sec-title">{{ checkDialog.isEdit ? '编辑检查' : '新增' }}</div>
+      <div class="rsd-sec-title">检查信息</div>
       <el-form ref="checkFormRef" :model="checkForm" :rules="checkRules" label-position="top">
         <div class="rs-check-layout">
         <div class="rs-check-groups">
