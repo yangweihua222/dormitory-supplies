@@ -478,7 +478,8 @@ defineExpose({ open });
 /* 三个房间检查弹窗共用同一外壳尺寸：宽高固定，小屏仅整体等比缩减宽度。 */
 .rsd-layer-dialog{width:1100px!important;max-width:calc(100vw - 32px)!important;height:800px!important;max-height:calc(100vh - 48px)!important;display:flex;flex-direction:column}
 .rsd-layer-dialog .el-dialog__header{flex:0 0 auto}
-.rsd-layer-dialog .el-dialog__body{flex:1 1 auto;min-height:0;overflow-y:auto}
+.rsd-layer-dialog .el-dialog__body{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none}
+.rsd-layer-dialog .el-dialog__body::-webkit-scrollbar{display:none}
 .rsd-layer-dialog .el-dialog__footer{flex:0 0 auto}
 .rsd-history-dialog .el-dialog__body{display:flex!important;flex-direction:column;overflow:hidden!important}
 .rsd-history-dialog .rs-history-table{flex:1 1 auto!important;min-height:0;overflow:hidden;position:relative}
@@ -552,10 +553,10 @@ defineExpose({ open });
 .rs-check-item:last-child{border-bottom:none}
 .rs-check-item:nth-child(odd){background:#fafbfc}
 .rs-check-item-label{color:var(--text-primary,#303133);line-height:1.3}
-/* 单列布局下第一组「用电安全检查」复选框横排一行，压缩整体高度 */
-.rs-check-groups .rs-check-section:first-child .rs-check-items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;border:none;background:transparent;overflow:visible}
-.rs-check-groups .rs-check-section:first-child .rs-check-item{border:1px solid var(--line,#ebeef5);border-radius:6px;background:#fff;min-height:30px;padding:0 8px}
-.rs-check-groups .rs-check-section:first-child .rs-check-item:nth-child(odd){background:#fafbfc}
+/* 单列布局下三组复选框全部横排一行，压缩整体高度避免滚动条 */
+.rs-check-groups .rs-check-items{display:flex;flex-wrap:wrap;gap:6px;border:none;background:transparent;overflow:visible}
+.rs-check-groups .rs-check-item{flex:1 1 180px;border:1px solid var(--line,#ebeef5);border-radius:6px;background:#fff;min-height:30px;padding:0 8px}
+.rs-check-groups .rs-check-item:nth-child(odd){background:#fff}
 :deep(.el-upload--picture-card),:deep(.el-upload-list--picture-card .el-upload-list__item){width:64px;height:64px;line-height:64px}
 @media (max-width:900px){.rsd-beds-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rs-check-layout{grid-template-columns:1fr}.rs-form-fields{grid-template-columns:1fr}}
 .hint{font-size:11px;color:var(--text-muted);margin-top:4px}
