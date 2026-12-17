@@ -443,8 +443,11 @@ defineExpose({ open });
 </script>
 
 <style>
-/* 三个房间检查弹窗共用同一外壳尺寸，避免嵌套弹窗继承 Element Plus 默认宽度。 */
-.rsd-layer-dialog{width:1100px!important;max-width:calc(100vw - 32px)!important}
+/* 三个房间检查弹窗共用同一外壳尺寸：宽高固定，小屏仅整体等比缩减宽度。 */
+.rsd-layer-dialog{width:1100px!important;max-width:calc(100vw - 32px)!important;height:800px!important;max-height:calc(100vh - 48px)!important;display:flex;flex-direction:column}
+.rsd-layer-dialog .el-dialog__header{flex:0 0 auto}
+.rsd-layer-dialog .el-dialog__body{flex:1 1 auto;min-height:0;overflow-y:auto}
+.rsd-layer-dialog .el-dialog__footer{flex:0 0 auto}
 </style>
 
 <style scoped>
