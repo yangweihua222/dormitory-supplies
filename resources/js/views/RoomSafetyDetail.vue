@@ -7,6 +7,7 @@
         <span class="rsd-title">房间 {{ bedsInfo.room_no }}</span>
         <el-tag size="small" type="info">{{ bedsInfo.occupied }} / {{ bedsInfo.beds }} 已住</el-tag>
         <el-button v-if="!checkDialog.isEdit" size="small" type="primary" @click="openHistory">历史检查</el-button>
+        <el-button v-else size="small" @click="cancelEdit"><QtIcon name="back" :size="13" />&nbsp;返回</el-button>
       </div>
     </template>
 
@@ -75,15 +76,20 @@
         </div>
       </el-form>
       <div class="rs-form-actions">
-        <el-button v-if="checkDialog.isEdit" @click="cancelEdit"><QtIcon name="back" :size="13" />&nbsp;返回</el-button>
         <el-button type="primary" :loading="checkDialog.saving" @click="onSaveCheck">保存</el-button>
       </div>
     </div>
 
     <Teleport to="body">
-      <el-dialog v-model="historyDialog.visible" title="历史检查" width="1100px" top="3vh"
+      <el-dialog v-model="historyDialog.visible" width="1100px" top="3vh"
         style="--el-dialog-width:1100px;width:1100px;max-width:calc(100vw - 32px)"
         destroy-on-close append-to-body class="rsd-history-dialog rsd-layer-dialog">
+        <template #header>
+          <div class="rsd-head-left">
+            <span class="rsd-title">历史检查</span>
+            <el-button size="small" @click="closeHistory"><QtIcon name="back" :size="13" />&nbsp;返回</el-button>
+          </div>
+        </template>
     <div class="qt-filter-bar">
       <div class="qt-filter">
         <span class="qt-filter-label">检查日期</span>
@@ -98,7 +104,6 @@
         </el-select>
       </div>
       <el-button type="primary" @click="loadChecks"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
-      <el-button @click="closeHistory"><QtIcon name="back" :size="13" />&nbsp;返回</el-button>
     </div>
     <div class="qt-table-wrap rs-history-table">
       <el-table :data="checkRows" size="small" v-loading="checkLoading" style="width:100%">
