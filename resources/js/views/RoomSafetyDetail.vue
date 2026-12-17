@@ -1,6 +1,6 @@
 <template>
   <el-dialog v-model="visible" title="房间检查" width="1100px" top="3vh"
-    :close-on-click-modal="false" :before-close="onRoomBeforeClose" destroy-on-close append-to-body class="rsd-dialog">
+    :close-on-click-modal="false" :before-close="onRoomBeforeClose" destroy-on-close append-to-body class="rsd-dialog rsd-layer-dialog">
     <template #header>
       <div class="rsd-head-left">
         <span class="rsd-title">房间 {{ bedsInfo.room_no }}</span>
@@ -81,7 +81,7 @@
 
     <Teleport to="body">
       <el-dialog v-model="historyDialog.visible" title="历史检查" width="1100px" top="3vh"
-        destroy-on-close append-to-body class="rsd-history-dialog">
+        destroy-on-close append-to-body class="rsd-history-dialog rsd-layer-dialog">
     <div class="qt-filter-bar">
       <div class="qt-filter">
         <span class="qt-filter-label">检查日期</span>
@@ -140,7 +140,7 @@
 
     <!-- 检查详情（只读） -->
     <el-dialog v-model="showDialog.visible" title="检查详情" width="1100px" top="3vh"
-      destroy-on-close append-to-body class="rsd-detail-dialog">
+      destroy-on-close append-to-body class="rsd-detail-dialog rsd-layer-dialog">
       <div class="rs-form-body" v-if="showRow">
         <div class="rs-detail-head">
           <span class="rs-detail-meta">检查日期：<b>{{ showRow.check_date }}</b></span>
@@ -438,6 +438,11 @@ function open(room) {
 }
 defineExpose({ open });
 </script>
+
+<style>
+/* 三个房间检查弹窗共用同一外壳尺寸，避免嵌套弹窗继承 Element Plus 默认宽度。 */
+.rsd-layer-dialog{width:1100px!important;max-width:calc(100vw - 32px)!important}
+</style>
 
 <style scoped>
 .rsd-dialog .el-dialog__body{padding:8px 16px 14px;max-height:90vh;overflow-y:auto}
