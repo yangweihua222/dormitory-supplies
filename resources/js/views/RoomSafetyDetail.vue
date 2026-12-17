@@ -103,7 +103,10 @@
       <el-table :data="checkRows" size="small" v-loading="checkLoading" style="width:100%">
         <el-table-column type="index" label="序号" width="70" :index="(i) => (checkQuery.page - 1) * checkQuery.pageSize + i + 1" />
         <el-table-column prop="check_date" label="检查日期" width="110" />
-        <el-table-column prop="remark" label="隐患问题描述" min-width="160" show-overflow-tooltip />
+        <el-table-column label="检查人员" min-width="130" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.inspectors_text || '—' }}</template>
+        </el-table-column>
+        <el-table-column prop="remark" label="隐患问题描述" min-width="150" show-overflow-tooltip />
         <el-table-column prop="rectify_measure" label="整改措施" min-width="160" show-overflow-tooltip />
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
@@ -144,62 +147,45 @@
     <el-dialog v-model="showDialog.visible" title="检查详情" width="1100px" top="3vh"
       style="--el-dialog-width:1100px;width:1100px;max-width:calc(100vw - 32px)"
       destroy-on-close append-to-body class="rsd-detail-dialog rsd-layer-dialog">
-      <div class="rs-detail-body" v-if="showRow">
-        <div class="rs-detail-summary">
-          <div class="rs-summary-item"><span>检查日期</span><strong>{{ showRow.check_date || '—' }}</strong></div>
-          <div class="rs-summary-item"><span>检查人员</span><strong>{{ showRow.inspectors_text || '—' }}</strong></div>
-          <div class="rs-summary-item"><span>整改状态</span>
-            <span class="rs-status-badge" :class="showRow.rectify === 'done' ? 'is-done' : 'is-pending'">
-              <i></i>{{ showRow.rectify_label || (showRow.rectify === 'done' ? '已整改' : '未整改') }}
-            </span>
-          </div>
+      <div class="rsd-section rs-detail-section" v-if="showRow">
+        <div class="rsd-sec-title">检查信息</div>
+        <div class="rs-detail-meta-bar">
+          <span>检查日期：<b>{{ showRow.check_date || '—' }}</b></span>
+          <span>检查人员：<b>{{ showRow.inspectors_text || '—' }}</b></span>
+          <span>状态：<b :class="showRow.rectify === 'done' ? 'text-done' : 'text-pending'">{{ showRow.rectify_label || (showRow.rectify === 'done' ? '已整改' : '未整改') }}</b></span>
         </div>
-        <div class="rs-detail-content">
-        <div class="rs-check-groups">
-          <div class="rs-check-section">
-            <div class="rs-check-sec-title">用电安全检查</div>
-            <div class="rs-check-items">
-              <div v-for="it in electricItems" :key="it.key" class="rs-check-item">
-                <span class="rs-check-item-label">{{ it.label }}</span>
-                <span class="rs-detail-val" :class="{ 'val-yes': showRow.fire_items?.[it.key]?.value === true }">{{ showRow.fire_items?.[it.key]?.text || '否' }}</span>
+        <div class="rs-check-layout">
+          <div class="rs-check-groups">
+            <div v-for="sec in checkSections" :key="sec.title" class="rs-check-section">
+              <div class="rs-check-sec-title">{{ sec.title }}</div>
+              <div class="rs-check-items">
+                <div v-for="it in sec.items" :key="it.key" class="rs-check-item rs-check-item-form">
+                  <el-checkbox :model-value="detailValue(showRow, it.key)" disabled />
+                  <span class="rs-check-item-label">{{ it.label }}</span>
+                </div>
               </div>
             </div>
           </div>
-          <div class="rs-check-section">
-            <div class="rs-check-sec-title">违规电器</div>
-            <div class="rs-check-items">
-              <div class="rs-check-item">
-                <span class="rs-check-item-label">使用大于或等于1000瓦的电器设备</span>
-                <span class="rs-detail-val" :class="{ 'val-yes': showRow.high_wattage }">{{ showRow.high_wattage ? '是' : '否' }}</span>
+          <div class="rs-form-fields">
+            <el-form-item label="隐患问题描述">
+              <div class="rs-readonly-text">{{ showRow.remark || '—' }}</div>
+            </el-form-item>
+            <el-form-item label="整改措施">
+              <div class="rs-readonly-text">{{ showRow.rectify_measure || '—' }}</div>
+            </el-form-item>
+            <el-form-item label="现场图片">
+              <div class="rs-readonly-images">
+                <el-image v-for="(img, i) in showRow.images || []" :key="i" :src="img" :preview-src-list="showRow.images" fit="cover" class="rs-thumb" :preview-teleported="true" />
+                <span v-if="!showRow.images?.length">—</span>
               </div>
-              <div class="rs-check-item">
-                <span class="rs-check-item-label">其他</span>
-                <span class="rs-detail-val" :class="{ 'val-yes': showRow.other_appliance }">{{ showRow.other_appliance ? '是' : '否' }}</span>
-              </div>
-            </div>
+            </el-form-item>
+            <el-form-item label="状态">
+              <el-select :model-value="showRow.rectify || 'pending'" disabled style="width:240px">
+                <el-option label="已整改" value="done" />
+                <el-option label="未整改" value="pending" />
+              </el-select>
+            </el-form-item>
           </div>
-          <div class="rs-check-section">
-            <div class="rs-check-sec-title">安全隐患</div>
-            <div class="rs-check-items">
-              <div v-for="it in hazardItems" :key="it.key" class="rs-check-item">
-                <span class="rs-check-item-label">{{ it.label }}</span>
-                <span class="rs-detail-val" :class="{ 'val-yes': showRow.fire_items?.[it.key]?.value === true }">{{ showRow.fire_items?.[it.key]?.text || '否' }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="rs-detail-notes">
-          <div class="rs-detail-note"><span class="rs-note-label">隐患问题描述</span><div class="rs-note-content">{{ showRow.remark || '—' }}</div></div>
-          <div class="rs-detail-note"><span class="rs-note-label">整改措施</span><div class="rs-note-content">{{ showRow.rectify_measure || '—' }}</div></div>
-        </div>
-        <div class="rs-detail-images">
-          <span class="rs-note-label">现场图片</span>
-          <div class="rs-image-list">
-            <el-image v-for="(img, i) in showRow.images || []" :key="i" :src="img" :preview-src-list="showRow.images"
-              fit="cover" class="rs-detail-thumb" :preview-teleported="true" />
-            <span v-if="!showRow.images?.length" class="rs-image-empty">—</span>
-          </div>
-        </div>
         </div>
       </div>
     </el-dialog>
@@ -406,6 +392,10 @@ function onRoomBeforeClose(done) {
 }
 
 // ---------- 检查详情 ----------
+function detailValue(row, key) {
+  if (key === 'high_wattage' || key === 'other_appliance') return !!row[key];
+  return !!row.fire_items?.[key]?.value;
+}
 const showDialog = reactive({ visible: false });
 const showRow = ref(null);
 async function openCheckShow(row) {
@@ -465,32 +455,17 @@ defineExpose({ open });
 .rs-history-table :deep(.el-table){flex:1 1 auto}
 .rs-history-table :deep(.el-table__body-wrapper),.rs-history-table :deep(.el-table__empty-block){min-height:180px}
 .rs-history-table .rs-pager{flex:0 0 auto;margin-top:10px}
-.rsd-detail-dialog :deep(.el-dialog__body){padding:16px 20px 20px;display:flex}
-.rsd-detail-dialog .rs-check-groups{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-.rs-detail-body{display:flex;flex-direction:column;justify-content:center;gap:14px;width:100%;min-height:100%}
-.rs-detail-summary{display:grid;grid-template-columns:1fr 1.6fr 1fr;background:#f5f7fa;border:1px solid var(--line,#ebeef5);border-radius:8px;padding:12px 18px}
-.rs-summary-item{display:flex;align-items:center;gap:16px;font-size:13px;color:var(--text-muted)}
-.rs-summary-item strong{font-size:14px;color:var(--text-primary,#303133);font-weight:600}
-.rs-status-badge{display:inline-flex;align-items:center;gap:6px;width:fit-content;padding:3px 9px;border-radius:4px;font-size:12px;border:1px solid transparent}
-.rs-status-badge i{width:6px;height:6px;border-radius:50%;background:currentColor}
-.rs-status-badge.is-done{color:#529b2e;background:#f0f9eb;border-color:#e1f3d8}
-.rs-status-badge.is-pending{color:#b88200;background:#fdf6ec;border-color:#faecd8}
-.rs-detail-content{width:100%;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);grid-template-rows:auto auto;gap:14px}
-.rsd-detail-dialog .rs-check-groups{grid-column:1;grid-row:1 / 3;grid-template-columns:1fr;gap:12px;align-content:start}
-.rsd-detail-dialog .rs-check-section{border:1px solid var(--line,#ebeef5);border-radius:8px;padding:10px 14px;background:#fff}
-.rsd-detail-dialog .rs-check-sec-title{font-size:13px;margin-bottom:6px}
-.rsd-detail-dialog .rs-check-items{border:none;border-radius:0;background:transparent}
-.rsd-detail-dialog .rs-check-item{min-height:32px;padding:0 8px;font-size:12px}
-.rsd-detail-dialog .rs-check-item-label{font-size:12px}
-.rs-detail-notes{grid-column:2;grid-row:1;display:grid;grid-template-rows:auto auto;gap:12px}
-.rs-detail-note{border:1px solid var(--line,#ebeef5);border-radius:8px;padding:10px 14px;min-height:96px;overflow:auto}
-.rs-note-label{display:block;font-size:12px;font-weight:600;color:var(--text-primary,#303133);margin-bottom:7px}
-.rs-note-content{font-size:13px;line-height:1.7;color:#606266;white-space:pre-wrap;word-break:break-word}
-.rs-detail-images{grid-column:2;grid-row:2;border:1px solid var(--line,#ebeef5);border-radius:8px;padding:10px 14px;min-height:110px;overflow:auto}
-.rs-image-list{display:flex;flex-wrap:wrap;gap:8px}
-.rs-detail-thumb{width:72px;height:72px;border-radius:6px;border:1px solid var(--line,#ebeef5)}
-.rs-image-empty{color:var(--text-muted)}
-@media (max-width:900px){.rs-detail-content{grid-template-columns:1fr;grid-template-rows:auto}.rsd-detail-dialog .rs-check-groups,.rs-detail-notes{grid-column:1;grid-row:auto;grid-template-columns:1fr}.rs-detail-images{grid-column:1;grid-row:auto}.rs-detail-summary{grid-template-columns:1fr;gap:8px}}
+.rsd-detail-dialog :deep(.el-dialog__body){padding:12px 16px 14px}
+.rs-detail-section{margin-bottom:0}
+.rs-detail-meta-bar{display:flex;gap:28px;padding:0 0 12px;margin-bottom:12px;border-bottom:1px solid var(--line,#ebeef5);font-size:13px;color:var(--text-muted)}
+.rs-detail-meta-bar b{color:var(--text-primary,#303133);font-weight:600;margin-left:4px}
+.rs-detail-meta-bar .text-done{color:#529b2e}
+.rs-detail-meta-bar .text-pending{color:#b88200}
+.rs-readonly-text{min-height:44px;padding:6px 9px;border:1px solid var(--line,#ebeef5);border-radius:4px;background:#fafafa;color:var(--text-primary,#303133);font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+.rs-readonly-images{display:flex;flex-wrap:wrap;gap:8px;min-height:44px;align-items:center;color:var(--text-muted)}
+.rsd-detail-dialog :deep(.el-checkbox.is-disabled),.rsd-detail-dialog :deep(.el-select.is-disabled){opacity:1}
+.rsd-detail-dialog :deep(.el-checkbox__input.is-disabled+span.el-checkbox__label){color:var(--text-primary,#303133)}
+.rsd-detail-dialog :deep(.el-select .el-input.is-disabled .el-input__wrapper){background:#fafafa;box-shadow:0 0 0 1px var(--line,#ebeef5) inset}
 .rs-form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 .rsd-head-left{display:flex;align-items:center;gap:12px;width:100%;padding-right:36px;box-sizing:border-box}
 .rsd-head-left .el-button{margin-left:auto}
