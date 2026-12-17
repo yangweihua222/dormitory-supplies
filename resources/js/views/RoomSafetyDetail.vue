@@ -531,7 +531,7 @@ defineExpose({ open });
 .row-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:10px}
 .row-actions .qt-link{margin-right:0}
 .rs-form-body{padding:4px 2px 8px}
-.rs-check-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
+.rs-check-layout{display:grid;grid-template-columns:1fr;gap:12px;align-items:start}
 .rs-check-groups{display:grid;grid-template-columns:1fr;gap:7px;margin-bottom:0}
 .rs-detail-head{display:flex;flex-wrap:wrap;gap:8px 24px;padding:10px 14px;background:#f5f7fa;border-radius:8px;margin-bottom:16px;font-size:13px}
 .rs-detail-meta{color:var(--text-muted)}
@@ -552,6 +552,10 @@ defineExpose({ open });
 .rs-check-item:last-child{border-bottom:none}
 .rs-check-item:nth-child(odd){background:#fafbfc}
 .rs-check-item-label{color:var(--text-primary,#303133);line-height:1.3}
+/* 单列布局下第一组「用电安全检查」复选框横排一行，压缩整体高度 */
+.rs-check-groups .rs-check-section:first-child .rs-check-items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;border:none;background:transparent;overflow:visible}
+.rs-check-groups .rs-check-section:first-child .rs-check-item{border:1px solid var(--line,#ebeef5);border-radius:6px;background:#fff;min-height:30px;padding:0 8px}
+.rs-check-groups .rs-check-section:first-child .rs-check-item:nth-child(odd){background:#fafbfc}
 :deep(.el-upload--picture-card),:deep(.el-upload-list--picture-card .el-upload-list__item){width:64px;height:64px;line-height:64px}
 @media (max-width:900px){.rsd-beds-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rs-check-layout{grid-template-columns:1fr}.rs-form-fields{grid-template-columns:1fr}}
 .hint{font-size:11px;color:var(--text-muted);margin-top:4px}
