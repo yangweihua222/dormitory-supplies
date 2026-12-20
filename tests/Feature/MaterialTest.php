@@ -1,0 +1,175 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Asset;
+use App\Models\Menu;
+use App\Models\ScrapApplication;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/** 物资管理：一张资产表按状态流转（库存/在用/报废）+ 报废审批单联动 + 聚合统计 + 权限 */
+class MaterialTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function adminWithMenu(): User
+    {
+        $admin = $this->adminUser();
+        $menu = Menu::updateOrCreate(['key' => 'material'], ['label' => '物资管理', 'sort' => 28]);
+        $admin->menus()->syncWithoutDetaching([$menu->id]);
+
+        return $admin->refresh();
+    }
+
+    public function test_store_creates_stock_asset(): void
+    {
+        $admin = $this->adminWithMenu();
+
+        $res = $this->actingAs($admin)->postJson('/api/assets', [
+            'asset_name' => '单人铁床', 'asset_no' => 'JJ001', 'spec_model' => '2000*900',
+            'unit_price' => '800.50', 'purchase_date' => '2018',
+        ]);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $data = $res->json('data');
+
+        $this->assertSame('stock', $data['status']);
+        $this->assertSame('库存', $data['status_label']);
+        $this->assertDatabaseHas('assets', ['asset_name' => '单人铁床', 'status' => 'stock', 'asset_no' => 'JJ001']);
+    }
+
+    public function test_asset_name_is_required(): void
+    {
+        $admin = $this->adminWithMenu();
+        $res = $this->actingAs($admin)->postJson('/api/assets', ['asset_no' => 'X1']);
+        $res->assertStatus(422)->assertJsonPath('code', 2001);
+        $this->assertDatabaseMissing('assets', ['asset_no' => 'X1']);
+    }
+
+    public function test_index_filters_by_status(): void
+    {
+        $admin = $this->adminWithMenu();
+        Asset::create(['asset_name' => '椅子', 'status' => 'stock']);
+        Asset::create(['asset_name' => '桌子', 'status' => 'in_use', 'location' => '702']);
+
+        $res = $this->actingAs($admin)->getJson('/api/assets?status=in_use');
+        $res->assertOk()->assertJsonPath('code', 0);
+        $list = $res->json('data.list');
+        $this->assertCount(1, $list);
+        $this->assertSame('桌子', $list[0]['asset_name']);
+    }
+
+    public function test_use_and_return_toggle_status(): void
+    {
+        $admin = $this->adminWithMenu();
+        $asset = Asset::create(['asset_name' => '衣柜', 'status' => 'stock']);
+
+        $res = $this->actingAs($admin)->postJson("/api/assets/{$asset->id}/use", [
+            'location' => '705', 'manager' => '徐长东', 'use_status' => '在用',
+        ]);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $this->assertSame('in_use', $asset->refresh()->status->value);
+        $this->assertSame('705', $asset->location);
+
+        $ret = $this->actingAs($admin)->postJson("/api/assets/{$asset->id}/return");
+        $ret->assertOk()->assertJsonPath('code', 0);
+        $this->assertSame('stock', $asset->refresh()->status->value);
+        $this->assertNull($asset->location);
+        $this->assertNull($asset->manager);
+    }
+
+    public function test_use_requires_stock_and_return_requires_in_use(): void
+    {
+        $admin = $this->adminWithMenu();
+        $inUse = Asset::create(['asset_name' => '椅子', 'status' => 'in_use', 'location' => '702']);
+
+        $res = $this->actingAs($admin)->postJson("/api/assets/{$inUse->id}/use", ['location' => '703']);
+        $res->assertOk()->assertJsonPath('code', 2003);
+
+        $stock = Asset::create(['asset_name' => '桌子', 'status' => 'stock']);
+        $res2 = $this->actingAs($admin)->postJson("/api/assets/{$stock->id}/return");
+        $res2->assertOk()->assertJsonPath('code', 2003);
+    }
+
+    public function test_summary_groups_by_asset_name(): void
+    {
+        $admin = $this->adminWithMenu();
+        Asset::create(['asset_name' => '上下铁床', 'status' => 'stock']);
+        Asset::create(['asset_name' => '上下铁床', 'status' => 'stock']);
+        Asset::create(['asset_name' => '椅子', 'status' => 'stock']);
+        Asset::create(['asset_name' => '椅子', 'status' => 'in_use', 'location' => '702']);
+
+        $res = $this->actingAs($admin)->getJson('/api/assets/summary?status=stock');
+        $res->assertOk()->assertJsonPath('code', 0);
+        $rows = collect($res->json('data'))->keyBy('asset_name');
+        $this->assertSame(2, $rows['上下铁床']['qty']);
+        $this->assertSame(1, $rows['椅子']['qty']);
+    }
+
+    public function test_scrap_application_syncs_asset_to_scrapped(): void
+    {
+        $admin = $this->adminWithMenu();
+        $asset = Asset::create(['asset_name' => '吸尘器', 'status' => 'in_use', 'location' => '702', 'unit_price' => 4500]);
+
+        $res = $this->actingAs($admin)->postJson('/api/scrap-applications', [
+            'form_unit' => '国际学院', 'applicant' => '刘天骄', 'phone' => '83911755', 'apply_date' => '2026-11-18',
+            'items' => [[
+                'asset_id' => $asset->id, 'asset_no' => '12009062', 'device_name' => '吸尘器',
+                'spec_model' => '1300W', 'unit_price' => 4500, 'purchase_date' => '2012.6.25',
+                'scrap_reason' => 'useless', 'location' => '702',
+            ]],
+        ]);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $data = $res->json('data');
+
+        $this->assertSame(1, $data['total_count']);
+        $this->assertSame('4500.00', $data['total_price']);
+        $this->assertSame('scrapped', $asset->refresh()->status->value);
+        $this->assertDatabaseHas('scrap_applications', ['applicant' => '刘天骄', 'form_unit' => '国际学院']);
+    }
+
+    public function test_scrap_application_crud(): void
+    {
+        $admin = $this->adminWithMenu();
+        $res = $this->actingAs($admin)->postJson('/api/scrap-applications', [
+            'applicant' => '张三', 'items' => [['device_name' => '沙发', 'unit_price' => 1000, 'scrap_reason' => 'unsafe']],
+        ]);
+        $res->assertOk()->assertJsonPath('code', 0);
+        $id = $res->json('data.id');
+
+        $show = $this->actingAs($admin)->getJson("/api/scrap-applications/{$id}");
+        $show->assertOk()->assertJsonPath('data.items.0.device_name', '沙发');
+
+        $edit = $this->actingAs($admin)->putJson("/api/scrap-applications/{$id}", [
+            'applicant' => '李四', 'items' => [['device_name' => '班台', 'unit_price' => 1900, 'scrap_reason' => 'over_age']],
+        ]);
+        $edit->assertOk()->assertJsonPath('code', 0);
+        $this->assertDatabaseHas('scrap_applications', ['id' => $id, 'applicant' => '李四', 'total_count' => 1]);
+
+        $del = $this->actingAs($admin)->deleteJson("/api/scrap-applications/{$id}");
+        $del->assertOk()->assertJsonPath('code', 0);
+        $this->assertSoftDeleted('scrap_applications', ['id' => $id]);
+    }
+
+    public function test_options_and_export(): void
+    {
+        $admin = $this->adminWithMenu();
+        $opt = $this->actingAs($admin)->getJson('/api/assets/options');
+        $opt->assertOk()->assertJsonPath('code', 0);
+        $this->assertSame('库存', $opt->json('data.statuses.0.label'));
+        $this->assertSame('单人铁床', $opt->json('data.furnitureTypes.0.label'));
+
+        Asset::create(['asset_name' => '椅子', 'status' => 'in_use', 'location' => '702', 'manager' => '徐长东']);
+        $exp = $this->actingAs($admin)->get('/api/assets/export?status=in_use');
+        $exp->assertOk();
+        $this->assertStringContainsString('spreadsheetml', $exp->headers->get('Content-Type'));
+    }
+
+    public function test_staff_without_menu_is_forbidden(): void
+    {
+        $staff = $this->staffUser();
+        $this->actingAs($staff)->getJson('/api/assets')->assertStatus(403);
+        $this->actingAs($staff)->getJson('/api/scrap-applications')->assertStatus(403);
+    }
+}

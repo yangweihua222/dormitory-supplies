@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AccommodationController;
 use App\Http\Controllers\Api\AssessmentAppealController;
 use App\Http\Controllers\Api\AssessmentController;
 use App\Http\Controllers\Api\AttendanceController;
+use App\Http\Controllers\Api\AssetController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\FireTrainingController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\Api\RepairController;
 use App\Http\Controllers\Api\RoomCardController;
 use App\Http\Controllers\Api\RoomController;
 use App\Http\Controllers\Api\SafetyCheckController;
+use App\Http\Controllers\Api\ScrapApplicationController;
 use App\Http\Controllers\Api\ScheduleController;
 use App\Http\Controllers\Api\ShiftController;
 use App\Http\Controllers\Api\SummaryController;
@@ -206,6 +208,26 @@ Route::middleware('auth')->group(function () {
     Route::post('/repair-follows', [RepairFollowController::class, 'store'])->middleware('menu:repair-follow');
     Route::put('/repair-follows/{repairFollow}', [RepairFollowController::class, 'update'])->middleware('menu:repair-follow');
     Route::delete('/repair-follows/{repairFollow}', [RepairFollowController::class, 'destroy'])->middleware('menu:repair-follow');
+
+    // 物资管理 · 资产台账（需勾选「物资管理」菜单权限；一张 assets 表用 status 区分库存/在用/报废）
+    Route::get('/assets', [AssetController::class, 'index'])->middleware('menu:material');
+    Route::get('/assets/summary', [AssetController::class, 'summary'])->middleware('menu:material');
+    Route::get('/assets/options', [AssetController::class, 'options']);
+    Route::get('/assets/export', [AssetController::class, 'export'])->middleware('menu:material');
+    Route::post('/assets', [AssetController::class, 'store'])->middleware('menu:material');
+    Route::put('/assets/{asset}', [AssetController::class, 'update'])->middleware('menu:material');
+    Route::post('/assets/{asset}/use', [AssetController::class, 'use'])->middleware('menu:material');
+    Route::post('/assets/{asset}/return', [AssetController::class, 'returnToStock'])->middleware('menu:material');
+    Route::delete('/assets/{asset}', [AssetController::class, 'destroy'])->middleware('menu:material');
+
+    // 物资管理 · 报废审批单（单据，提交时联动资产报废）
+    Route::get('/scrap-applications', [ScrapApplicationController::class, 'index'])->middleware('menu:material');
+    Route::get('/scrap-applications/options', [ScrapApplicationController::class, 'options']);
+    Route::get('/scrap-applications/export', [ScrapApplicationController::class, 'export'])->middleware('menu:material');
+    Route::post('/scrap-applications', [ScrapApplicationController::class, 'store'])->middleware('menu:material');
+    Route::get('/scrap-applications/{scrapApplication}', [ScrapApplicationController::class, 'show'])->middleware('menu:material');
+    Route::put('/scrap-applications/{scrapApplication}', [ScrapApplicationController::class, 'update'])->middleware('menu:material');
+    Route::delete('/scrap-applications/{scrapApplication}', [ScrapApplicationController::class, 'destroy'])->middleware('menu:material');
 
     // 安全管理 · 检查列表（需求 §7.1，含前 7 个子类；原型无导入/模板，P3 提供导出）
     Route::get('/safety-checks', [SafetyCheckController::class, 'index'])->middleware('menu:safety');
