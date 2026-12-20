@@ -194,6 +194,14 @@ class Todo extends Model
                     ->where('is_returned', '!=', true)
                     ->update(['is_returned' => true]);
             }
+
+            // 人员来访待办 → 来访记录置「已完成」+ 离开时间裁决
+            if ($todo->type === TodoType::VISITOR && $todo->source_type === \App\Models\VisitorRecord::class) {
+                $visitor = \App\Models\VisitorRecord::find($todo->source_id);
+                if ($visitor && $visitor->status !== \App\Models\VisitorRecord::STATUS_COMPLETED) {
+                    $visitor->markCompleted();
+                }
+            }
         });
     }
 }

@@ -11,6 +11,7 @@ enum TodoType: string
     case QTY_MISMATCH = 'qty_mismatch';
     case CARD_RETURN = 'card_return';
     case CONSULT_TRANSFER = 'consult_transfer';
+    case VISITOR = 'visitor';
 
     public function label(): string
     {
@@ -22,6 +23,7 @@ enum TodoType: string
             self::QTY_MISMATCH => '数量不符',
             self::CARD_RETURN => '房卡归还',
             self::CONSULT_TRANSFER => '咨询移交',
+            self::VISITOR => '人员来访',
         };
     }
 }

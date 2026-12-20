@@ -31,6 +31,7 @@
           <el-table-column prop="phone" label="联系电话" min-width="140" />
           <el-table-column prop="purpose" label="事由" min-width="200" show-overflow-tooltip />
           <el-table-column prop="leave_time" label="离开时间" width="110" />
+          <el-table-column label="状态" width="95"><template #default="{ row }"><el-tag :type="row.status === 'completed' ? 'success' : 'warning'" disable-transitions>{{ row.status_label }}</el-tag></template></el-table-column>
           <el-table-column prop="remark" label="备注" min-width="180" show-overflow-tooltip />
         </template>
         <template v-else>
@@ -74,7 +75,13 @@
             <el-form-item label="来访客姓名" prop="visitor_name"><el-input v-model.trim="form.visitor_name" placeholder="请输入姓名" maxlength="50" /></el-form-item>
             <el-form-item label="证件号码" prop="id_number"><el-input v-model.trim="form.id_number" placeholder="请输入证件号码" maxlength="30" /></el-form-item>
             <el-form-item label="联系电话"><el-input v-model.trim="form.phone" placeholder="请输入联系电话" maxlength="30" /></el-form-item>
-            <el-form-item label="离开时间"><el-time-picker v-model="form.leave_time" format="HH:mm" value-format="HH:mm" placeholder="选择时间" style="width:100%" /></el-form-item>
+            <el-form-item label="离开时间"><el-time-picker v-model="form.leave_time" format="HH:mm" value-format="HH:mm" placeholder="手动填写（未完成超时后自动置 22:00）" style="width:100%" /></el-form-item>
+            <el-form-item v-if="dialog.isEdit" label="状态">
+              <el-radio-group v-model="form.status">
+                <el-radio value="pending">未完成</el-radio>
+                <el-radio value="completed">已完成</el-radio>
+              </el-radio-group>
+            </el-form-item>
           </template>
           <template v-else>
             <el-form-item label="类型" prop="type">
@@ -129,7 +136,7 @@ const nowTimeStr = () => {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 const emptyForm = () => props.mode === 'visitor'
-  ? { visit_date: nowDateStr(), visit_time: nowTimeStr(), visitor_name: '', id_number: '', phone: '', purpose: '', leave_time: '22:00', remark: '' }
+  ? { visit_date: nowDateStr(), visit_time: nowTimeStr(), visitor_name: '', id_number: '', phone: '', purpose: '', leave_time: '', status: 'pending', remark: '' }
   : { record_date: '', type: '', description: '', is_reported: false, handling: '', images: [] };
 const form = reactive(emptyForm());
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
@@ -167,7 +174,7 @@ async function onExport() {
 function openCreate() { Object.assign(form, emptyForm()); imageList.value = []; dialog.editId = null; dialog.isEdit = false; dialog.visible = true; }
 function openEdit(row) {
   Object.assign(form, props.mode === 'visitor' ? {
-    visit_date: row.visit_date, visit_time: row.visit_time, visitor_name: row.visitor_name, id_number: row.id_number, phone: row.phone, purpose: row.purpose, leave_time: row.leave_time, remark: row.remark,
+    visit_date: row.visit_date, visit_time: row.visit_time, visitor_name: row.visitor_name, id_number: row.id_number, phone: row.phone, purpose: row.purpose, leave_time: row.leave_time, status: row.status, remark: row.remark,
   } : { record_date: row.record_date, type: row.type, description: row.description, is_reported: row.is_reported, handling: row.handling, images: [...(row.images || [])] });
   imageList.value = (row.images || []).map((url) => ({ name: url.split('name=')[1], url }));
   dialog.editId = row.id; dialog.isEdit = true; dialog.visible = true;

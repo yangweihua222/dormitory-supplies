@@ -13,3 +13,9 @@ Schedule::command('qiantai:generate-public-order-records')
     ->dailyAt('06:00')
     ->withoutOverlapping()
     ->onOneServer();
+
+// 人员来访：每天 22:00 把仍未完成且未填离开时间的记录兜底为 22:00 并锁定
+Schedule::command('qiantai:finalize-visitor-leave-time')
+    ->dailyAt('22:00')
+    ->withoutOverlapping()
+    ->onOneServer();
