@@ -343,9 +343,11 @@
           <el-table-column label="存放地点" min-width="110">
             <template #default="{ row }"><el-input v-model.trim="row.location" /></template>
           </el-table-column>
-          <el-table-column label="操作" width="70" fixed="right">
+          <el-table-column label="操作" width="90" fixed="right">
             <template #default="{ $index }">
-              <a class="qt-link danger" @click="removeScrapItem($index)">删除</a>
+              <div class="row-actions">
+                <a class="qt-link danger" @click="removeScrapItem($index)">删除</a>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -848,6 +850,7 @@ onMounted(() => { loadOptions(); load(1); });
 .scrap-items-head { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 10px; font-weight: 500; }
 .scrap-total { text-align: right; padding: 12px 0 4px; font-weight: 500; }
 .scrap-items-table :deep(.el-table__cell) { padding: 10px 8px; }
+.scrap-items-table :deep(.el-table__cell .cell) { padding: 0 4px; }
 .asset-suggestion { display: flex; align-items: center; gap: 12px; font-size: 13px; }
 .asset-suggestion-no { font-weight: 500; min-width: 88px; }
 .asset-suggestion-name { flex: 1; color: var(--color-text-secondary); }
