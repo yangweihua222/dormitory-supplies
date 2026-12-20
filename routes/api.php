@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\LeaveBalanceController;
 use App\Http\Controllers\Api\LeaveController;
 use App\Http\Controllers\Api\EnvCleaningController;
 use App\Http\Controllers\Api\RoomCleaningController;
+use App\Http\Controllers\Api\RepairFollowController;
 use App\Http\Controllers\Api\LostFoundController;
 use App\Http\Controllers\Api\MemoController;
 use App\Http\Controllers\Api\MenuController;
@@ -197,6 +198,14 @@ Route::middleware('auth')->group(function () {
     Route::post('/room-cleanings', [RoomCleaningController::class, 'store'])->middleware('menu:room-cleaning');
     Route::put('/room-cleanings/{roomCleaning}', [RoomCleaningController::class, 'update'])->middleware('menu:room-cleaning');
     Route::delete('/room-cleanings/{roomCleaning}', [RoomCleaningController::class, 'destroy'])->middleware('menu:room-cleaning');
+
+    // 维修跟修（需勾选「维修跟修」菜单权限；旗杆维护/设施改造，检修时间自动取系统时间）
+    Route::get('/repair-follows', [RepairFollowController::class, 'index'])->middleware('menu:repair-follow');
+    Route::get('/repair-follows/options', [RepairFollowController::class, 'options']);
+    Route::get('/repair-follows/export', [RepairFollowController::class, 'export'])->middleware('menu:repair-follow');
+    Route::post('/repair-follows', [RepairFollowController::class, 'store'])->middleware('menu:repair-follow');
+    Route::put('/repair-follows/{repairFollow}', [RepairFollowController::class, 'update'])->middleware('menu:repair-follow');
+    Route::delete('/repair-follows/{repairFollow}', [RepairFollowController::class, 'destroy'])->middleware('menu:repair-follow');
 
     // 安全管理 · 检查列表（需求 §7.1，含前 7 个子类；原型无导入/模板，P3 提供导出）
     Route::get('/safety-checks', [SafetyCheckController::class, 'index'])->middleware('menu:safety');
