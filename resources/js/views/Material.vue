@@ -207,7 +207,9 @@
           </el-radio-group>
         </el-form-item>
         <el-form-item v-if="assetDialog.isEdit && activeTab === 'in_use'" label="管理人" prop="manager">
-          <el-input v-model.trim="assetForm.manager" placeholder="选填" />
+          <el-select v-model="assetForm.manager" filterable clearable placeholder="选择管理人" style="width:100%">
+            <el-option v-for="u in userOptions" :key="u.id" :label="u.username" :value="u.username" />
+          </el-select>
         </el-form-item>
         <el-form-item label="备注" prop="remark">
           <el-input v-model.trim="assetForm.remark" type="textarea" :rows="2" placeholder="选填" />
@@ -237,7 +239,9 @@
           </el-radio-group>
         </el-form-item>
         <el-form-item label="管理人" prop="manager">
-          <el-input v-model.trim="useForm.manager" placeholder="选填" />
+          <el-select v-model="useForm.manager" filterable clearable placeholder="选择管理人" style="width:100%">
+            <el-option v-for="u in userOptions" :key="u.id" :label="u.username" :value="u.username" />
+          </el-select>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -341,6 +345,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
 import { materialApi } from '../api/material';
 import { roomApi } from '../api/room';
+import http from '../api';
 
 const ACTIVE = { STOCK: 'stock', IN_USE: 'in_use', SCRAPPED: 'scrapped' };
 const activeTab = ref(ACTIVE.STOCK);
@@ -349,6 +354,7 @@ const furnitureTypes = ref([]);
 const useStatuses = ref([]);
 const scrapReasons = ref([]);
 const roomOptions = ref([]);
+const userOptions = ref([]);
 
 // 资产列表状态
 const rows = ref([]);
@@ -707,6 +713,10 @@ async function loadOptions() {
         const res = await roomApi.all();
         roomOptions.value = (res.data || []).filter((r) => !!r.room_no);
     } catch { /* 房源加载失败时仍可手输 */ }
+    try {
+        const res = await http.get('/users/options');
+        userOptions.value = res.data || [];
+    } catch { /* 用户字典加载失败不影响主流程 */ }
 }
 
 onMounted(() => { loadOptions(); load(1); });
