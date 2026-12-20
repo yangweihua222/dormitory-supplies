@@ -124,6 +124,43 @@ class InspectionRectifyTest extends TestCase
         $this->assertSame($room->room_no, $res->json('data.room_no'));
     }
 
+    public function test_export_returns_xlsx_and_respects_filters_and_permission(): void
+    {
+        $admin = $this->adminWithRectify();
+        $roomA = $this->room();
+        $roomB = $this->room();
+        $this->check($roomA, 'pending', 'abnormal', ['remark' => '待整改甲', 'rectify_measure' => '限期清理']);
+        $this->check($roomA, 'done');
+        $this->check($roomB, 'pending', 'abnormal', ['remark' => '待整改乙']);
+
+        // 默认（未整改）导出：含两房间未整改 2 条，不含已整改
+        $res = $this->actingAs($admin)->get('/api/inspection-rectify/export');
+        $res->assertOk();
+        $this->assertStringContainsString('spreadsheetml.sheet', $res->headers->get('Content-Type'));
+        $this->assertStringContainsString('attachment', $res->headers->get('Content-Disposition'));
+        $tmp = tempnam(sys_get_temp_dir(), 'xlsx').'.xlsx';
+        file_put_contents($tmp, $res->getContent());
+        $rows = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmp)->getActiveSheet()->toArray(null, true, true, true);
+        $this->assertSame('序号', $rows[1]['A']);
+        $this->assertSame('房间号', $rows[1]['B']);
+        $this->assertSame('状态', $rows[1]['G']);
+        $this->assertCount(3, $rows); // 表头 + 2 条未整改
+        $joined = implode('|', array_map(fn ($r) => implode(',', $r), $rows));
+        $this->assertStringContainsString('待整改甲', $joined);
+        $this->assertStringContainsString('待整改乙', $joined);
+
+        // 房间筛选：只导该房间 1 条
+        $byRoom = $this->actingAs($admin)->get("/api/inspection-rectify/export?room_id={$roomA->id}");
+        $byRoom->assertOk();
+        $rtmp = tempnam(sys_get_temp_dir(), 'xlsx').'.xlsx';
+        file_put_contents($rtmp, $byRoom->getContent());
+        $rrows = \PhpOffice\PhpSpreadsheet\IOFactory::load($rtmp)->getActiveSheet()->toArray(null, true, true, true);
+        $this->assertCount(2, $rrows); // 表头 + 1 条
+
+        // 无权限用户 → 403
+        $this->actingAs($this->staffUser())->get('/api/inspection-rectify/export')->assertStatus(403);
+    }
+
     public function test_permission_is_isolated(): void
     {
         $room = $this->room();

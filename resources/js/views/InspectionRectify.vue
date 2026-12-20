@@ -20,13 +20,9 @@
         <el-date-picker v-model="query.date" type="date" value-format="YYYY-MM-DD"
           placeholder="请选择" clearable style="width:150px" @change="reloadFromStart" />
       </div>
-      <div class="qt-filter">
-        <span class="qt-filter-label">关键词</span>
-        <el-input v-model.trim="query.keyword" placeholder="隐患/措施/排查人" clearable style="width:170px"
-          @keyup.enter="load" />
-      </div>
       <el-button type="primary" @click="load"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
       <el-button @click="reset"><QtIcon name="refresh" :size="13" />&nbsp;重置</el-button>
+      <el-button :loading="exporting" @click="onExport"><QtIcon name="download" :size="13" />&nbsp;导出</el-button>
     </div>
 
     <div class="qt-table-wrap">
@@ -116,13 +112,15 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue';
+import { ElMessage } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
 import { safetyApi } from '../api/safety';
 
-const query = reactive({ rectify: 'pending', room_id: null, date: '', keyword: '', page: 1, pageSize: 10 });
+const query = reactive({ rectify: 'pending', room_id: null, date: '', page: 1, pageSize: 10 });
 const rows = ref([]);
 const total = ref(0);
 const loading = ref(false);
+const exporting = ref(false);
 const roomOptions = ref([]);
 
 function loadRooms() {
@@ -139,7 +137,6 @@ async function load() {
     params.rectify = query.rectify ?? '';
     if (query.room_id) params.room_id = query.room_id;
     if (query.date) params.date = query.date;
-    if (query.keyword) params.keyword = query.keyword;
     const res = await safetyApi.rectifyList(params);
     rows.value = res.data?.list || [];
     total.value = res.data?.total || 0;
@@ -157,8 +154,36 @@ function reset() {
   query.rectify = 'pending';
   query.room_id = null;
   query.date = '';
-  query.keyword = '';
   reloadFromStart();
+}
+
+/** 导出：按当前筛选条件导出全部记录（不分页），文件名取响应 content-disposition */
+async function onExport() {
+  exporting.value = true;
+  try {
+    const params = { rectify: query.rectify ?? '' };
+    if (query.room_id) params.room_id = query.room_id;
+    if (query.date) params.date = query.date;
+    const res = await safetyApi.rectifyExport(params);
+    const blob = res.data instanceof Blob ? res.data : new Blob([res.data]);
+    const disposition = res.headers?.['content-disposition'] || '';
+    const m = disposition.match(/filename\*=UTF-8''([^;]+)/);
+    let name = '检查问题清单.xlsx';
+    if (m) { try { name = decodeURIComponent(m[1]); } catch { /* keep fallback */ } }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    ElMessage.success('导出成功');
+  } catch {
+    ElMessage.error('导出失败，请重试');
+  } finally {
+    exporting.value = false;
+  }
 }
 
 const showDialog = reactive({ visible: false });

@@ -237,6 +237,44 @@ class SafetyCheckController extends Controller
      */
     public function rectifyList(Request $request): JsonResponse
     {
+        $paginator = $this->rectifyQuery($request)
+            ->orderByDesc('check_date')->orderByDesc('id')
+            ->paginate((int) $request->input('pageSize', 10));
+        $paginator->setCollection($paginator->getCollection()->map(fn ($c) => $this->toRow($c)));
+
+        return $this->page($paginator);
+    }
+
+    /**
+     * GET /api/inspection-rectify/export 导出当前筛选下的全部问题（不分页，列与列表一致）。
+     */
+    public function rectifyExport(Request $request)
+    {
+        $rows = $this->rectifyQuery($request)
+            ->orderByDesc('check_date')->orderByDesc('id')->get()
+            ->map(fn ($c) => [
+                $c->room?->room_no,
+                $c->check_date?->format('Y-m-d'),
+                implode('、', $c->inspectorNames()),
+                $c->remark,
+                $c->rectify_measure,
+                $c->rectifyLabel(),
+            ])->all();
+
+        $headers = ['房间号', '检查日期', '检查人员', '隐患问题描述', '采取措施', '状态'];
+
+        return $this->xlsxDownload('检查问题清单', $headers, $rows);
+    }
+
+    /** GET /api/inspection-rectify/{safetyCheck} 清单详情（只读） */
+    public function rectifyShow(SafetyCheck $safetyCheck): JsonResponse
+    {
+        return $this->ok($this->toRow($safetyCheck->load('room')));
+    }
+
+    /** 清单/导出共用的筛选口径：消防检查 + 结果异常 + 状态/房间/日期/关键词 */
+    private function rectifyQuery(Request $request)
+    {
         $query = SafetyCheck::query()
             ->where('category', SafetyCategory::DORM_FIRE->value)
             ->where('result', 'abnormal')
@@ -266,17 +304,7 @@ class SafetyCheckController extends Controller
             });
         }
 
-        $paginator = $query->orderByDesc('check_date')->orderByDesc('id')
-            ->paginate((int) $request->input('pageSize', 10));
-        $paginator->setCollection($paginator->getCollection()->map(fn ($c) => $this->toRow($c)));
-
-        return $this->page($paginator);
-    }
-
-    /** GET /api/inspection-rectify/{safetyCheck} 清单详情（只读） */
-    public function rectifyShow(SafetyCheck $safetyCheck): JsonResponse
-    {
-        return $this->ok($this->toRow($safetyCheck->load('room')));
+        return $query;
     }
 
     /** POST /api/safety-checks 新增 */

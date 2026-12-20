@@ -10,6 +10,7 @@ export const safetyApi = {
     roomShow: (id) => http.get(`/room-safety/checks/${id}`),
     // 检查问题清单及整改：全院未整改汇总（只读，独立权限）
     rectifyList: (params) => http.get('/inspection-rectify', { params }),
+    rectifyExport: (params) => http.get('/inspection-rectify/export', { params, responseType: 'blob', timeout: 60000 }),
     rectifyShow: (id) => http.get(`/inspection-rectify/${id}`),
     store: (data) => http.post('/safety-checks', data),
     update: (id, data) => http.put(`/safety-checks/${id}`, data),

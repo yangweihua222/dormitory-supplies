@@ -182,6 +182,7 @@ Route::middleware('auth')->group(function () {
 
     // 检查问题清单及整改：全院未整改问题汇总（只读，独立权限）
     Route::get('/inspection-rectify', [SafetyCheckController::class, 'rectifyList'])->middleware('menu:inspection-rectify');
+    Route::get('/inspection-rectify/export', [SafetyCheckController::class, 'rectifyExport'])->middleware('menu:inspection-rectify');
     Route::get('/inspection-rectify/{safetyCheck}', [SafetyCheckController::class, 'rectifyShow'])->middleware('menu:inspection-rectify');
 
     // 安全管理 · 入室安全检查（复用 safety_checks 表，按房间维度查检查记录）
