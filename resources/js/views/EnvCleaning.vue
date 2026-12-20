@@ -1,7 +1,6 @@
 <template>
   <div class="qt-page">
     <el-tabs v-model="activeTab" class="ec-tabs" @tab-change="onTabChange">
-      <el-tab-pane label="全部" name="all" />
       <el-tab-pane v-for="t in types" :key="t.value" :label="t.label" :name="t.value" />
     </el-tabs>
 
@@ -147,9 +146,9 @@ const rows = ref([]);
 const total = ref(0);
 const loading = ref(false);
 const exporting = ref(false);
-const activeTab = ref('all');
+const activeTab = ref('disinfect');
 
-const query = reactive({ type: '', status: '', date: '', keyword: '', page: 1, pageSize: 10 });
+const query = reactive({ type: 'disinfect', status: '', date: '', keyword: '', page: 1, pageSize: 10 });
 
 function formatTime(v) { return v ? dayjs(v).format('YYYY-MM-DD HH:mm:ss') : '—'; }
 
@@ -165,7 +164,7 @@ async function load(page = 1) {
     }
 }
 function onTabChange(name) {
-    query.type = name === 'all' ? '' : name;
+    query.type = name;
     load(1);
 }
 function search() { load(1); }
@@ -223,7 +222,7 @@ function resetForm(type = 'disinfect') {
     });
 }
 function openCreate() {
-    resetForm(activeTab.value === 'all' ? 'disinfect' : activeTab.value);
+    resetForm(activeTab.value);
     dialog.isEdit = false; dialog.editId = null; dialog.visible = true;
 }
 function openEdit(row) {
