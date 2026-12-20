@@ -65,7 +65,7 @@
           <template #default="{ row }"><span>{{ row.approved_at || '—' }}</span></template>
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" min-width="125" />
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="操作" width="220" fixed="right" class-name="lv-ops-col">
           <template #default="{ row }">
             <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
             <template v-if="row.status === 'pending' && isAdmin">
@@ -436,4 +436,8 @@ onMounted(async () => {
 .lv-table :deep(.el-scrollbar__bar.is-horizontal) { display: none; }
 .lv-table :deep(.el-scrollbar__wrap) { scrollbar-width: none; -ms-overflow-style: none; }
 .lv-table :deep(.el-scrollbar__wrap::-webkit-scrollbar) { display: none; }
+/* 操作列按钮排成一行：缩小间距、禁止换行 */
+.lv-table :deep(.lv-ops-col .cell) { white-space: nowrap; }
+.lv-table :deep(.lv-ops-col .qt-link) { margin-right: 6px; }
+.lv-table :deep(.lv-ops-col .qt-link:last-child) { margin-right: 0; }
 </style>
