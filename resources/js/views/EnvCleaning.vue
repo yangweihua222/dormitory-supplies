@@ -35,15 +35,23 @@
         <el-table-column label="开始时间" min-width="150">
           <template #default="{ row }"><span>{{ formatTime(row.start_at) }}</span></template>
         </el-table-column>
-        <el-table-column label="房间数" min-width="90">
-          <template #default="{ row }"><span>{{ row.room_count ?? '—' }}</span></template>
+        <el-table-column v-if="query.type === 'disinfect'" label="消杀区域" min-width="150">
+          <template #default="{ row }"><span>{{ row.area || '—' }}</span></template>
         </el-table-column>
-        <el-table-column label="床帘数" min-width="90">
-          <template #default="{ row }"><span>{{ row.curtain_count ?? '—' }}</span></template>
+        <el-table-column v-if="query.type === 'hood'" label="清洗楼层" min-width="130">
+          <template #default="{ row }"><span>{{ row.floor || '—' }}</span></template>
         </el-table-column>
-        <el-table-column label="安装时间" min-width="120">
-          <template #default="{ row }"><span>{{ row.install_at || '—' }}</span></template>
-        </el-table-column>
+        <template v-if="query.type === 'curtain'">
+          <el-table-column label="房间数" min-width="90">
+            <template #default="{ row }"><span>{{ row.room_count ?? '—' }}</span></template>
+          </el-table-column>
+          <el-table-column label="床帘数" min-width="90">
+            <template #default="{ row }"><span>{{ row.curtain_count ?? '—' }}</span></template>
+          </el-table-column>
+          <el-table-column label="安装时间" min-width="120">
+            <template #default="{ row }"><span>{{ row.install_at || '—' }}</span></template>
+          </el-table-column>
+        </template>
         <el-table-column label="状态" min-width="90">
           <template #default="{ row }"><el-tag :type="row.status_tag" disable-transitions>{{ row.status_label }}</el-tag></template>
         </el-table-column>
