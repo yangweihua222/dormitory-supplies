@@ -83,51 +83,44 @@
           <template #empty><el-empty description="暂无在用资产" /></template>
         </el-table>
 
-        <!-- 库存 / 报废：按类型汇总，展开看逐件 -->
-        <el-table v-else :data="summaryRows" v-loading="loading" style="width:100%" row-key="asset_name">
-          <el-table-column type="expand">
+        <!-- 库存 / 报废：逐件平铺列表（与在用一致，一行一件） -->
+        <el-table v-else :data="rows" v-loading="loading" style="width:100%" row-key="id">
+          <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
+          <el-table-column prop="asset_name" :label="activeTab === 'stock' ? '家具类型' : '资产名称'" min-width="140">
+            <template #default="{ row }">{{ row.asset_name || '—' }}</template>
+          </el-table-column>
+          <el-table-column prop="asset_no" label="资产编号" min-width="130">
+            <template #default="{ row }">{{ row.asset_no || '—' }}</template>
+          </el-table-column>
+          <el-table-column prop="spec_model" label="规格型号" min-width="130">
+            <template #default="{ row }">{{ row.spec_model || '—' }}</template>
+          </el-table-column>
+          <el-table-column prop="unit_price" label="单价" width="100">
+            <template #default="{ row }">{{ row.unit_price != null ? '¥' + row.unit_price : '—' }}</template>
+          </el-table-column>
+          <el-table-column prop="purchase_date" label="购置年限" width="110">
+            <template #default="{ row }">{{ row.purchase_date || '—' }}</template>
+          </el-table-column>
+          <el-table-column v-if="activeTab === 'scrapped'" label="报废原因" min-width="120">
+            <template #default="{ row }">{{ reasonLabel(row.scrap_reason) }}</template>
+          </el-table-column>
+          <el-table-column prop="remark" label="备注" min-width="130" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.remark || '—' }}</template>
+          </el-table-column>
+          <el-table-column v-if="activeTab === 'stock'" label="操作" width="180" fixed="right">
             <template #default="{ row }">
-              <div class="expand-detail">
-                <el-table :data="detailMap[row.asset_name] || []" size="small" v-loading="detailLoading[row.asset_name]">
-                  <el-table-column type="index" label="序" width="55" />
-                  <el-table-column prop="asset_no" label="资产编号" min-width="120">
-                    <template #default="{ row: d }">{{ d.asset_no || '—' }}</template>
-                  </el-table-column>
-                  <el-table-column prop="spec_model" label="规格型号" min-width="120">
-                    <template #default="{ row: d }">{{ d.spec_model || '—' }}</template>
-                  </el-table-column>
-                  <el-table-column prop="unit_price" label="单价" width="100">
-                    <template #default="{ row: d }">{{ d.unit_price != null ? '¥' + d.unit_price : '—' }}</template>
-                  </el-table-column>
-                  <el-table-column prop="purchase_date" label="购置年限" width="100">
-                    <template #default="{ row: d }">{{ d.purchase_date || '—' }}</template>
-                  </el-table-column>
-                  <el-table-column prop="remark" label="备注" min-width="120">
-                    <template #default="{ row: d }">{{ d.remark || '—' }}</template>
-                  </el-table-column>
-                  <el-table-column v-if="activeTab === 'stock'" label="操作" width="160" fixed="right">
-                    <template #default="{ row: d }">
-                      <div class="row-actions">
-                        <a class="qt-link" @click="openUse(d)">领用</a>
-                        <a class="qt-link" @click="openEdit(d)"><QtIcon name="edit" :size="13" /> 编辑</a>
-                        <a class="qt-link danger" @click="onDelete(d)"><QtIcon name="trash" :size="13" /> 删除</a>
-                      </div>
-                    </template>
-                  </el-table-column>
-                </el-table>
+              <div class="row-actions">
+                <a class="qt-link" @click="openUse(row)">领用</a>
+                <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+                <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
               </div>
             </template>
-          </el-table-column>
-          <el-table-column type="index" label="序号" width="70" />
-          <el-table-column prop="asset_name" label="家具类型" min-width="150" />
-          <el-table-column label="数量" width="110">
-            <template #default="{ row }"><el-link type="primary" @click="toggleExpand(row)">{{ row.qty }}</el-link></template>
           </el-table-column>
           <template #empty><el-empty :description="activeTab === 'stock' ? '暂无库存资产' : '暂无报废资产'" /></template>
         </el-table>
 
         <div style="display:flex;justify-content:flex-end;margin-top:14px;">
-          <el-pagination v-if="activeTab === 'in_use'" background layout="total, sizes, prev, pager, next" :total="total"
+          <el-pagination background layout="total, sizes, prev, pager, next" :total="total"
             :page-sizes="[10, 15, 20, 30]" :page-size="query.pageSize" :current-page="query.page"
             @size-change="(size) => { query.pageSize = size; query.page = 1; load(1); }" @current-change="(p) => load(p)" />
         </div>
@@ -359,12 +352,9 @@ const roomOptions = ref([]);
 
 // 资产列表状态
 const rows = ref([]);
-const summaryRows = ref([]);
 const total = ref(0);
 const loading = ref(false);
 const exporting = ref(false);
-const detailMap = reactive({});
-const detailLoading = reactive({});
 const query = reactive({
     status: ACTIVE.STOCK, location: '', asset_name: '', asset_no: '', use_status: '', manager: '',
     page: 1, pageSize: 10,
@@ -379,39 +369,20 @@ async function load(page = 1) {
     query.page = page;
     loading.value = true;
     try {
-        if (activeTab.value === ACTIVE.IN_USE) {
-            const res = await materialApi.list(query);
-            rows.value = res.data.list || [];
-            total.value = res.data.total || 0;
-        } else {
-            const res = await materialApi.summary({ status: activeTab.value, asset_name: query.asset_name, asset_no: query.asset_no });
-            summaryRows.value = res.data || [];
-        }
+        const res = await materialApi.list(query);
+        rows.value = res.data.list || [];
+        total.value = res.data.total || 0;
     } finally {
         loading.value = false;
     }
-}
-async function loadDetail(name) {
-    if (detailMap[name]) return;
-    detailLoading[name] = true;
-    try {
-        const res = await materialApi.list({ status: activeTab.value, asset_name: name, pageSize: 1000 });
-        detailMap[name] = res.data.list || [];
-    } finally {
-        detailLoading[name] = false;
-    }
-}
-function toggleExpand(row) {
-    loadDetail(row.asset_name);
 }
 function onTabChange() {
     Object.assign(query, emptyQuery());
     reload();
 }
-function search() { activeTab.value === ACTIVE.IN_USE ? load(1) : load(1); }
+function search() { load(1); }
 function reset() { Object.assign(query, emptyQuery()); load(1); }
 function reload() {
-    Object.keys(detailMap).forEach((k) => delete detailMap[k]);
     load(1);
 }
 function reasonLabel(code) { return scrapReasons.value.find((o) => o.value === code)?.label || code || '—'; }
@@ -742,7 +713,6 @@ onMounted(() => { loadOptions(); load(1); });
 </script>
 
 <style scoped>
-.expand-detail { padding: 8px 12px; background: var(--color-background-secondary); }
 .scrap-head { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .scrap-items-head { display: flex; align-items: center; justify-content: space-between; margin: 8px 0; font-weight: 500; }
 .scrap-total { text-align: right; padding: 8px 0; font-weight: 500; }
