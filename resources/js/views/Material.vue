@@ -79,7 +79,7 @@
           <el-table-column prop="remark" label="备注" min-width="130" show-overflow-tooltip>
             <template #default="{ row }">{{ row.remark || '—' }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="200" fixed="right">
+          <el-table-column label="操作" width="240" fixed="right">
             <template #default="{ row }">
               <div class="row-actions">
                 <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
@@ -120,7 +120,7 @@
           <el-table-column prop="remark" label="备注" min-width="130" show-overflow-tooltip>
             <template #default="{ row }">{{ row.remark || '—' }}</template>
           </el-table-column>
-          <el-table-column v-if="activeTab !== 'scrapped'" label="操作" width="240" fixed="right">
+          <el-table-column v-if="activeTab !== 'scrapped'" label="操作" width="300" fixed="right">
             <template #default="{ row }">
               <div class="row-actions">
                 <template v-if="row.status === 'stock'">
@@ -182,7 +182,7 @@
           <el-table-column label="价格合计" width="120">
             <template #default="{ row }">{{ row.total_price != null ? '¥' + row.total_price : '—' }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="220" fixed="right">
+          <el-table-column label="操作" width="240" fixed="right">
             <template #default="{ row }">
               <div class="row-actions">
                 <a class="qt-link" @click="openScrapDetail(row)"><QtIcon name="eye" :size="13" /> 查看</a>
@@ -817,4 +817,6 @@ onMounted(() => { loadOptions(); load(1); });
 .scrap-sign-label { font-size: 12px; color: var(--color-text-secondary); }
 .import-hint { font-size: 12px; color: var(--color-text-secondary); margin-bottom: 10px; }
 .import-error { font-size: 12px; color: var(--el-color-danger, #f56c6c); margin-top: 4px; }
+.row-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; white-space: nowrap; }
+.row-actions .qt-link { margin-right: 0; white-space: nowrap; }
 </style>
