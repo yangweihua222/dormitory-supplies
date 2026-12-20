@@ -322,8 +322,8 @@ async function onExportChecks() {
     if (checkQuery.date) params.date = checkQuery.date;
     if (checkQuery.rectify) params.rectify = checkQuery.rectify;
     const res = await safetyApi.roomChecksExport(params);
-    const blob = res.data instanceof Blob ? res.data : new Blob([res]);
-    const disposition = res.headers?.['content-disposition'] || '';
+    const blob = res instanceof Blob ? res : new Blob([res?.data ?? res]);
+    const disposition = res?.headers?.['content-disposition'] || '';
     const m = disposition.match(/filename\*=UTF-8''([^;]+)/);
     let name = `${bedsInfo.room_no || '房间'}历史检查.xlsx`;
     if (m) { try { name = decodeURIComponent(m[1]); } catch { /* keep fallback */ } }

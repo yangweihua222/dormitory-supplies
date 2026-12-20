@@ -156,11 +156,11 @@ async function onExport() {
         if (query.date) params.date = query.date;
         if (query.room_no) params.room_no = query.room_no;
         const res = await roomCleaningApi.export(params);
-        const disposition = res.headers?.['content-disposition'] || '';
+        const disposition = res?.headers?.['content-disposition'] || '';
         const m = disposition.match(/filename\*=UTF-8''([^;]+)/);
         let name = '房间保洁.xlsx';
         if (m) { try { name = decodeURIComponent(m[1]); } catch { /* fallback */ } }
-        const blob = res.data instanceof Blob ? res.data : new Blob([res.data]);
+        const blob = res instanceof Blob ? res : new Blob([res?.data ?? res]);
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url; link.download = name;

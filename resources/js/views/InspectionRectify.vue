@@ -165,8 +165,8 @@ async function onExport() {
     if (query.room_id) params.room_id = query.room_id;
     if (query.date) params.date = query.date;
     const res = await safetyApi.rectifyExport(params);
-    const blob = res.data instanceof Blob ? res.data : new Blob([res.data]);
-    const disposition = res.headers?.['content-disposition'] || '';
+    const blob = res instanceof Blob ? res : new Blob([res?.data ?? res]);
+    const disposition = res?.headers?.['content-disposition'] || '';
     const m = disposition.match(/filename\*=UTF-8''([^;]+)/);
     let name = '检查问题清单.xlsx';
     if (m) { try { name = decodeURIComponent(m[1]); } catch { /* keep fallback */ } }

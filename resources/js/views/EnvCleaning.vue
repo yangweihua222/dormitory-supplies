@@ -189,8 +189,8 @@ async function onExport() {
         if (query.date) params.date = query.date;
         if (query.keyword) params.keyword = query.keyword;
         const res = await envCleaningApi.export(params);
-        const blob = res.data instanceof Blob ? res.data : new Blob([res.data]);
-        const disposition = res.headers?.['content-disposition'] || '';
+        const blob = res instanceof Blob ? res : new Blob([res?.data ?? res]);
+        const disposition = res?.headers?.['content-disposition'] || '';
         const m = disposition.match(/filename\*=UTF-8''([^;]+)/);
         let name = '环境卫生.xlsx';
         if (m) { try { name = decodeURIComponent(m[1]); } catch { /* fallback */ } }
