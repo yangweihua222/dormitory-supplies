@@ -52,8 +52,8 @@
         <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
         <el-button @click="reset"><QtIcon name="refresh" :size="13" />&nbsp;重置</el-button>
         <el-button :loading="exporting" @click="onExport"><QtIcon name="download" :size="13" />&nbsp;导出</el-button>
-        <el-button v-if="activeTab === 'stock'" @click="openImport"><QtIcon name="upload" :size="13" />&nbsp;导入</el-button>
-        <el-button v-if="activeTab === 'stock'" type="primary" style="margin-left:auto;" @click="openCreate">
+        <el-button v-if="activeTab === 'stock' || activeTab === 'all'" @click="openImport"><QtIcon name="upload" :size="13" />&nbsp;导入</el-button>
+        <el-button v-if="activeTab === 'stock' || activeTab === 'all'" type="primary" style="margin-left:auto;" @click="openCreate">
           <QtIcon name="plus" :size="13" />&nbsp;入库登记
         </el-button>
       </div>
@@ -120,12 +120,21 @@
           <el-table-column prop="remark" label="备注" min-width="130" show-overflow-tooltip>
             <template #default="{ row }">{{ row.remark || '—' }}</template>
           </el-table-column>
-          <el-table-column v-if="activeTab === 'stock'" label="操作" width="180" fixed="right">
+          <el-table-column v-if="activeTab !== 'scrapped'" label="操作" width="240" fixed="right">
             <template #default="{ row }">
               <div class="row-actions">
-                <a class="qt-link" @click="openUse(row)">领用</a>
-                <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-                <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+                <template v-if="row.status === 'stock'">
+                  <a class="qt-link" @click="openUse(row)">领用</a>
+                  <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+                  <a class="qt-link" @click="openScrapFor(row)"><QtIcon name="trash" :size="13" /> 申请报废</a>
+                  <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+                </template>
+                <template v-else-if="row.status === 'in_use'">
+                  <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+                  <a class="qt-link" @click="openScrapFor(row)"><QtIcon name="trash" :size="13" /> 申请报废</a>
+                  <a class="qt-link" @click="onReturn(row)">退库</a>
+                  <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+                </template>
               </div>
             </template>
           </el-table-column>
@@ -214,12 +223,12 @@
         <el-form-item label="购置年月" prop="purchase_date">
           <el-input v-model.trim="assetForm.purchase_date" placeholder="选填，如 2018 / 2012.8.20" />
         </el-form-item>
-        <el-form-item v-if="assetDialog.isEdit && activeTab === 'in_use'" label="使用状态" prop="use_status">
+        <el-form-item v-if="assetDialog.isEdit && assetDialog.status === 'in_use'" label="使用状态" prop="use_status">
           <el-radio-group v-model="assetForm.use_status">
             <el-radio v-for="o in useStatuses" :key="o.value" :value="o.value">{{ o.label }}</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item v-if="assetDialog.isEdit && activeTab === 'in_use'" label="管理人" prop="manager">
+        <el-form-item v-if="assetDialog.isEdit && assetDialog.status === 'in_use'" label="管理人" prop="manager">
           <el-select v-model="assetForm.manager" filterable clearable placeholder="选择管理人" style="width:100%">
             <el-option v-for="u in userOptions" :key="u.id" :label="u.username" :value="u.username" />
           </el-select>
@@ -463,7 +472,7 @@ function downloadBlob(res, fallback) {
 
 // 资产 入库/编辑
 const assetFormRef = ref();
-const assetDialog = reactive({ visible: false, isEdit: false, saving: false, id: null });
+const assetDialog = reactive({ visible: false, isEdit: false, saving: false, id: null, status: null });
 const emptyAssetForm = () => ({
     asset_name: '', asset_no: '', spec_model: '', unit_price: null, purchase_date: '',
     use_status: '在用', manager: '', remark: '',
@@ -474,7 +483,7 @@ const assetDialogTitle = computed(() => (assetDialog.isEdit ? '编辑资产' : '
 
 function openCreate() {
     Object.assign(assetForm, emptyAssetForm());
-    assetDialog.isEdit = false; assetDialog.id = null; assetDialog.visible = true;
+    assetDialog.isEdit = false; assetDialog.id = null; assetDialog.status = null; assetDialog.visible = true;
 }
 function openEdit(row) {
     Object.assign(assetForm, emptyAssetForm(), {
@@ -482,7 +491,7 @@ function openEdit(row) {
         unit_price: row.unit_price != null ? Number(row.unit_price) : null, purchase_date: row.purchase_date || '',
         use_status: row.use_status || '在用', manager: row.manager || '', remark: row.remark || '',
     });
-    assetDialog.isEdit = true; assetDialog.id = row.id; assetDialog.visible = true;
+    assetDialog.isEdit = true; assetDialog.id = row.id; assetDialog.status = row.status; assetDialog.visible = true;
 }
 async function onAssetSubmit() {
     await assetFormRef.value.validate();
@@ -656,7 +665,7 @@ function openScrapFor(assetRow) {
         }],
     });
     scrapDialog.isEdit = false; scrapDialog.id = null;
-    activeTab.value = 'scrap';
+    // 不再强制跳到「报废审批单」Tab：全量/库存视图里就地发起，提交后当前列表直接刷新
     scrapDialog.visible = true;
 }
 async function onScrapSubmit() {

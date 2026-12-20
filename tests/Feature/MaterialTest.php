@@ -156,6 +156,25 @@ class MaterialTest extends TestCase
         $this->assertDatabaseHas('scrap_applications', ['applicant' => '刘天骄', 'form_unit' => '国际学院']);
     }
 
+    public function test_scrap_application_can_scrap_stock_asset(): void
+    {
+        $admin = $this->adminWithMenu();
+        $asset = Asset::create(['asset_name' => '椅子', 'status' => 'stock', 'asset_no' => 'JJ100']);
+
+        $res = $this->actingAs($admin)->postJson('/api/scrap-applications', [
+            'applicant' => '王五',
+            'items' => [[
+                'asset_id' => $asset->id, 'asset_no' => 'JJ100', 'device_name' => '椅子',
+                'scrap_reason' => 'obsolete',
+            ]],
+        ]);
+        $res->assertOk()->assertJsonPath('code', 0);
+
+        $asset->refresh();
+        $this->assertSame('scrapped', $asset->status->value);
+        $this->assertSame('obsolete', $asset->scrap_reason->value);
+    }
+
     public function test_scrap_application_crud(): void
     {
         $admin = $this->adminWithMenu();
