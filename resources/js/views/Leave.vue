@@ -38,7 +38,6 @@
           </template>
         </el-table-column>
         <el-table-column prop="applied_at" label="申请时间" min-width="125" />
-        <el-table-column prop="reason" label="理由" min-width="130" show-overflow-tooltip />
         <el-table-column prop="time_range" label="请假时间范围" min-width="160" />
         <el-table-column label="图片" min-width="80">
           <template #default="{ row }">
@@ -65,8 +64,9 @@
           <template #default="{ row }"><span>{{ row.approved_at || '—' }}</span></template>
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" min-width="125" />
-        <el-table-column label="操作" width="220" fixed="right" class-name="lv-ops-col">
+        <el-table-column label="操作" width="260" fixed="right" class-name="lv-ops-col">
           <template #default="{ row }">
+            <a class="qt-link" @click="openDetail(row)"><QtIcon name="eye" :size="13" /> 详情</a>
             <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
             <template v-if="row.status === 'pending' && isAdmin">
               <a class="qt-link" @click="onApprove(row)">同意</a>
@@ -143,6 +143,33 @@
       <template #footer>
         <el-button @click="dialog.visible = false">取 消</el-button>
         <el-button type="primary" :loading="dialog.saving" @click="onSave">保 存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 请假详情（只读） -->
+    <el-dialog v-model="detailDialog.visible" title="请假详情" width="640px" destroy-on-close>
+      <el-descriptions :column="2" border size="small" class="lv-detail-desc">
+        <el-descriptions-item label="请假人">{{ detailRow?.username || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="类型">{{ detailRow?.type_label || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="申请时间">{{ detailRow?.applied_at || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="请假时间范围">{{ detailRow?.time_range || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="替班人员">{{ detailRow?.substitute || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="审批人">{{ detailRow?.approver || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="状态">{{ detailRow?.status_label || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="审批时间">{{ detailRow?.approved_at || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="创建时间">{{ detailRow?.created_at || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="理由" :span="2">{{ detailRow?.reason || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="图片" :span="2">
+          <template v-if="detailRow?.images?.length">
+            <el-image v-for="(u, i) in detailRow.images" :key="u" :src="u"
+              :preview-src-list="detailRow.images" :initial-index="i"
+              fit="cover" class="lv-thumb" hide-on-click-modal preview-teleported />
+          </template>
+          <span v-else>无</span>
+        </el-descriptions-item>
+      </el-descriptions>
+      <template #footer>
+        <el-button type="primary" @click="detailDialog.visible = false">关 闭</el-button>
       </template>
     </el-dialog>
   </div>
@@ -222,6 +249,13 @@ async function loadOptions() {
 
 const formRef = ref();
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
+const detailDialog = reactive({ visible: false });
+const detailRow = ref(null);
+
+function openDetail(row) {
+    detailRow.value = row;
+    detailDialog.visible = true;
+}
 const form = reactive({
     user_id: '',
     type: 'annual',
