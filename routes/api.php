@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\FireVolunteerController;
 use App\Http\Controllers\Api\LeaveBalanceController;
 use App\Http\Controllers\Api\LeaveController;
 use App\Http\Controllers\Api\EnvCleaningController;
+use App\Http\Controllers\Api\RoomCleaningController;
 use App\Http\Controllers\Api\LostFoundController;
 use App\Http\Controllers\Api\MemoController;
 use App\Http\Controllers\Api\MenuController;
@@ -188,6 +189,14 @@ Route::middleware('auth')->group(function () {
     Route::post('/env-cleanings', [EnvCleaningController::class, 'store'])->middleware('menu:environment');
     Route::put('/env-cleanings/{envCleaning}', [EnvCleaningController::class, 'update'])->middleware('menu:environment');
     Route::delete('/env-cleanings/{envCleaning}', [EnvCleaningController::class, 'destroy'])->middleware('menu:environment');
+
+    // 房间保洁（需勾选「房间保洁」菜单权限；独立表，保洁时间自动取系统时间）
+    Route::get('/room-cleanings', [RoomCleaningController::class, 'index'])->middleware('menu:room-cleaning');
+    Route::get('/room-cleanings/options', [RoomCleaningController::class, 'options']);
+    Route::get('/room-cleanings/export', [RoomCleaningController::class, 'export'])->middleware('menu:room-cleaning');
+    Route::post('/room-cleanings', [RoomCleaningController::class, 'store'])->middleware('menu:room-cleaning');
+    Route::put('/room-cleanings/{roomCleaning}', [RoomCleaningController::class, 'update'])->middleware('menu:room-cleaning');
+    Route::delete('/room-cleanings/{roomCleaning}', [RoomCleaningController::class, 'destroy'])->middleware('menu:room-cleaning');
 
     // 安全管理 · 检查列表（需求 §7.1，含前 7 个子类；原型无导入/模板，P3 提供导出）
     Route::get('/safety-checks', [SafetyCheckController::class, 'index'])->middleware('menu:safety');
