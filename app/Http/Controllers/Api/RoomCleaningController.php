@@ -11,7 +11,7 @@ use App\Support\ExportsExcel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** 房间保洁：独立表，保洁时间自动取系统时间 */
+/** 房间保洁：独立表，保洁时间由用户填写（前端默认当前时间） */
 class RoomCleaningController extends Controller
 {
     use ApiResponse, ExportsExcel;
@@ -37,22 +37,20 @@ class RoomCleaningController extends Controller
         ]);
     }
 
-    /** POST /api/room-cleanings 登记（cleaned_at 自动取系统时间） */
+    /** POST /api/room-cleanings 登记（cleaned_at 由前端传入，默认当前时间） */
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate($this->rules(), $this->messages());
-        $data['cleaned_at'] = now();
         $data['reporter_id'] = $request->user()->id;
         $row = RoomCleaning::create($data);
 
         return $this->ok($this->toRow($row->load('reporter')), '已登记');
     }
 
-    /** PUT /api/room-cleanings/{roomCleaning} 编辑（cleaned_at 不变） */
+    /** PUT /api/room-cleanings/{roomCleaning} 编辑（cleaned_at 可改） */
     public function update(Request $request, RoomCleaning $roomCleaning): JsonResponse
     {
         $data = $request->validate($this->rules(), $this->messages());
-        unset($data['cleaned_at']);
         $roomCleaning->update($data);
 
         return $this->ok($this->toRow($roomCleaning->refresh()->load('reporter')), '已保存');
@@ -104,6 +102,7 @@ class RoomCleaningController extends Controller
     private function rules(): array
     {
         return [
+            'cleaned_at' => ['required', 'date'],
             'room_no' => ['required', 'string', 'max:50'],
             'acceptance' => ['required', 'in:pass,fail'],
             'status' => ['required', 'in:pending,done'],
@@ -114,6 +113,8 @@ class RoomCleaningController extends Controller
     private function messages(): array
     {
         return [
+            'cleaned_at.required' => '请选择保洁时间',
+            'cleaned_at.date' => '保洁时间格式不正确',
             'room_no.required' => '请填写保洁房间',
             'acceptance.required' => '请选择验收情况',
             'status.required' => '请选择状态',

@@ -67,8 +67,9 @@
     <!-- 新增/编辑弹窗 -->
     <el-dialog v-model="dialog.visible" :title="dialogTitle" width="560px" :close-on-click-modal="false" destroy-on-close>
       <el-form ref="formRef" class="ec-form" :model="form" :rules="rules" label-width="110px" label-position="left">
-        <el-form-item label="保洁时间">
-          <el-input :model-value="dialog.isEdit ? formatTime(form.cleaned_at) : '保存时自动取当前时间'" disabled />
+        <el-form-item label="保洁时间" prop="cleaned_at">
+          <el-date-picker v-model="form.cleaned_at" type="datetime" format="YYYY-MM-DD HH:mm:ss"
+            value-format="YYYY-MM-DD HH:mm:ss" placeholder="选择时间" style="width:100%" />
         </el-form-item>
         <el-form-item label="保洁房间" prop="room_no">
           <el-select v-model="form.room_no" filterable allow-create default-first-option clearable
@@ -180,13 +181,16 @@ const form = reactive({ cleaned_at: '', room_no: '', acceptance: '', status: 'pe
 const dialogTitle = computed(() => (dialog.isEdit ? '编辑房间保洁' : '房间保洁登记'));
 
 const rules = {
+    cleaned_at: [{ required: true, message: '请选择保洁时间', trigger: 'change' }],
     room_no: [{ required: true, message: '请填写保洁房间', trigger: 'blur' }],
     acceptance: [{ required: true, message: '请选择验收情况', trigger: 'change' }],
     status: [{ required: true, message: '请选择状态', trigger: 'change' }],
 };
 
+function nowStr() { return dayjs().format('YYYY-MM-DD HH:mm:ss'); }
+
 function resetForm() {
-    Object.assign(form, { cleaned_at: '', room_no: '', acceptance: '', status: 'pending', remark: '' });
+    Object.assign(form, { cleaned_at: nowStr(), room_no: '', acceptance: '', status: 'pending', remark: '' });
 }
 function openCreate() {
     resetForm();
@@ -206,7 +210,7 @@ async function onSubmit() {
     dialog.saving = true;
     try {
         const payload = {
-            room_no: form.room_no, acceptance: form.acceptance,
+            cleaned_at: form.cleaned_at, room_no: form.room_no, acceptance: form.acceptance,
             status: form.status, remark: form.remark || null,
         };
         if (dialog.isEdit) {

@@ -9,7 +9,7 @@ use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/** 房间保洁：独立表 + 菜单权限 + 保洁时间自动 + 验收必选 */
+/** 房间保洁：独立表 + 菜单权限 + 保洁时间前端传入 + 验收必选 */
 class RoomCleaningTest extends TestCase
 {
     use RefreshDatabase;
@@ -29,18 +29,18 @@ class RoomCleaningTest extends TestCase
         return $admin->refresh();
     }
 
-    public function test_store_auto_cleans_at_and_defaults_status(): void
+    public function test_store_uses_provided_cleaned_at_and_defaults_status(): void
     {
-        Carbon::setTestNow('2026-12-20 15:30:00');
         $admin = $this->adminWithMenu();
 
         $res = $this->actingAs($admin)->postJson('/api/room-cleanings', [
-            'room_no' => 'A101', 'acceptance' => 'pass', 'status' => 'pending', 'remark' => '已清洁',
+            'cleaned_at' => '2026-12-18 09:15:00', 'room_no' => 'A101',
+            'acceptance' => 'pass', 'status' => 'pending', 'remark' => '已清洁',
         ]);
         $res->assertOk()->assertJsonPath('code', 0);
         $data = $res->json('data');
 
-        $this->assertSame('2026-12-20 15:30:00', $data['cleaned_at']);
+        $this->assertSame('2026-12-18 09:15:00', $data['cleaned_at']);
         $this->assertSame('合格', $data['acceptance_label']);
         $this->assertSame('未完成', $data['status_label']);
         $this->assertDatabaseHas('room_cleanings', [
@@ -49,12 +49,24 @@ class RoomCleaningTest extends TestCase
         ]);
     }
 
+    public function test_cleaned_at_is_required(): void
+    {
+        $admin = $this->adminWithMenu();
+
+        $res = $this->actingAs($admin)->postJson('/api/room-cleanings', [
+            'room_no' => 'H801', 'acceptance' => 'pass', 'status' => 'pending',
+        ]);
+        $res->assertStatus(422)->assertJsonPath('code', 2001);
+        $this->assertDatabaseMissing('room_cleanings', ['room_no' => 'H801']);
+    }
+
     public function test_acceptance_and_status_are_independent(): void
     {
         $admin = $this->adminWithMenu();
 
         // 验收=不合格 但状态=已完成，两者互不联动
         $res = $this->actingAs($admin)->postJson('/api/room-cleanings', [
+            'cleaned_at' => '2026-12-20 15:30:00',
             'room_no' => 'B202', 'acceptance' => 'fail', 'status' => 'done',
         ]);
         $res->assertOk()->assertJsonPath('code', 0);
@@ -67,7 +79,7 @@ class RoomCleaningTest extends TestCase
         $admin = $this->adminWithMenu();
 
         $res = $this->actingAs($admin)->postJson('/api/room-cleanings', [
-            'room_no' => 'C303', 'status' => 'pending',
+            'cleaned_at' => '2026-12-20 15:30:00', 'room_no' => 'C303', 'status' => 'pending',
         ]);
         $res->assertStatus(422)->assertJsonPath('code', 2001);
         $this->assertDatabaseMissing('room_cleanings', ['room_no' => 'C303']);
@@ -90,18 +102,17 @@ class RoomCleaningTest extends TestCase
         $this->assertSame('D401', $res2->json('data.list.0.room_no'));
     }
 
-    public function test_edit_does_not_change_cleaned_at(): void
+    public function test_edit_can_change_cleaned_at(): void
     {
-        Carbon::setTestNow('2026-12-20 10:00:00');
         $admin = $this->adminWithMenu();
-        $row = RoomCleaning::create(['cleaned_at' => now(), 'room_no' => 'F601', 'acceptance' => 'pass', 'status' => 'pending']);
+        $row = RoomCleaning::create(['cleaned_at' => '2026-12-20 10:00:00', 'room_no' => 'F601', 'acceptance' => 'pass', 'status' => 'pending']);
 
-        Carbon::setTestNow('2026-12-20 18:00:00');
         $res = $this->actingAs($admin)->putJson("/api/room-cleanings/{$row->id}", [
-            'room_no' => 'F601', 'acceptance' => 'fail', 'status' => 'done',
+            'cleaned_at' => '2026-12-20 18:45:00', 'room_no' => 'F601',
+            'acceptance' => 'fail', 'status' => 'done',
         ]);
         $res->assertOk()->assertJsonPath('code', 0);
-        $this->assertSame('2026-12-20 10:00:00', $row->refresh()->cleaned_at->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-20 18:45:00', $row->refresh()->cleaned_at->format('Y-m-d H:i:s'));
         $this->assertSame('fail', $row->acceptance->value);
         $this->assertSame('done', $row->status->value);
     }
