@@ -53,16 +53,22 @@
               </div>
             </div>
           </div>
+          <div class="rs-check-section">
+            <div class="rs-check-sec-title">采取措施</div>
+            <div class="rs-check-items">
+              <div class="rs-check-item rs-check-item-form">
+                <span class="rs-check-item-label">是否没收违规物品</span>
+                <el-radio-group v-model="checkForm.rectify_measure" size="small">
+                  <el-radio value="是">是</el-radio>
+                  <el-radio value="否">否</el-radio>
+                </el-radio-group>
+              </div>
+            </div>
+          </div>
         </div>
         <div class="rs-form-fields">
           <el-form-item label="隐患问题描述">
             <el-input v-model.trim="checkForm.remark" type="textarea" :rows="2" placeholder="选填" />
-          </el-form-item>
-          <el-form-item label="是否没收违规物品">
-            <el-radio-group v-model="checkForm.rectify_measure" size="small">
-              <el-radio value="是">是</el-radio>
-              <el-radio value="否">否</el-radio>
-            </el-radio-group>
           </el-form-item>
           <el-form-item label="现场图片" class="rs-field-image">
             <el-upload list-type="picture-card" :file-list="fileList" :http-request="uploadImage"
@@ -118,7 +124,7 @@
           <template #default="{ row }">{{ row.inspectors_text || '—' }}</template>
         </el-table-column>
         <el-table-column prop="remark" label="隐患问题描述" min-width="150" show-overflow-tooltip />
-        <el-table-column prop="rectify_measure" label="是否没收违规物品" min-width="160" show-overflow-tooltip />
+        <el-table-column prop="rectify_measure" label="采取措施" min-width="160" show-overflow-tooltip />
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
             <el-tag :type="row.rectify === 'done' ? 'success' : 'warning'" size="small" disable-transitions>
@@ -203,16 +209,22 @@
                 </div>
               </div>
             </div>
+            <div class="rs-check-section">
+              <div class="rs-check-sec-title">采取措施</div>
+              <div class="rs-check-items">
+                <div class="rs-check-item rs-check-item-form">
+                  <span class="rs-check-item-label">是否没收违规物品</span>
+                  <el-radio-group :model-value="showRow.rectify_measure" disabled size="small">
+                    <el-radio value="是">是</el-radio>
+                    <el-radio value="否">否</el-radio>
+                  </el-radio-group>
+                </div>
+              </div>
+            </div>
           </div>
           <div class="rs-form-fields">
             <el-form-item label="隐患问题描述">
               <div class="rs-readonly-text">{{ showRow.remark || '—' }}</div>
-            </el-form-item>
-            <el-form-item label="是否没收违规物品">
-              <el-radio-group :model-value="showRow.rectify_measure" disabled size="small">
-                <el-radio value="是">是</el-radio>
-                <el-radio value="否">否</el-radio>
-              </el-radio-group>
             </el-form-item>
             <el-form-item label="现场图片" class="rs-field-image">
               <div class="rs-readonly-images">
