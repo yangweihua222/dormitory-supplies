@@ -293,7 +293,7 @@
 
     <!-- 报废审批单 新增/编辑 弹窗（两段式） -->
     <el-dialog v-model="scrapDialog.visible" :title="scrapDialog.isEdit ? '编辑报废审批单' : '新增报废审批单'"
-      width="980px" top="4vh" :close-on-click-modal="false" destroy-on-close>
+      width="1120px" top="4vh" :close-on-click-modal="false" destroy-on-close>
       <el-form ref="scrapFormRef" class="ec-form" :model="scrapForm" label-width="90px" label-position="left">
         <div class="scrap-head">
           <el-form-item label="填表单位"><el-input v-model.trim="scrapForm.form_unit" placeholder="如 国际学院" /></el-form-item>
@@ -305,31 +305,43 @@
           <span>报废明细</span>
           <el-button size="small" type="primary" plain @click="addScrapItem"><QtIcon name="plus" :size="12" /> 添加一行</el-button>
         </div>
-        <el-table :data="scrapForm.items" size="small" border style="width:100%">
-          <el-table-column label="资产编号" min-width="130">
-            <template #default="{ row }"><el-input v-model.trim="row.asset_no" size="small" /></template>
+        <el-table :data="scrapForm.items" class="scrap-items-table" border style="width:100%">
+          <el-table-column label="资产编号" min-width="180">
+            <template #default="{ row }">
+              <el-autocomplete v-model="row.asset_no" :fetch-suggestions="fetchAssetSuggestions"
+                trigger-on-focus :debounce="250" clearable placeholder="输入编号联想" style="width:100%"
+                @input="row.asset_id = null" @select="(item) => onAssetSuggestionSelect(row, item)">
+                <template #default="{ item }">
+                  <div class="asset-suggestion">
+                    <span class="asset-suggestion-no">{{ item.asset_no || '（无编号）' }}</span>
+                    <span class="asset-suggestion-name">{{ item.asset_name }}</span>
+                    <span class="asset-suggestion-status">{{ item.status_label }}</span>
+                  </div>
+                </template>
+              </el-autocomplete>
+            </template>
           </el-table-column>
           <el-table-column label="设备名称" min-width="130">
-            <template #default="{ row }"><el-input v-model.trim="row.device_name" size="small" /></template>
+            <template #default="{ row }"><el-input v-model.trim="row.device_name" /></template>
           </el-table-column>
           <el-table-column label="规格型号" min-width="120">
-            <template #default="{ row }"><el-input v-model.trim="row.spec_model" size="small" /></template>
+            <template #default="{ row }"><el-input v-model.trim="row.spec_model" /></template>
           </el-table-column>
-          <el-table-column label="单价" width="100">
-            <template #default="{ row }"><el-input-number v-model="row.unit_price" :min="0" :precision="2" :controls="false" align="left" size="small" style="width:100%" /></template>
+          <el-table-column label="单价" width="110">
+            <template #default="{ row }"><el-input-number v-model="row.unit_price" :min="0" :precision="2" :controls="false" align="left" style="width:100%" /></template>
           </el-table-column>
           <el-table-column label="购置年月" min-width="110">
-            <template #default="{ row }"><el-input v-model.trim="row.purchase_date" size="small" /></template>
+            <template #default="{ row }"><el-input v-model.trim="row.purchase_date" /></template>
           </el-table-column>
           <el-table-column label="报废原因" min-width="180">
             <template #default="{ row }">
-              <el-select v-model="row.scrap_reason" size="small" placeholder="选择" style="width:100%">
+              <el-select v-model="row.scrap_reason" placeholder="选择" style="width:100%">
                 <el-option v-for="o in scrapReasons" :key="o.value" :label="o.label" :value="o.value" />
               </el-select>
             </template>
           </el-table-column>
           <el-table-column label="存放地点" min-width="110">
-            <template #default="{ row }"><el-input v-model.trim="row.location" size="small" /></template>
+            <template #default="{ row }"><el-input v-model.trim="row.location" /></template>
           </el-table-column>
           <el-table-column label="操作" width="70" fixed="right">
             <template #default="{ $index }">
@@ -644,6 +656,30 @@ async function loadScrap(page = 1) {
         scrapLoading.value = false;
     }
 }
+// 资产编号联想：远程取 assets 表候选，选中后带出整行信息并关联 asset_id（报废联动靠它）
+let assetSuggestSeq = 0;
+async function fetchAssetSuggestions(qs, cb) {
+    const seq = ++assetSuggestSeq;
+    try {
+        const res = await materialApi.list({ keyword: (qs || '').trim(), status: '', pageSize: 20 });
+        if (seq !== assetSuggestSeq) return;
+        cb((res.data.list || []).map((a) => ({
+            ...a,
+            value: [a.asset_no, a.asset_name].filter(Boolean).join(' · ') || '（无编号）',
+        })));
+    } catch {
+        if (seq === assetSuggestSeq) cb([]);
+    }
+}
+function onAssetSuggestionSelect(row, item) {
+    row.asset_id = item.id;
+    row.asset_no = item.asset_no || '';
+    row.device_name = item.asset_name || '';
+    row.spec_model = item.spec_model || '';
+    row.unit_price = item.unit_price != null ? Number(item.unit_price) : null;
+    row.purchase_date = item.purchase_date || '';
+    row.location = item.location || '';
+}
 function addScrapItem() { scrapForm.items.push(emptyScrapItem()); }
 function removeScrapItem(i) { scrapForm.items.splice(i, 1); }
 function openScrapCreate() {
@@ -809,8 +845,13 @@ onMounted(() => { loadOptions(); load(1); });
 
 <style scoped>
 .scrap-head { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.scrap-items-head { display: flex; align-items: center; justify-content: space-between; margin: 8px 0; font-weight: 500; }
-.scrap-total { text-align: right; padding: 8px 0; font-weight: 500; }
+.scrap-items-head { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 10px; font-weight: 500; }
+.scrap-total { text-align: right; padding: 12px 0 4px; font-weight: 500; }
+.scrap-items-table :deep(.el-table__cell) { padding: 10px 8px; }
+.asset-suggestion { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+.asset-suggestion-no { font-weight: 500; min-width: 88px; }
+.asset-suggestion-name { flex: 1; color: var(--color-text-secondary); }
+.asset-suggestion-status { font-size: 12px; color: var(--color-text-secondary); }
 .scrap-sign-head { font-weight: 500; margin: 8px 0; }
 .scrap-sign-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .scrap-sign-cell { display: flex; flex-direction: column; gap: 4px; }
