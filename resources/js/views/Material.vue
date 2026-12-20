@@ -186,7 +186,7 @@
             <template #default="{ row }">
               <div class="row-actions">
                 <a class="qt-link" @click="openScrapDetail(row)"><QtIcon name="eye" :size="13" /> 查看</a>
-                <a class="qt-link" @click="onPrint(row)">打印</a>
+                <a class="qt-link" title="直接下载 PDF 文件" @click="onPrint(row)">打印</a>
                 <a class="qt-link" @click="openScrapEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
                 <a class="qt-link danger" @click="onScrapDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
               </div>
@@ -399,6 +399,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
 import { materialApi } from '../api/material';
+import { exportScrapFormPdf } from '../utils/scrapPdf';
 import { roomApi } from '../api/room';
 import http from '../api';
 
@@ -763,67 +764,17 @@ async function onScrapExport() {
     }
 }
 
-// 打印：新开窗口写完整 HTML，按文件4版式还原
+// 打印：直接生成并下载 PDF（不再新开窗口 / 打印预览 / 另存为对话框）
 async function onPrint(row) {
-    const res = await materialApi.scrapShow(row.id);
-    const s = res.data;
-    const items = s.items || [];
-    const rowsHtml = items.map((it, i) => `
-      <tr>
-        <td>${i + 1}</td><td>${esc(it.asset_no)}</td><td>${esc(it.device_name)}</td>
-        <td>${esc(it.spec_model)}</td><td>${esc(it.unit_price)}</td><td>${esc(it.purchase_date)}</td>
-        <td>${esc(reasonLabel(it.scrap_reason))}</td><td>${esc(it.location)}</td>
-      </tr>`).join('');
-    const conditions = [
-        '1、超过使用年限、结构陈旧、精度低劣、耗能较大又无法改装利用价值的。',
-        '2、已达不到技术安全要求，存在安全隐患。',
-        '3、虽能使用，但已属于国家规定淘汰产品。',
-        '4、确已丧失效能且无法修复或修复费用过高。',
-    ].join('<br>');
-    const w = window.open('', '_blank');
-    if (!w) { ElMessage.error('请允许弹出窗口后重试'); return; }
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>资产报废审批表</title>
-      <style>
-        body{font-family:"SimSun","宋体",serif;margin:24px;color:#000;}
-        h2{text-align:center;font-size:20px;margin:0 0 16px;}
-        table{border-collapse:collapse;width:100%;font-size:13px;}
-        th,td{border:1px solid #000;padding:5px 6px;text-align:center;}
-        .head td{text-align:left;border:none;padding:4px 6px;}
-        .sign td{height:56px;vertical-align:bottom;}
-        .note{margin-top:12px;font-size:12px;line-height:1.7;}
-        @media print{.noprint{display:none}}
-      </style></head><body>
-      <div class="noprint" style="text-align:center;margin-bottom:12px">
-        <button onclick="window.print()">打印 / 另存为 PDF</button>
-      </div>
-      <h2>资产报废审批表</h2>
-      <table class="head"><tr>
-        <td>填表单位：${esc(s.form_unit)}</td><td>申请人：${esc(s.applicant)}</td>
-        <td>电话：${esc(s.phone)}</td><td>日期：${esc(s.apply_date)}</td>
-      </tr></table>
-      <table>
-        <thead><tr><th>序号</th><th>资产编号</th><th>设备名称</th><th>规格型号</th><th>单价</th><th>购置年月</th><th>报废原因</th><th>存放地点</th></tr></thead>
-        <tbody>${rowsHtml}<tr><td colspan="4">价格合计</td><td colspan="4">${esc(s.total_price)}</td></tr></tbody>
-      </table>
-      <table class="sign"><tr>
-        <td>申请人</td><td>申请单位负责人</td><td>二级资产管理单位意见</td><td>技术物资保障中心</td><td>国资处负责人</td><td>接收人</td>
-      </tr><tr>
-        <td>${esc(s.signer_applicant)}<br>${esc(s.date_applicant)}</td>
-        <td>${esc(s.signer_unit_head)}<br>${esc(s.date_unit_head)}</td>
-        <td>${esc(s.signer_second_unit)}<br>${esc(s.date_second_unit)}</td>
-        <td>${esc(s.signer_logistics)}<br>${esc(s.date_logistics)}</td>
-        <td>${esc(s.signer_asset_office)}<br>${esc(s.date_asset_office)}</td>
-        <td>${esc(s.signer_receiver)}<br>${esc(s.date_receiver)}</td>
-      </tr></table>
-      <div class="note">
-        <div>符合以下条件者方可申请报废：<br>${conditions}</div>
-        <div style="margin-top:8px">填表说明：本表一式贰份，一份交国有资产与实验室管理处做帐务处理，一份由原使用单位留存备查。本表所列表行数如果不够，请自行填加。</div>
-      </div></body></html>`);
-    w.document.close();
-}
-function esc(v) {
-    if (v == null || v === '') return '';
-    return String(v).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    try {
+        const res = await materialApi.scrapShow(row.id);
+        const s = res.data;
+        await exportScrapFormPdf(s, reasonLabel,
+            `资产报废审批表_${s.apply_date || new Date().toISOString().slice(0, 10)}`);
+        ElMessage.success('PDF 已下载');
+    } catch {
+        ElMessage.error('导出 PDF 失败，请重试');
+    }
 }
 
 async function loadOptions() {
