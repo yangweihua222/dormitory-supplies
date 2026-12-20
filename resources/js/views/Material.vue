@@ -196,7 +196,7 @@
           <el-input v-model.trim="assetForm.spec_model" placeholder="选填，如 850*500*2100" />
         </el-form-item>
         <el-form-item label="单价" prop="unit_price">
-          <el-input-number v-model="assetForm.unit_price" :min="0" :precision="2" :controls="false" placeholder="选填" style="width:100%" />
+          <el-input-number v-model="assetForm.unit_price" :min="0" :precision="2" :controls="false" align="left" placeholder="选填" style="width:100%" />
         </el-form-item>
         <el-form-item label="购置年月" prop="purchase_date">
           <el-input v-model.trim="assetForm.purchase_date" placeholder="选填，如 2018 / 2012.8.20" />
@@ -271,7 +271,7 @@
             <template #default="{ row }"><el-input v-model.trim="row.spec_model" size="small" /></template>
           </el-table-column>
           <el-table-column label="单价" width="100">
-            <template #default="{ row }"><el-input-number v-model="row.unit_price" :min="0" :precision="2" :controls="false" size="small" style="width:100%" /></template>
+            <template #default="{ row }"><el-input-number v-model="row.unit_price" :min="0" :precision="2" :controls="false" align="left" size="small" style="width:100%" /></template>
           </el-table-column>
           <el-table-column label="购置年月" min-width="110">
             <template #default="{ row }"><el-input v-model.trim="row.purchase_date" size="small" /></template>
