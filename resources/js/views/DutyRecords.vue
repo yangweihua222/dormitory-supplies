@@ -31,7 +31,7 @@
           <el-table-column prop="phone" label="联系电话" min-width="140" />
           <el-table-column prop="purpose" label="事由" min-width="200" show-overflow-tooltip />
           <el-table-column prop="leave_time" label="离开时间" width="110" />
-          <el-table-column label="状态" width="95"><template #default="{ row }"><el-tag :type="row.status === 'completed' ? 'success' : 'warning'" disable-transitions>{{ row.status_label }}</el-tag></template></el-table-column>
+          <el-table-column label="状态" width="95"><template #default="{ row }"><el-tag :type="row.status === 'completed' ? 'success' : 'warning'" disable-transitions>{{ row.status === 'completed' ? '已完成' : '未完成' }}</el-tag></template></el-table-column>
           <el-table-column prop="remark" label="备注" min-width="180" show-overflow-tooltip />
         </template>
         <template v-else>
