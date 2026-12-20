@@ -90,58 +90,6 @@
         </div>
       </div>
 
-      <!-- 物资运营统计 -->
-      <div class="work-group">
-        <div class="work-group-title"><QtIcon name="box" :size="16" /> 物资运营统计（{{ year }} 年）</div>
-        <div class="work-stats">
-          <div class="stat-card"><div class="stat-num primary">{{ d.materials.buy_fixed + d.materials.buy_cons }}</div><div class="stat-label">当年采购总量（件）</div></div>
-          <div class="stat-card"><div class="stat-num bad">{{ d.materials.scrap_fixed + d.materials.scrap_cons }}</div><div class="stat-label">当年报废总量（件）</div></div>
-          <div class="stat-card"><div class="stat-num ok">{{ d.materials.in_use_total }}</div><div class="stat-label">宿舍在用物资（件）</div></div>
-        </div>
-      </div>
-      <div class="work-row">
-        <div class="work-card">
-          <div class="work-card-header"><QtIcon name="chart" :size="17" /> 当年采购 vs 报废（按类型）
-            <a class="qt-link export-link" @click="onExportBuyScrap"><QtIcon name="download" :size="13" /> 导出</a>
-          </div>
-          <div class="hbar-list">
-            <div class="hbar-row">
-              <span class="hbar-label">固定资产 · 采购</span>
-              <div class="hbar-track"><div class="hbar-fill" style="background:#409eff" :style="{ width: hbarW(d.materials.buy_fixed, maxBuyScrap) }"></div></div>
-              <span class="hbar-val">{{ d.materials.buy_fixed }} 件</span>
-            </div>
-            <div class="hbar-row">
-              <span class="hbar-label">固定资产 · 报废</span>
-              <div class="hbar-track"><div class="hbar-fill" style="background:#f56c6c" :style="{ width: hbarW(d.materials.scrap_fixed, maxBuyScrap) }"></div></div>
-              <span class="hbar-val">{{ d.materials.scrap_fixed }} 件</span>
-            </div>
-            <div class="hbar-row">
-              <span class="hbar-label">耗材类 · 采购</span>
-              <div class="hbar-track"><div class="hbar-fill" style="background:#67c23a" :style="{ width: hbarW(d.materials.buy_cons, maxBuyScrap) }"></div></div>
-              <span class="hbar-val">{{ d.materials.buy_cons }} 件</span>
-            </div>
-            <div class="hbar-row">
-              <span class="hbar-label">耗材类 · 报废</span>
-              <div class="hbar-track"><div class="hbar-fill" style="background:#e6a23c" :style="{ width: hbarW(d.materials.scrap_cons, maxBuyScrap) }"></div></div>
-              <span class="hbar-val">{{ d.materials.scrap_cons }} 件</span>
-            </div>
-          </div>
-        </div>
-        <div class="work-card">
-          <div class="work-card-header"><QtIcon name="box" :size="17" /> 宿舍在用物资（按家具种类）
-            <a class="qt-link export-link" @click="onExportInUse"><QtIcon name="download" :size="13" /> 导出</a>
-          </div>
-          <div class="hbar-list">
-            <div v-for="(k, i) in ['桌椅类', '床类', '柜类']" :key="k" class="hbar-row">
-              <span class="hbar-label">{{ k }}</span>
-              <div class="hbar-track"><div class="hbar-fill" :style="{ width: hbarW(d.materials.in_use[k] || 0, maxInUse), background: ['#409eff', '#67c23a', '#e6a23c'][i] }"></div></div>
-              <span class="hbar-val">{{ d.materials.in_use[k] || 0 }} 件</span>
-            </div>
-          </div>
-          <div class="work-legend"><span>统计范围：房源类型为「宿舍」的房间内物资</span></div>
-        </div>
-      </div>
-
       <!-- 报修统计 / 房卡统计（所选年度） -->
       <div class="work-row">
         <div class="work-card">
@@ -265,7 +213,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
-import { workApi } from '../api/material';
+import { workApi } from '../api/work';
 import QtIcon from '../components/QtIcon.vue';
 
 const MathPI = Math.PI;
@@ -282,7 +230,6 @@ const d = reactive({
     safety: { check_count: 0, room_count: 0, abnormal: 0, rect_done: 0, rect_undone: 0 },
     svc_by_month: new Array(12).fill(0),
     train_by_month: new Array(12).fill(0),
-    materials: { buy_fixed: 0, buy_cons: 0, scrap_fixed: 0, scrap_cons: 0, in_use: {}, in_use_total: 0 },
     duty: { month: '', total: 0, on_duty: 0, on_time: 0, leave: 0, duty_rate: 0, time_rate: 0, by_user: [] },
     handover_days: [],
     repair_by_category: [],
@@ -293,8 +240,6 @@ const repairColors = ['#409eff', '#67c23a', '#e6a23c', '#f56c6c', '#909399'];
 
 const maxMonthly = computed(() => Math.max(1, ...d.svc_by_month, ...d.train_by_month));
 const maxHours = computed(() => Math.max(1, d.volunteer.hours, d.training.hours));
-const maxBuyScrap = computed(() => Math.max(1, d.materials.buy_fixed, d.materials.buy_cons, d.materials.scrap_fixed, d.materials.scrap_cons));
-const maxInUse = computed(() => Math.max(1, ...Object.values(d.materials.in_use)));
 const repairTotal = computed(() => d.repair_by_category.reduce((s, r) => s + r.count, 0));
 const maxRepair = computed(() => Math.max(1, ...d.repair_by_category.map((r) => r.count)));
 const rectPct = computed(() => {
@@ -329,37 +274,6 @@ async function loadAssess() {
 function onAssessModeChange() {
     assess.month = '';
     loadAssess();
-}
-
-function downloadBlob(res, filename) {
-    const url = URL.createObjectURL(new Blob([res], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-}
-
-async function onExportBuyScrap() {
-    try {
-        const res = await workApi.exportBuyScrap(year.value);
-        downloadBlob(res, `采购报废统计_${year.value}年.xlsx`);
-        ElMessage.success('导出成功');
-    } catch {
-        ElMessage.error('导出失败，请重试');
-    }
-}
-
-async function onExportInUse() {
-    try {
-        const res = await workApi.exportInUse();
-        downloadBlob(res, '宿舍在用物资统计.xlsx');
-        ElMessage.success('导出成功');
-    } catch {
-        ElMessage.error('导出失败，请重试');
-    }
 }
 
 function barH(v, max) {
