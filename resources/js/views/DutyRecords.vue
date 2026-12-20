@@ -120,8 +120,16 @@ const title = computed(() => props.mode === 'visitor' ? '人员来访' : '工作
 const api = computed(() => props.mode === 'visitor' ? visitorRecordApi : workRecordApi);
 const rows = ref([]), total = ref(0), loading = ref(false), types = ref([]);
 const query = reactive({ date: '', visitor_name: '', type: '', page: 1, pageSize: 10 });
+const nowDateStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const nowTimeStr = () => {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
 const emptyForm = () => props.mode === 'visitor'
-  ? { visit_date: '', visit_time: '', visitor_name: '', id_number: '', phone: '', purpose: '', leave_time: '22:00', remark: '' }
+  ? { visit_date: nowDateStr(), visit_time: nowTimeStr(), visitor_name: '', id_number: '', phone: '', purpose: '', leave_time: '22:00', remark: '' }
   : { record_date: '', type: '', description: '', is_reported: false, handling: '', images: [] };
 const form = reactive(emptyForm());
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });

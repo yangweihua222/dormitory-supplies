@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\AccommodationStatus;
 use App\Enums\TodoStatus;
 use App\Enums\TodoType;
 use App\Http\Controllers\Controller;
+use App\Models\Accommodation;
 use App\Models\RoomCard;
 use App\Models\Todo;
 use App\Models\TodoAssignee;
@@ -44,6 +46,37 @@ class RoomCardController extends Controller
         $paginator->setCollection($paginator->getCollection()->map(fn ($c) => $this->toRow($c)));
 
         return $this->page($paginator);
+    }
+
+    /**
+     * GET /api/room-cards/lookup-student?student_no=xxx
+     * 按学号精确查住宿管理里的当前在住人，供房卡登记自动带出：房间号/姓名/联系方式。
+     * 走房卡自身 menu:card 权限，不依赖住宿管理菜单权限；只查当前在住（排除已搬出）。
+     */
+    public function lookupStudent(Request $request): JsonResponse
+    {
+        $studentNo = trim((string) $request->input('student_no', ''));
+        if ($studentNo === '') {
+            return $this->ok(null);
+        }
+
+        $a = Accommodation::with('room')
+            ->where('student_no', $studentNo)
+            ->where('status', '!=', AccommodationStatus::MOVED_OUT->value)
+            ->orderByDesc('check_in_at')->orderByDesc('id')
+            ->first();
+
+        if (! $a) {
+            return $this->ok(null);
+        }
+
+        return $this->ok([
+            'room_id' => $a->room_id,
+            'room_no' => $a->room?->room_no,
+            'student_no' => $a->student_no,
+            'name' => $a->name,
+            'contact' => $a->contact,
+        ]);
     }
 
     /** POST /api/room-cards */

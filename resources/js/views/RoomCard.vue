@@ -123,8 +123,12 @@
           </el-radio-group>
         </el-form-item>
 
+        <el-form-item label="学号" prop="student_no">
+          <el-input v-model.trim="form.student_no" placeholder="请输入学号" @blur="onStudentNoBlur" />
+        </el-form-item>
+
         <el-form-item label="房间号" prop="room_id">
-          <el-select v-model="form.room_id" placeholder="请选择房间号" style="width:100%">
+          <el-select v-model="form.room_id" placeholder="请选择房间号" style="width:100%" filterable>
             <el-option v-for="r in rooms" :key="r.id" :label="r.room_no" :value="r.id" />
           </el-select>
         </el-form-item>
@@ -135,10 +139,6 @@
 
         <el-form-item label="联系方式" prop="contact">
           <el-input v-model.trim="form.contact" placeholder="请输入手机号" />
-        </el-form-item>
-
-        <el-form-item label="学号" prop="student_no">
-          <el-input v-model.trim="form.student_no" placeholder="请输入学号" />
         </el-form-item>
 
         <el-form-item v-if="formTab === 'resell'" label="支付方式" prop="pay_method">
@@ -252,11 +252,32 @@ const rules = {
     card_status: [{ required: true, message: '请选择卡状态', trigger: 'change' }],
 };
 
+function todayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function resetForm() {
     Object.assign(form, {
-        happened_at: '', room_id: null, total_card: '', student_no: '', name: '',
+        happened_at: todayStr(), room_id: null, total_card: '', student_no: '', name: '',
         contact: '', is_returned: null, pay_method: '', quantity: 1, card_status: '',
     });
+}
+
+/** 学号失焦：按学号查在住人，自动带出房间号/姓名/联系方式（查不到不改动、不阻塞手填） */
+async function onStudentNoBlur() {
+    const no = (form.student_no || '').trim();
+    if (!no) return;
+    try {
+        const res = await roomCardApi.lookupStudent(no);
+        const p = res.data;
+        if (!p) return;
+        if (p.room_id) form.room_id = p.room_id;
+        if (p.name) form.name = p.name;
+        if (p.contact) form.contact = p.contact;
+    } catch (e) {
+        // 查询失败不打断录入，用户可手动填写
+    }
 }
 
 function openCreate() {

@@ -154,6 +154,8 @@ Route::middleware('auth')->group(function () {
 
     // 房卡管理（需勾选「房卡管理」菜单权限；需求 §5.3）
     Route::get('/room-cards', [RoomCardController::class, 'index'])->middleware('menu:card');
+    // 按学号查在住人（房卡登记自动带出），须放在 {roomCard} 通配之前
+    Route::get('/room-cards/lookup-student', [RoomCardController::class, 'lookupStudent'])->middleware('menu:card');
     Route::post('/room-cards', [RoomCardController::class, 'store'])->middleware('menu:card');
     Route::put('/room-cards/{roomCard}', [RoomCardController::class, 'update'])->middleware('menu:card');
     Route::delete('/room-cards/{roomCard}', [RoomCardController::class, 'destroy'])->middleware('menu:card');
