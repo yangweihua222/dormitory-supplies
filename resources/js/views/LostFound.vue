@@ -39,6 +39,7 @@
     <!-- 列表 -->
     <div class="qt-table-wrap">
       <el-table :data="rows" v-loading="loading" style="width:100%">
+        <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
         <el-table-column prop="item_date" label="日期" min-width="90" />
         <el-table-column label="类型" min-width="75">
           <template #default="{ row }"><el-tag :type="row.type_tag" disable-transitions>{{ row.type_label }}</el-tag></template>
@@ -65,7 +66,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" min-width="115" />
-        <el-table-column label="操作" width="140" fixed="right">
+        <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
               <a class="qt-link" @click="openDetail(row)"><QtIcon name="eye" :size="13" /> 详情</a>
@@ -338,6 +339,7 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.row-actions { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; white-space: nowrap; }
 .form-grid-2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
 .lf-upload-tip { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
 .lf-detail-images { display: flex; flex-wrap: wrap; }

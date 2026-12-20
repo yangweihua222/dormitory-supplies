@@ -215,7 +215,7 @@ class LostFoundController extends Controller
     {
         $images = $row->attachments->map(fn ($a) => "/api/lost-founds/image?name={$a->path}")->values()->all();
 
-        return $row->toArray() + [
+        return array_merge($row->toArray(), [
             'type_label' => $row->type->label(),
             'type_tag' => $row->type->tagType(),
             'category_label' => $row->category->label(),
@@ -223,6 +223,6 @@ class LostFoundController extends Controller
             'status_tag' => $row->status->tagType(),
             'reporter' => $row->reporter?->username,
             'images' => $images,
-        ];
+        ]);
     }
 }

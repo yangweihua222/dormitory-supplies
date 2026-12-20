@@ -76,6 +76,8 @@ class LostFoundTest extends TestCase
         // 按 item_date 倒序，12-19 的挂失排在前面
         $this->assertSame('挂失', $res->json('data.list.0.type_label'));
         $this->assertSame('学生证', $res->json('data.list.0.item_name'));
+        // reporter 必须是字符串用户名，不能是预加载的用户对象（toArray 用 + 会漏覆盖）
+        $this->assertIsString($res->json('data.list.0.reporter'));
 
         // 各筛选维度
         $this->assertSame(1, $this->actingAs($admin)->getJson('/api/lost-founds?type=lost')->json('data.total'));
