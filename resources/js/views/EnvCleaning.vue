@@ -71,7 +71,7 @@
     </div>
 
     <!-- 新增/编辑弹窗 -->
-    <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? '编辑环境卫生' : '环境卫生登记'"
+    <el-dialog v-model="dialog.visible" :title="dialogTitle"
       width="640px" :close-on-click-modal="false" destroy-on-close>
       <el-form ref="formRef" class="ec-form" :model="form" :rules="rules" label-width="110px" label-position="left">
         <!-- 环境消杀 -->
@@ -81,6 +81,9 @@
 
         <!-- 窗帘清洗 -->
         <template v-if="form.type === 'curtain'">
+          <el-form-item label="清洗区域" prop="area">
+            <el-input v-model.trim="form.area" placeholder="如：1号楼三层、食堂后厨" />
+          </el-form-item>
           <el-form-item label="清洗房间数" prop="room_count">
             <el-input-number v-model="form.room_count" :min="0" :max="9999" controls-position="right" style="width:180px" />
           </el-form-item>
@@ -92,9 +95,12 @@
           </el-form-item>
         </template>
 
-        <!-- 油烟机清洗 -->
+        <!-- 油烟机清洗：楼层既可输入也可从房源楼层下拉选择 -->
         <el-form-item v-if="form.type === 'hood'" label="清洗楼层" prop="floor">
-          <el-input v-model.trim="form.floor" placeholder="如：2层 / 1-3层" />
+          <el-select v-model="form.floor" filterable allow-create default-first-option clearable
+            placeholder="选择或输入楼层，如：2层 / 1-3层" style="width:100%">
+            <el-option v-for="f in floorOptions" :key="f" :label="f" :value="f" />
+          </el-select>
         </el-form-item>
 
         <el-form-item label="状态" prop="status">
@@ -117,11 +123,12 @@
       <el-descriptions :column="2" border v-if="detail.row">
         <el-descriptions-item label="开始时间">{{ formatTime(detail.row.start_at) }}</el-descriptions-item>
         <el-descriptions-item label="类型">{{ detail.row.type_label }}</el-descriptions-item>
-        <el-descriptions-item label="消杀区域">{{ detail.row.area || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="清洗楼层">{{ detail.row.floor || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="清洗房间数">{{ detail.row.room_count ?? '—' }}</el-descriptions-item>
-        <el-descriptions-item label="清洗床帘数">{{ detail.row.curtain_count ?? '—' }}</el-descriptions-item>
-        <el-descriptions-item label="安装时间">{{ detail.row.install_at || '—' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.row.type === 'disinfect'" label="消杀区域">{{ detail.row.area || '—' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.row.type === 'curtain'" label="清洗区域">{{ detail.row.area || '—' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.row.type === 'hood'" label="清洗楼层">{{ detail.row.floor || '—' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.row.type === 'curtain'" label="清洗房间数">{{ detail.row.room_count ?? '—' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.row.type === 'curtain'" label="清洗床帘数">{{ detail.row.curtain_count ?? '—' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.row.type === 'curtain'" label="安装时间">{{ detail.row.install_at || '—' }}</el-descriptions-item>
         <el-descriptions-item label="状态">{{ detail.row.status_label }}</el-descriptions-item>
         <el-descriptions-item label="登记人">{{ detail.row.reporter || '—' }}</el-descriptions-item>
         <el-descriptions-item label="备注" :span="2">{{ detail.row.remark || '—' }}</el-descriptions-item>
@@ -131,14 +138,16 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import dayjs from 'dayjs';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
 import { envCleaningApi } from '../api/envCleaning';
+import { roomApi } from '../api/room';
 
 const types = ref([]);
 const statuses = ref([]);
+const houseFloors = ref([]);
 const rows = ref([]);
 const total = ref(0);
 const loading = ref(false);
@@ -207,6 +216,15 @@ const form = reactive({
     install_at: '', floor: '', status: 'pending', remark: '',
 });
 
+/** 弹窗标题跟随当前类型，避免三类共用"环境卫生登记"看不出是哪个 */
+const dialogTitle = computed(() => {
+    const t = types.value.find((x) => x.value === form.type);
+    const label = t?.label || '环境卫生';
+    return dialog.isEdit ? `编辑${label}` : `${label}登记`;
+});
+/** 房源楼层（整数）转成"N层"选项，配合 allow-create 仍可手输任意楼层 */
+const floorOptions = computed(() => houseFloors.value.map((f) => `${f}层`));
+
 const rules = {
     type: [{ required: true, message: '请选择类型', trigger: 'change' }],
     status: [{ required: true, message: '请选择状态', trigger: 'change' }],
@@ -270,6 +288,11 @@ onMounted(async () => {
     const opt = await envCleaningApi.options();
     types.value = opt.data.types || [];
     statuses.value = opt.data.statuses || [];
+    // 房源楼层供油烟机清洗下拉用；失败不影响主流程
+    try {
+        const roomOpt = await roomApi.options();
+        houseFloors.value = roomOpt.data?.floors || [];
+    } catch { /* 房源楼层加载失败时仍可手输 */ }
     load();
 });
 </script>
