@@ -26,7 +26,7 @@
       <el-button @click="reset"><QtIcon name="refresh" :size="13" />&nbsp;重置</el-button>
       <el-button :loading="exporting" @click="onExport"><QtIcon name="download" :size="13" />&nbsp;导出</el-button>
       <el-button type="primary" style="margin-left:auto;" @click="openCreate">
-        <QtIcon name="plus" :size="13" />&nbsp;新增登记
+        <QtIcon name="plus" :size="13" />&nbsp;新增
       </el-button>
     </div>
 
