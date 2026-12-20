@@ -30,7 +30,13 @@ export const MENU_TREE = [
     { key: 'accommodation', label: '住宿办理', icon: 'home' },
     { key: 'card', label: '房卡借售', icon: 'card' },
     { key: 'repair', label: '设施报修', icon: 'tool' },
+    { key: 'lost-found', label: '失物招领', icon: 'box' },
+    { key: 'environment', label: '环境卫生', icon: 'home' },
+    { key: 'room-cleaning', label: '房间保洁', icon: 'bed' },
+    { key: 'repair-follow', label: '维修跟修', icon: 'tool' },
+    { key: 'material', label: '物资管理', icon: 'box' },
     { key: 'safety', label: '入室安全检查', icon: 'shield' },
+    { key: 'inspection-rectify', label: '检查问题清单及整改', icon: 'list' },
     { key: 'public-order', label: '公共秩序', icon: 'shield' },
     { key: 'volunteer', label: '消防志愿服务', icon: 'users' },
     { key: 'training', label: '消防培训', icon: 'list' },
@@ -43,7 +49,7 @@ export const MENU_TREE = [
 ];
 
 /**
- * 权限勾选网格的展示项（与原型 MENU_MODULES 一致，18 项）。
+ * 权限勾选网格的展示项（与 MENU_TREE 一一对应，新增菜单须同步在此登记）。
  */
 export const PERMISSION_OPTIONS = [
     { label: '工作台', keys: ['dashboard'] },
@@ -59,7 +65,13 @@ export const PERMISSION_OPTIONS = [
     { label: '住宿办理', keys: ['accommodation'] },
     { label: '房卡借售', keys: ['card'] },
     { label: '设施报修', keys: ['repair'] },
+    { label: '失物招领', keys: ['lost-found'] },
+    { label: '环境卫生', keys: ['environment'] },
+    { label: '房间保洁', keys: ['room-cleaning'] },
+    { label: '维修跟修', keys: ['repair-follow'] },
+    { label: '物资管理', keys: ['material'] },
     { label: '入室安全检查', keys: ['safety'] },
+    { label: '检查问题清单及整改', keys: ['inspection-rectify'] },
     { label: '公共秩序', keys: ['public-order'] },
     { label: '消防志愿服务', keys: ['volunteer'] },
     { label: '消防培训', keys: ['training'] },
