@@ -32,14 +32,14 @@
         </template>
         <template v-else>
           <div class="qt-filter">
-            <span class="qt-filter-label">家具类型</span>
+            <span class="qt-filter-label">资产编号</span>
+            <el-input v-model.trim="query.asset_no" placeholder="编号" clearable style="width:150px" @keyup.enter="search" />
+          </div>
+          <div class="qt-filter">
+            <span class="qt-filter-label">资产名称</span>
             <el-select v-model="query.asset_name" placeholder="全部" clearable filterable style="width:150px">
               <el-option v-for="o in furnitureTypes" :key="o.value" :label="o.label" :value="o.value" />
             </el-select>
-          </div>
-          <div class="qt-filter">
-            <span class="qt-filter-label">资产编号</span>
-            <el-input v-model.trim="query.asset_no" placeholder="编号" clearable style="width:150px" @keyup.enter="search" />
           </div>
         </template>
         <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
@@ -86,11 +86,11 @@
         <!-- 库存 / 报废：逐件平铺列表（与在用一致，一行一件） -->
         <el-table v-else :data="rows" v-loading="loading" style="width:100%" row-key="id">
           <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
-          <el-table-column prop="asset_name" :label="activeTab === 'stock' ? '家具类型' : '资产名称'" min-width="140">
-            <template #default="{ row }">{{ row.asset_name || '—' }}</template>
-          </el-table-column>
           <el-table-column prop="asset_no" label="资产编号" min-width="130">
             <template #default="{ row }">{{ row.asset_no || '—' }}</template>
+          </el-table-column>
+          <el-table-column prop="asset_name" label="资产名称" min-width="140">
+            <template #default="{ row }">{{ row.asset_name || '—' }}</template>
           </el-table-column>
           <el-table-column prop="spec_model" label="规格型号" min-width="130">
             <template #default="{ row }">{{ row.spec_model || '—' }}</template>

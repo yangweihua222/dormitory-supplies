@@ -189,7 +189,7 @@ class AssetController extends Controller
             return ['使用地点', '资产名称', '资产编号', '购置年限', '使用状态', '管理人', '备注'];
         }
 
-        return ['家具类型', '资产编号', '规格型号', '单价', '购置年限', '报废原因', '备注'];
+        return ['资产编号', '资产名称', '规格型号', '单价', '购置年限', '报废原因', '备注'];
     }
 
     private function exportRow(Asset $a): array
@@ -202,7 +202,7 @@ class AssetController extends Controller
         }
 
         return [
-            $a->asset_name, $a->asset_no ?? '', $a->spec_model ?? '',
+            $a->asset_no ?? '', $a->asset_name, $a->spec_model ?? '',
             $a->unit_price ?? '', $a->purchase_date ?? '',
             $a->scrap_reason?->label() ?? '', $a->remark ?? '',
         ];
