@@ -2,10 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Enums\MaterialKind;
 use App\Enums\RepairCategory;
 use App\Enums\RoomCardType;
-use App\Enums\RoomType;
 use App\Enums\SafetyCategory;
 use App\Enums\ScheduleStatus;
 use App\Enums\TodoStatus;
@@ -15,8 +13,6 @@ use App\Models\Assessment;
 use App\Models\AttendanceRecord;
 use App\Models\FireTraining;
 use App\Models\FireVolunteer;
-use App\Models\Material;
-use App\Models\MaterialStock;
 use App\Models\Repair;
 use App\Models\Room;
 use App\Models\RoomCard;
@@ -25,21 +21,18 @@ use App\Models\Schedule;
 use App\Models\Todo;
 use App\Models\User;
 use App\Support\ApiResponse;
-use App\Support\ExportsExcel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
  * 工作管理（需求 §9 年度统计 Dashboard，只读聚合，不产生写入）
- * 三大块卡片（志愿服务 / 消防培训 / 安全管理）+ §9.1 六项运营统计：
- * 1 当年采购（按类型） 2 当年报废（按类型） 3 宿舍在用物资（按家具种类）
- * 4 当月到岗率 5 当月准点率 6 每日交接完成率（最近 7 个有交接的日期）
+ * 三大块卡片（志愿服务 / 消防培训 / 安全管理）+ 运营统计：
+ * 1 当月到岗率 2 当月准点率 3 每日交接完成率（最近 7 个有交接的日期）
  * + 月度考核统计（按年=全年各月平均分 / 按月=当月得分，与原型 renderAssessStatCard 一致）
  */
 class WorkController extends Controller
 {
     use ApiResponse;
-    use ExportsExcel;
 
     public function stats(Request $request): JsonResponse
     {
@@ -81,36 +74,7 @@ class WorkController extends Controller
             'rect_undone' => $checks->where('rectify', 'pending')->count(),
         ];
 
-        // —— §9.1-1 当年采购（入库流水按类型汇总数量）——
-        $buy = MaterialStock::query()->where('direction', 'in')->whereYear('stock_date', $year)
-            ->selectRaw('type, SUM(qty) total')->groupBy('type')->pluck('total', 'type');
-        $buyFixed = (int) ($buy[MaterialKind::FIXED->value] ?? 0);
-        $buyCons = (int) ($buy[MaterialKind::CONSUMABLE->value] ?? 0);
-
-        // —— §9.1-2 当年报废（已报废且实际报废年限=统计年度；未填实际年限的按出库时间兜底）——
-        $scrapRows = Material::query()->where('scrapped', true)
-            ->where(function ($q) use ($year) {
-                $q->where('actual_scrap_year', $year)
-                    ->orWhere(function ($q2) use ($year) {
-                        $q2->whereNull('actual_scrap_year')->whereYear('stock_out_at', $year);
-                    });
-            })->get(['kind', 'qty']);
-        $scrapFixed = (int) $scrapRows->where('kind', MaterialKind::FIXED)->sum('qty');
-        $scrapCons = (int) $scrapRows->where('kind', MaterialKind::CONSUMABLE)->sum('qty');
-
-        // —— §9.1-3 宿舍在用物资（房型=宿舍的房间内物资，按家具种类汇总）——
-        $dormNos = Room::query()->where('type', RoomType::DORM)->pluck('room_no');
-        $inUse = Material::query()->whereIn('location', $dormNos)
-            ->whereIn('furniture_kind', ['桌椅类', '床类', '柜类'])
-            ->selectRaw('furniture_kind, SUM(qty) total')->groupBy('furniture_kind')
-            ->pluck('total', 'furniture_kind');
-        $inUseByKind = [
-            '桌椅类' => (int) ($inUse['桌椅类'] ?? 0),
-            '床类' => (int) ($inUse['床类'] ?? 0),
-            '柜类' => (int) ($inUse['柜类'] ?? 0),
-        ];
-
-        // —— §9.1-4/5 当月到岗率 / 准点率（口径与「考勤统计」一致：以排班为应到基准）——
+        // —— 当月到岗率 / 准点率（口径与「考勤统计」一致：以排班为应到基准）——
         // 说明：此前以 attendance_records 记录数为分母，缺卡人员压根没有打卡记录 → 不计入应到，
         // 导致到岗率虚高。改为统一以排班为准，缺卡/未签退都算应到但未到岗。
         // 只统计到当天：未来排班尚未发生，计入分母会把在岗率压低失真。
@@ -181,7 +145,7 @@ class WorkController extends Controller
             'by_user' => $byUser,
         ];
 
-        // —— §9.1-6 每日交接完成率（最近 7 个有交接的日期；口径=所有交接操作，不区分来源模块）——
+        // —— 每日交接完成率（最近 7 个有交接的日期；口径=所有交接操作，不区分来源模块）——
         $handoverDays = Todo::query()->where('type', TodoType::HANDOVER)
             ->selectRaw('DATE(created_at) d, COUNT(*) total, SUM(status = ?) done', [TodoStatus::COMPLETED->value])
             ->groupBy('d')->orderByDesc('d')->limit(7)->get()
@@ -220,14 +184,6 @@ class WorkController extends Controller
             'safety' => $safety,
             'svc_by_month' => $svcByMonth,
             'train_by_month' => $trByMonth,
-            'materials' => [
-                'buy_fixed' => $buyFixed,
-                'buy_cons' => $buyCons,
-                'scrap_fixed' => $scrapFixed,
-                'scrap_cons' => $scrapCons,
-                'in_use' => $inUseByKind,
-                'in_use_total' => array_sum($inUseByKind),
-            ],
             'duty' => $duty,
             'handover_days' => $handoverDays,
             'repair_by_category' => $repairByCategory,
@@ -281,48 +237,4 @@ class WorkController extends Controller
         ]);
     }
 
-    /** GET /api/work/export-buy-scrap 当年采购 vs 报废（按类型）导出 */
-    public function exportBuyScrap(Request $request)
-    {
-        $year = (int) $request->input('year', now()->format('Y'));
-
-        $buy = MaterialStock::query()->where('direction', 'in')->whereYear('stock_date', $year)
-            ->selectRaw('type, SUM(qty) total')->groupBy('type')->pluck('total', 'type');
-        $scrapRows = Material::query()->where('scrapped', true)
-            ->where(function ($q) use ($year) {
-                $q->where('actual_scrap_year', $year)
-                    ->orWhere(function ($q2) use ($year) {
-                        $q2->whereNull('actual_scrap_year')->whereYear('stock_out_at', $year);
-                    });
-            })->get(['kind', 'qty']);
-
-        $rows = [
-            ['固定资产', (int) ($buy[MaterialKind::FIXED->value] ?? 0), (int) $scrapRows->where('kind', MaterialKind::FIXED)->sum('qty')],
-            ['耗材类', (int) ($buy[MaterialKind::CONSUMABLE->value] ?? 0), (int) $scrapRows->where('kind', MaterialKind::CONSUMABLE)->sum('qty')],
-        ];
-        $rows[] = ['合计', $rows[0][1] + $rows[1][1], $rows[0][2] + $rows[1][2]];
-
-        return $this->xlsxDownload("采购报废统计_{$year}年", ['物资类型', '当年采购数量（件）', '当年报废数量（件）'], $rows);
-    }
-
-    /** GET /api/work/export-in-use 宿舍在用物资（按家具种类）导出 */
-    public function exportInUse()
-    {
-        $dormNos = Room::query()->where('type', RoomType::DORM)->pluck('room_no');
-        $inUse = Material::query()->whereIn('location', $dormNos)
-            ->whereIn('furniture_kind', ['桌椅类', '床类', '柜类'])
-            ->selectRaw('furniture_kind, SUM(qty) total')->groupBy('furniture_kind')
-            ->pluck('total', 'furniture_kind');
-
-        $rows = [];
-        $total = 0;
-        foreach (['桌椅类', '床类', '柜类'] as $kind) {
-            $n = (int) ($inUse[$kind] ?? 0);
-            $rows[] = [$kind, $n];
-            $total += $n;
-        }
-        $rows[] = ['合计', $total];
-
-        return $this->xlsxDownload('宿舍在用物资统计', ['家具种类', '数量（件）'], $rows);
-    }
 }

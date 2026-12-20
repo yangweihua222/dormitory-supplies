@@ -19,13 +19,13 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
  * 房源管理（需求 §5.1）
- * 房间物资 = room_furnitures（家具种类 × 数量，可多条），是 §8 物资校验的数据源
+ * 房间家具配置 = room_furnitures（家具种类 × 数量，可多条），供房源信息展示
  */
 class RoomController extends Controller
 {
     use ApiResponse;
 
-    /** 家具种类（兼容历史物资数据；房源表单已不维护家具） */
+    /** 家具种类（兼容历史数据；房源表单已不维护家具） */
     public const FURNITURE_KINDS = ['床类', '桌椅类', '柜类', '其他'];
 
     /**
@@ -496,7 +496,7 @@ class RoomController extends Controller
      * 表单可填列按 新版-房源信息.xlsx：房间号/房间性别/床位数/住宿标准/宿舍类型名称/
      * 楼层/房间面积/是否加长床位；修改人、修改时间由系统自动录入（不接收前端传值）。
      * room_code、type、room_furnitures、remark 为兼容字段，前端不再维护：
-     * room_code 自动取 room_no；type 固定 dorm（住宿/房卡/物资校验依赖）；家具留空。
+     * room_code 自动取 room_no；type 固定 dorm（住宿/房卡依赖）；家具留空。
      */
     public function store(Request $request): JsonResponse
     {

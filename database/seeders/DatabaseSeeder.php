@@ -15,8 +15,6 @@ use App\Models\AttendanceRecord;
 use App\Models\FireTraining;
 use App\Models\FireVolunteer;
 use App\Models\Leave;
-use App\Models\Material;
-use App\Models\MaterialStock;
 use App\Models\Menu;
 use App\Models\Room;
 use App\Models\SafetyCheck;
@@ -53,9 +51,6 @@ class DatabaseSeeder extends Seeder
         ['key' => 'public-order',  'label' => '公共秩序',     'icon' => 'shield',    'sort' => 15],
         ['key' => 'volunteer',     'label' => '消防志愿服务', 'icon' => 'users',     'sort' => 16],
         ['key' => 'training',      'label' => '消防培训',     'icon' => 'list',      'sort' => 16],
-        ['key' => 'material',      'label' => '物资列表',     'icon' => 'box',       'sort' => 17],
-        ['key' => 'inbound',       'label' => '入库管理',     'icon' => 'download',  'sort' => 18],
-        ['key' => 'outbound',      'label' => '出库管理',     'icon' => 'upload',    'sort' => 19],
         ['key' => 'assess',        'label' => '月度考核',     'icon' => 'list',      'sort' => 20],
         ['key' => 'assess-appeal', 'label' => '考核申诉',     'icon' => 'edit',      'sort' => 21],
         ['key' => 'peer-review',   'label' => '同行评议',     'icon' => 'users',     'sort' => 22],
@@ -65,8 +60,7 @@ class DatabaseSeeder extends Seeder
     /**
      * 示例人员（需求文档 §3.2，与原型 data.js 一致；初始密码统一 123456——技术方案 §4.1）
      * 权限为需求 §3.2 的菜单分配 + dashboard（工作台为登录后首页，全员可见）。
-     * 「考勤管理」= attendance + shift；「安全管理」= safety + volunteer + training；
-     * 「物资管理」= material + inbound + outbound。
+     * 「考勤管理」= attendance + shift；「安全管理」= safety + volunteer + training。
      */
     private const USERS = [
         ['username' => '刘天骄', 'employee_no' => '1001', 'identity' => Identity::Admin,
@@ -84,7 +78,7 @@ class DatabaseSeeder extends Seeder
         ['username' => '徐婷婷', 'employee_no' => '1007', 'identity' => Identity::Staff,
             'menus' => ['dashboard', 'accommodation', 'repair', 'card', 'attendance', 'shift', 'safety', 'volunteer', 'training', 'assess', 'assess-appeal', 'peer-review']],
         ['username' => '徐长东', 'employee_no' => '1008', 'identity' => Identity::Staff,
-            'menus' => ['dashboard', 'attendance', 'shift', 'material', 'inbound', 'outbound', 'assess', 'assess-appeal', 'peer-review']],
+            'menus' => ['dashboard', 'attendance', 'shift', 'assess', 'assess-appeal', 'peer-review']],
     ];
 
     public function run(): void
@@ -242,8 +236,6 @@ class DatabaseSeeder extends Seeder
         ];
 
         // 交接演示数据：分布在过去 9 天（完成/未完成混合），让工作管理「每日交接完成率」图表有连续柱形。
-        // 注意：数量不符 / 报废提醒不走演示数据——假数字会与真实房间配置矛盾，一律由
-        // MaterialAlertService 真机制在业务发生时生成。
         $handoverDemo = [
             [-9, 'completed'], [-8, 'completed'], [-7, 'completed'], [-6, 'completed'],
             [-5, 'completed'], [-4, 'pending'], [-3, 'completed'], [-2, 'completed'],
@@ -410,71 +402,5 @@ class DatabaseSeeder extends Seeder
             ]);
         }
 
-        // —— §8 物资管理：物资列表 / 入库 / 出库（对齐原型 data.js 演示数据）——
-        $this->seedMaterials($admin);
-    }
-
-    /** 物资模块演示数据（需求 §8：物资列表 + 入库管理 + 出库管理） */
-    private function seedMaterials(?User $admin): void
-    {
-        Material::query()->delete();
-        MaterialStock::query()->delete();
-
-        // 物资列表（含 2 条已报废；投影仪 scrap_year=2026 用于验证报废提醒待办）
-        $materials = [
-            // kind, sub, name, purchase, scrap, scrapped, actual_scrap, location, use, furniture, code, qty, in_at, in_by, out_at, out_by, stock
-            ['consumable', 'bedding', '棉被', 2024, 2028, false, null, 'A栋301室', 'life', null, 'BX-001', 60, '2024-09-01', '刘天骄', null, null, 48],
-            ['consumable', 'cleaning', '消毒液', 2026, 2027, false, null, 'A栋302室', 'life', null, 'QJ-001', 30, '2026-05-10', '徐长东', null, null, 22],
-            ['consumable', 'appliance', 'LED灯泡', 2025, 2027, false, null, 'B栋205室', 'office', null, 'JD-001', 200, '2025-03-15', '徐长东', null, null, 165],
-            ['fixed', null, '办公桌', 2023, 2033, false, null, 'B栋206室', 'office', '桌椅类', 'GZ-001', 10, '2023-06-01', '刘天骄', null, null, 10],
-            ['consumable', 'toiletries', '洗衣液', 2026, 2027, false, null, 'C栋410室', 'life', null, 'XH-001', 40, '2026-01-20', '刘天骄', null, null, 12],
-            ['fixed', null, '更衣柜', 2022, 2032, true, 2026, 'C栋411室', 'life', '柜类', 'GZ-002', 8, '2022-09-01', '刘天骄', '2026-06-01', '徐长东', 0],
-            ['fixed', null, '投影仪', 2016, 2026, false, null, 'B栋206室', 'office', '其他', 'GZ-003', 2, '2016-03-01', '刘天骄', null, null, 2],
-            ['fixed', null, '单人床', 2023, 2033, false, null, 'A栋301室', 'life', '床类', 'GZ-004', 4, '2023-09-01', '刘天骄', null, null, 4],
-            ['fixed', null, '书桌椅', 2023, 2033, false, null, 'B栋205室', 'life', '桌椅类', 'GZ-005', 4, '2023-09-01', '刘天骄', null, null, 4],
-            ['fixed', null, '衣柜', 2023, 2033, false, null, 'A栋302室', 'life', '柜类', 'GZ-006', 4, '2023-09-01', '刘天骄', null, null, 4],
-            ['consumable', 'bedding', '旧床垫', 2021, 2026, true, 2026, 'D栋108室', 'life', null, 'BX-002', 20, '2021-03-01', '徐长东', '2026-03-15', '徐长东', 0],
-        ];
-        foreach ($materials as $m) {
-            Material::create([
-                'kind' => $m[0], 'consumable_sub' => $m[1], 'name' => $m[2],
-                'purchase_year' => $m[3], 'scrap_year' => $m[4],
-                'scrapped' => $m[5], 'actual_scrap_year' => $m[6],
-                'location' => $m[7], 'use_type' => $m[8], 'furniture_kind' => $m[9],
-                'code' => $m[10], 'qty' => $m[11],
-                'stock_in_at' => $m[12], 'stock_in_by' => $m[13],
-                'stock_out_at' => $m[14], 'stock_out_by' => $m[15],
-                'stock' => $m[16], 'created_by' => $admin?->id,
-            ]);
-        }
-
-        // 入库流水
-        $inbounds = [
-            ['fixed', '办公桌', 10, 'GZ-001', '2026-08-20', '刘天骄', 'B栋206室', '新学期补充'],
-            ['consumable', '棉被', 60, null, '2026-09-01', '徐长东', '地下库', '迎新物资'],
-            ['consumable', '消毒液', 30, null, '2026-09-05', '徐长东', '1133库房', null],
-            ['fixed', '更衣柜', 8, 'GZ-002', '2026-09-10', '刘天骄', 'C栋411室', null],
-        ];
-        foreach ($inbounds as $s) {
-            MaterialStock::create([
-                'direction' => 'in', 'type' => $s[0], 'category' => $s[1], 'qty' => $s[2],
-                'code' => $s[3], 'stock_date' => $s[4], 'manager' => $s[5],
-                'location' => $s[6], 'remark' => $s[7], 'created_by' => $admin?->id,
-            ]);
-        }
-
-        // 出库流水
-        $outbounds = [
-            ['consumable', '棉被', 12, null, '2026-09-02', '徐长东', 'A栋301室', '新生领取'],
-            ['fixed', '办公桌', 2, 'GZ-001', '2026-09-03', '刘天骄', 'B栋206室', null],
-            ['consumable', '消毒液', 8, null, '2026-09-08', '徐长东', 'A栋302室', null],
-        ];
-        foreach ($outbounds as $s) {
-            MaterialStock::create([
-                'direction' => 'out', 'type' => $s[0], 'category' => $s[1], 'qty' => $s[2],
-                'code' => $s[3], 'stock_date' => $s[4], 'manager' => $s[5],
-                'location' => $s[6], 'remark' => $s[7], 'created_by' => $admin?->id,
-            ]);
-        }
     }
 }

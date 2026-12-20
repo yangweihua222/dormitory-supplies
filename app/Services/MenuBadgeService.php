@@ -14,8 +14,6 @@ use App\Models\User;
  * 口径与待办流一致（Todo::visibleTo）：staff 只看本人，管理员/主管看全部。
  * 仅三类挂角标：住宿办理（住宿交接待办）、房卡借售（房卡归还）、设施报修（报修）。
  * 只统计未完成；交接按来源模块归类（source_type=Accommodation）。
- *
- * ⚠️ 物资管理菜单开放时，需在此补「物资列表」的报废提醒(scrap)+数量不符(qty_mismatch)角标。
  */
 class MenuBadgeService
 {

@@ -34,9 +34,6 @@ export const MENU_TREE = [
     { key: 'public-order', label: '公共秩序', icon: 'shield' },
     { key: 'volunteer', label: '消防志愿服务', icon: 'users' },
     { key: 'training', label: '消防培训', icon: 'list' },
-    { key: 'material', label: '物资列表', icon: 'box' },
-    { key: 'inbound', label: '入库管理', icon: 'download' },
-    { key: 'outbound', label: '出库管理', icon: 'upload' },
     // 考核管理三项暂不开放（DISABLED_MENU_KEYS），平铺后仍自动隐藏
     { key: 'assess', label: '月度考核', icon: 'list' },
     { key: 'assess-appeal', label: '考核申诉', icon: 'edit' },
@@ -47,7 +44,6 @@ export const MENU_TREE = [
 
 /**
  * 权限勾选网格的展示项（与原型 MENU_MODULES 一致，18 项）。
- * 「物资管理」一项代表 material/inbound/outbound 三个 key。
  */
 export const PERMISSION_OPTIONS = [
     { label: '工作台', keys: ['dashboard'] },
@@ -67,9 +63,6 @@ export const PERMISSION_OPTIONS = [
     { label: '公共秩序', keys: ['public-order'] },
     { label: '消防志愿服务', keys: ['volunteer'] },
     { label: '消防培训', keys: ['training'] },
-    { label: '物资列表', keys: ['material'] },
-    { label: '入库管理', keys: ['inbound'] },
-    { label: '出库管理', keys: ['outbound'] },
     { label: '月度考核', keys: ['assess'] },
     { label: '考核申诉', keys: ['assess-appeal'] },
     { label: '同行评议', keys: ['peer-review'] },

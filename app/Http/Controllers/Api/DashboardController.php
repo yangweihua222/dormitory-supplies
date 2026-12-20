@@ -71,7 +71,7 @@ class DashboardController extends Controller
             $query->whereIn('key', [
                 'attendance', 'shift', 'schedule', 'visitor', 'work-record',
                 'leave', 'leavebalance', 'room', 'safety', 'volunteer', 'training',
-                'accommodation', 'card', 'repair', 'material', 'inbound', 'outbound',
+                'accommodation', 'card', 'repair',
                 'assess', 'assess-appeal', 'peer-review', 'user',
             ]);
         }

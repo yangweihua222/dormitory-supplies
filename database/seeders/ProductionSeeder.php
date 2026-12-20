@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Hash;
  *   3. 超级管理员（工号 admin / 密码 12345678，权限全开不依赖勾选；本人可改资料密码，他人不可编辑，不可删除；不在选人下拉/自动派发中出现）
  *   4. 四个标准班次（早班/午班/晚班/值班，需求文档 §4）
  *
- * 不含任何演示业务数据：人员、房间、排班、待办、物资等全部由甲方在系统内自行录入。
+ * 不含任何演示业务数据：人员、房间、排班、待办等全部由甲方在系统内自行录入。
  * 用法：php artisan db:seed --class=ProductionSeeder
  */
 class ProductionSeeder extends Seeder
@@ -40,9 +40,6 @@ class ProductionSeeder extends Seeder
         ['key' => 'public-order',  'label' => '公共秩序',     'icon' => 'shield',    'sort' => 15],
         ['key' => 'volunteer',     'label' => '消防志愿服务', 'icon' => 'users',     'sort' => 16],
         ['key' => 'training',      'label' => '消防培训',     'icon' => 'list',      'sort' => 16],
-        ['key' => 'material',      'label' => '物资列表',     'icon' => 'box',       'sort' => 17],
-        ['key' => 'inbound',       'label' => '入库管理',     'icon' => 'download',  'sort' => 18],
-        ['key' => 'outbound',      'label' => '出库管理',     'icon' => 'upload',    'sort' => 19],
         ['key' => 'assess',        'label' => '月度考核',     'icon' => 'list',      'sort' => 20],
         ['key' => 'assess-appeal', 'label' => '考核申诉',     'icon' => 'edit',      'sort' => 21],
         ['key' => 'peer-review',   'label' => '同行评议',     'icon' => 'users',     'sort' => 22],

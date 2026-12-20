@@ -135,9 +135,4 @@ class User extends Authenticatable
             })->pluck('id');
     }
 
-    /** 能否看见物资类系统提醒（报废提醒 / 数量不符）——需求 §1.1：管理员与徐长东可见 */
-    public function canSeeMaterialAlerts(): bool
-    {
-        return in_array($this->username, self::REPAIR_FOLLOWERS, true);
-    }
 }

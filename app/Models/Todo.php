@@ -52,7 +52,7 @@ class Todo extends Model
 
     /**
      * 待办流：未完成在前（创建时间倒序），已完成紧随其后（完成时间倒序）
-     * 数据范围：被指派人本人；管理员额外可见系统提醒类（报废 / 交接超时 / 数量不符）
+     * 数据范围：被指派人本人；管理员额外可见系统提醒类（交接超时）
      */
     public static function feed(User $user, int $page = 1, int $size = self::PAGE_SIZE): array
     {
@@ -106,8 +106,7 @@ class Todo extends Model
     }
 
     /**
-     * 数据范围（需求 §1.1）：管理员看全部；普通员工 / 主管看本人（指派给自己的）；
-     * 徐长东额外可见物资类系统提醒（报废提醒 / 数量不符）
+     * 数据范围（需求 §1.1）：管理员看全部；普通员工 / 主管看本人（指派给自己的）。
      */
     public function scopeVisibleTo(Builder $query, User $user): void
     {
@@ -115,12 +114,7 @@ class Todo extends Model
             return;
         }
 
-        $query->where(function ($q) use ($user) {
-            $q->whereHas('assignees', fn ($sq) => $sq->where('user_id', $user->id));
-            if ($user->canSeeMaterialAlerts()) {
-                $q->orWhereIn('type', [TodoType::SCRAP, TodoType::QTY_MISMATCH]);
-            }
-        });
+        $query->whereHas('assignees', fn ($sq) => $sq->where('user_id', $user->id));
     }
 
     /** 能否操作（点完成）某条待办：与可见范围同一口径 */
@@ -133,8 +127,7 @@ class Todo extends Model
             return true;
         }
 
-        return $user->canSeeMaterialAlerts()
-            && in_array($todo->type, [TodoType::SCRAP, TodoType::QTY_MISMATCH], true);
+        return false;
     }
 
     /**

@@ -111,7 +111,7 @@ class AcceptanceVerifyCommand extends Command
         $this->check('普通员工无用户管理权限', false, $p['li']->hasMenu('user'));
         $this->check('主管王敏有用户管理权限', true, $p['wang']->hasMenu('user'));
         $super = User::where('employee_no', User::BUILTIN_EMPLOYEE_NO)->first();
-        $this->check('超级管理员不受菜单限制（未勾物资也有权限）', true, (bool) $super?->hasMenu('material'));
+        $this->check('超级管理员不受菜单限制（未勾设施报修也有权限）', true, (bool) $super?->hasMenu('repair'));
 
         $list = $this->data(app(\App\Http\Controllers\Api\UserController::class)->index(
             $this->req($p['wang'], ['pageSize' => 100])

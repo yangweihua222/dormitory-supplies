@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api;
 use App\Enums\TodoStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Todo;
-use App\Services\MaterialAlertService;
 use App\Support\ApiResponse;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -22,11 +21,6 @@ class TodoController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-
-        // 物资报废年限懒检查（需求 §六：每年 5 月 1 日自动；仅管理员/徐长东拉待办时触发，幂等）
-        if ($user->isAdmin() || $user->canSeeMaterialAlerts()) {
-            MaterialAlertService::runAnnualScrapCheck();
-        }
 
         $page = (int) $request->input('page', 1);
         // 条数可由前端按卡片可用高度自适应传入（1~20）

@@ -11,8 +11,6 @@ use App\Http\Controllers\Api\FireTrainingController;
 use App\Http\Controllers\Api\FireVolunteerController;
 use App\Http\Controllers\Api\LeaveBalanceController;
 use App\Http\Controllers\Api\LeaveController;
-use App\Http\Controllers\Api\MaterialController;
-use App\Http\Controllers\Api\MaterialStockController;
 use App\Http\Controllers\Api\MemoController;
 use App\Http\Controllers\Api\MenuController;
 use App\Http\Controllers\Api\NoticeController;
@@ -213,37 +211,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/fire-trainings/import', [FireTrainingController::class, 'import'])->middleware('menu:training');
     Route::get('/fire-trainings/template', [FireTrainingController::class, 'template'])->middleware('menu:training');
 
-    // 物资管理 · 物资列表（需求 §8 子模块①；保存含房间配置数量校验 → 数量不符待办）
-    Route::get('/materials', [MaterialController::class, 'index'])->middleware('menu:material');
-    Route::get('/materials/export', [MaterialController::class, 'export'])->middleware('menu:material');
-    Route::get('/materials/options', [MaterialController::class, 'options']);
-    Route::post('/materials', [MaterialController::class, 'store'])->middleware('menu:material');
-    Route::put('/materials/{material}', [MaterialController::class, 'update'])->middleware('menu:material');
-    Route::delete('/materials/{material}', [MaterialController::class, 'destroy'])->middleware('menu:material');
-
-    // 物资管理 · 入库管理（需求 §8 子模块②）
-    Route::get('/material-stocks/in', [MaterialStockController::class, 'index'])->defaults('direction', 'in')->middleware('menu:inbound');
-    Route::get('/material-stocks/in/export', [MaterialStockController::class, 'export'])->defaults('direction', 'in')->middleware('menu:inbound');
-    Route::post('/material-stocks/in', [MaterialStockController::class, 'store'])->defaults('direction', 'in')->middleware('menu:inbound');
-    Route::put('/material-stocks/in/{stock}', [MaterialStockController::class, 'update'])->defaults('direction', 'in')->middleware('menu:inbound');
-    Route::delete('/material-stocks/in/{stock}', [MaterialStockController::class, 'destroy'])->defaults('direction', 'in')->middleware('menu:inbound');
-
-    // 物资管理 · 出库管理（需求 §8 子模块③）
-    Route::get('/material-stocks/out', [MaterialStockController::class, 'index'])->defaults('direction', 'out')->middleware('menu:outbound');
-    Route::get('/material-stocks/out/export', [MaterialStockController::class, 'export'])->defaults('direction', 'out')->middleware('menu:outbound');
-    Route::post('/material-stocks/out', [MaterialStockController::class, 'store'])->defaults('direction', 'out')->middleware('menu:outbound');
-    Route::put('/material-stocks/out/{stock}', [MaterialStockController::class, 'update'])->defaults('direction', 'out')->middleware('menu:outbound');
-    Route::delete('/material-stocks/out/{stock}', [MaterialStockController::class, 'destroy'])->defaults('direction', 'out')->middleware('menu:outbound');
-
-    // 入出库字典（下拉依赖，登录即可访问）
-    Route::get('/material-stocks/options', [MaterialStockController::class, 'options']);
-
     // 工作管理（需求 §9 年度统计 Dashboard，只读）
     Route::get('/work/stats', [WorkController::class, 'stats'])->middleware('menu:work');
     // 工作管理 · 月度考核统计 + 图表导出（需求 10.4 / 原型工作管理）
     Route::get('/work/assess-stats', [WorkController::class, 'assessStats'])->middleware('menu:work');
-    Route::get('/work/export-buy-scrap', [WorkController::class, 'exportBuyScrap'])->middleware('menu:work');
-    Route::get('/work/export-in-use', [WorkController::class, 'exportInUse'])->middleware('menu:work');
 
     // 考核管理 · 月度考核（需求 10.1；管理员可写，其他人只读本人）
     Route::get('/assessments', [AssessmentController::class, 'index'])->middleware('menu:assess');

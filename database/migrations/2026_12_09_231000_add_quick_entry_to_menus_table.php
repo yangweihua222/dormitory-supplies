@@ -10,7 +10,7 @@ return new class extends Migration
     private array $quickKeys = [
         'attendance', 'shift', 'schedule', 'visitor', 'work-record',
         'leave', 'leavebalance', 'room', 'safety', 'volunteer', 'training',
-        'accommodation', 'card', 'repair', 'material', 'inbound', 'outbound',
+        'accommodation', 'card', 'repair',
         'assess', 'assess-appeal', 'peer-review', 'user',
     ];
 
