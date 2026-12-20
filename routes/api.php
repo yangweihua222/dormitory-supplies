@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\FireTrainingController;
 use App\Http\Controllers\Api\FireVolunteerController;
 use App\Http\Controllers\Api\LeaveBalanceController;
 use App\Http\Controllers\Api\LeaveController;
+use App\Http\Controllers\Api\EnvCleaningController;
 use App\Http\Controllers\Api\LostFoundController;
 use App\Http\Controllers\Api\MemoController;
 use App\Http\Controllers\Api\MenuController;
@@ -179,6 +180,14 @@ Route::middleware('auth')->group(function () {
     Route::post('/lost-founds', [LostFoundController::class, 'store'])->middleware('menu:lost-found');
     Route::put('/lost-founds/{lostFound}', [LostFoundController::class, 'update'])->middleware('menu:lost-found');
     Route::delete('/lost-founds/{lostFound}', [LostFoundController::class, 'destroy'])->middleware('menu:lost-found');
+
+    // 环境卫生（需勾选「环境卫生」菜单权限；消杀/窗帘/油烟机，一张表用类型区分）
+    Route::get('/env-cleanings', [EnvCleaningController::class, 'index'])->middleware('menu:environment');
+    Route::get('/env-cleanings/options', [EnvCleaningController::class, 'options']);
+    Route::get('/env-cleanings/export', [EnvCleaningController::class, 'export'])->middleware('menu:environment');
+    Route::post('/env-cleanings', [EnvCleaningController::class, 'store'])->middleware('menu:environment');
+    Route::put('/env-cleanings/{envCleaning}', [EnvCleaningController::class, 'update'])->middleware('menu:environment');
+    Route::delete('/env-cleanings/{envCleaning}', [EnvCleaningController::class, 'destroy'])->middleware('menu:environment');
 
     // 安全管理 · 检查列表（需求 §7.1，含前 7 个子类；原型无导入/模板，P3 提供导出）
     Route::get('/safety-checks', [SafetyCheckController::class, 'index'])->middleware('menu:safety');
