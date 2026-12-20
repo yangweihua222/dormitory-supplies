@@ -60,7 +60,7 @@ class PersonalCenterController extends Controller
         $records = AttendanceRecord::where('user_id', $user->id)
             ->whereIn('shift_id', $schedules->pluck('shift_id')->unique())->whereNotNull('check_in_at')->get()
             ->groupBy(fn ($r) => $r->date->toDateString().'-'.$r->shift_id);
-        $expected = $actual = $late = $early = $absent = $leave = $ongoing = 0;
+        $expected = $actual = $late = $early = $absent = $leave = $ongoing = $normal = 0;
         foreach ($schedules as $schedule) {
             $isLeave = $schedule->status->value === 'leave' || $schedule->leave_id;
             if ($isLeave) { $leave++; continue; }
@@ -72,8 +72,12 @@ class PersonalCenterController extends Controller
             $record = $records->get($schedule->date->toDateString().'-'.$schedule->shift_id)?->first();
             if ($record) {
                 $actual++;
-                if ($record->late_minutes > 0) { $late++; }
-                if ($record->early_leave_minutes > 0) { $early++; }
+                $isLate = $record->late_minutes > 0;
+                $isEarly = $record->early_leave_minutes > 0;
+                if ($isLate) { $late++; }
+                if ($isEarly) { $early++; }
+                // 正常 = 有打卡且未迟到未早退（按班次去重，与迟到/早退互斥）
+                if (! $isLate && ! $isEarly) { $normal++; }
             } else { $absent++; }
         }
 
@@ -105,11 +109,11 @@ class PersonalCenterController extends Controller
                 'month' => $monthStart->format('Y-m'), 'month_total' => $monthTotal, 'month_done' => $monthDone,
                 'rate' => $monthTotal ? round($monthDone / $monthTotal * 100) : 0,
                 'pending' => $pending, 'week_done' => $weekDone, 'by_type' => $byType, 'recent' => $recent,
-                'modules' => $workload['modules'], 'recent_activity' => $workload['recent'],
+                'modules' => $workload['modules'], 'statistics' => $workload['statistics'], 'recent_activity' => $workload['recent'],
             ],
             'attendance' => [
                 'month' => $monthStart->format('Y-m'), 'expected' => $expected, 'actual' => $actual,
-                'late' => $late, 'early' => $early, 'absent' => $absent, 'leave' => $leave, 'ongoing' => $ongoing,
+                'late' => $late, 'early' => $early, 'absent' => $absent, 'normal' => $normal, 'leave' => $leave, 'ongoing' => $ongoing,
                 'rate' => $expected ? round($actual / $expected * 100) : 0,
                 // 迟到早退率 = (迟到班次数 + 早退班次数) / 应到班次；同一班次既迟到又早退计 2 次，故可能 >100%
                 'late_early_rate' => $expected ? round(($late + $early) / $expected * 100) : 0,
@@ -193,7 +197,23 @@ class PersonalCenterController extends Controller
 
         usort($recent, fn ($a, $b) => ($b['occurred_at'] ?? '') <=> ($a['occurred_at'] ?? ''));
 
-        return ['modules' => $modules, 'recent' => array_slice($recent, 0, 8)];
+        // 个人中心固定五项工作量（本月、仅本人）。口径独立于 hasMenu 权限，个人中心只统计本人实际做的事。
+        // 失物招领暂无数据表/模型（占位菜单），固定计 0，待该功能上线后接真数据。
+        $statistics = [
+            $metric('work-record', '工作记录', \App\Models\WorkRecord::where('created_by', $user->id)
+                ->whereBetween('created_at', [$monthStart, $end])->count()),
+            $metric('accommodation', '住宿办理', Schema::hasTable('accommodation_events')
+                ? \App\Models\AccommodationEvent::where('operator_id', $user->id)
+                    ->whereBetween('occurred_at', [$monthStart, $end])->count() : 0),
+            $metric('card', '房卡借售', \App\Models\RoomCard::where('created_by', $user->id)
+                ->whereBetween('created_at', [$monthStart, $end])->count()),
+            $metric('repair', '设施报修', Schema::hasColumn('repairs', 'completed_at')
+                ? \App\Models\Repair::where('completed_by', $user->id)
+                    ->whereBetween('completed_at', [$monthStart, $end])->count() : 0),
+            $metric('lost-found', '失物招领', 0),
+        ];
+
+        return ['modules' => $modules, 'statistics' => $statistics, 'recent' => array_slice($recent, 0, 8)];
     }
 
     private function typeLabel(string|\App\Enums\TodoType $type): string

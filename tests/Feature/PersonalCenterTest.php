@@ -81,6 +81,54 @@ class PersonalCenterTest extends TestCase
         $this->assertNotEmpty($response->json('data.work.recent_activity'));
     }
 
+    /** 个人中心五项固定统计：口径与权限无关，失物招领占位计 0；出勤 normal 为有打卡且未迟到未早退 */
+    public function test_center_statistics_five_items_and_normal_attendance(): void
+    {
+        Carbon::setTestNow('2026-12-10 18:00:00');
+        $me = $this->staffUser();
+        $other = $this->staffUser();
+
+        // 工作记录：我 2 条、他人 1 条
+        \App\Models\WorkRecord::create(['record_date' => today(), 'type' => 'other', 'description' => '我的记录1', 'created_by' => $me->id]);
+        \App\Models\WorkRecord::create(['record_date' => today(), 'type' => 'other', 'description' => '我的记录2', 'created_by' => $me->id]);
+        \App\Models\WorkRecord::create(['record_date' => today(), 'type' => 'other', 'description' => '他人记录', 'created_by' => $other->id]);
+
+        // 住宿办理：我操作 3 次事件、他人 1 次
+        $room = \App\Models\Room::create(['room_code' => '201', 'room_no' => '201', 'type' => 'dorm', 'beds' => 4]);
+        $acc = \App\Models\Accommodation::create(['room_id' => $room->id, 'student_no' => 'S9', 'name' => '李四', 'gender' => 'male', 'biz_type' => 'checkin', 'status' => 'living']);
+        foreach (['arrange_checkin', 'checkin_complete', 'handover'] as $action) {
+            \App\Models\AccommodationEvent::create(['accommodation_id' => $acc->id, 'action' => $action, 'operator_id' => $me->id, 'student_no' => 'S9', 'student_name' => '李四', 'occurred_at' => now()]);
+        }
+        \App\Models\AccommodationEvent::create(['accommodation_id' => $acc->id, 'action' => 'checkout', 'operator_id' => $other->id, 'student_no' => 'S9', 'student_name' => '李四', 'occurred_at' => now()]);
+
+        // 房卡借售：我 1 条、他人 1 条
+        \App\Models\RoomCard::create(['type' => 'borrow', 'happened_at' => today(), 'quantity' => 1, 'is_returned' => false, 'pay_method' => 'wechat', 'card_status' => 'active', 'created_by' => $me->id]);
+        \App\Models\RoomCard::create(['type' => 'borrow', 'happened_at' => today(), 'quantity' => 1, 'is_returned' => false, 'pay_method' => 'wechat', 'card_status' => 'active', 'created_by' => $other->id]);
+
+        // 设施报修按「我完成的」：completed_by=我 1 条；我报修但未由我完成 1 条（不计）
+        Repair::create(['report_date' => today(), 'location' => '201', 'category' => 'water', 'sub_category' => '漏水', 'description' => '完成', 'reporter_id' => $me->id, 'completed_at' => now(), 'completed_by' => $me->id]);
+        Repair::create(['report_date' => today(), 'location' => '202', 'category' => 'water', 'sub_category' => '漏水', 'description' => '未完成', 'reporter_id' => $me->id, 'repair_status' => 'pending']);
+
+        // 出勤：一个正常班（有打卡、未迟到未早退）、一个迟到班、一个早退班、一个缺勤班
+        $shift = Shift::factory()->create(['check_in_time' => '08:00:00', 'check_out_time' => '17:00:00']);
+        foreach (['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'] as $date) {
+            Schedule::create(['user_id' => $me->id, 'shift_id' => $shift->id, 'date' => $date, 'status' => 'normal']);
+        }
+        AttendanceRecord::create(['user_id' => $me->id, 'shift_id' => $shift->id, 'date' => '2026-12-01', 'check_in_at' => '2026-12-01 08:00:00', 'late_minutes' => 0, 'early_leave_minutes' => 0]);
+        AttendanceRecord::create(['user_id' => $me->id, 'shift_id' => $shift->id, 'date' => '2026-12-02', 'check_in_at' => '2026-12-02 08:10:00', 'late_minutes' => 10]);
+        AttendanceRecord::create(['user_id' => $me->id, 'shift_id' => $shift->id, 'date' => '2026-12-03', 'check_in_at' => '2026-12-03 08:00:00', 'early_leave_minutes' => 10]);
+
+        $response = $this->actingAs($me)->getJson('/api/me/center')->assertOk();
+        $stats = collect($response->json('data.work.statistics'))->keyBy('key');
+        $this->assertSame([2, 3, 1, 1, 0], $stats->pluck('count')->all());
+        $this->assertSame('工作记录', $stats['work-record']['label']);
+        $this->assertSame('失物招领', $stats['lost-found']['label']);
+        $response->assertJsonPath('data.attendance.normal', 1)
+            ->assertJsonPath('data.attendance.late', 1)
+            ->assertJsonPath('data.attendance.early', 1)
+            ->assertJsonPath('data.attendance.absent', 1);
+    }
+
     public function test_center_attendance_excludes_leave_and_ongoing_and_week_is_seven_days(): void
     {
         Carbon::setTestNow('2026-12-10 16:00:00');

@@ -3,15 +3,19 @@
     <div class="pc-grid">
       <div class="qt-card pc-card pc-work">
         <div class="pc-title"><QtIcon name="chart" :size="16" /> 工作完成情况 <span class="muted">{{ center.work?.month }}</span></div>
-        <div class="work-modules">
-          <div v-for="module in center.work?.modules || []" :key="module.key" class="work-module" :class="{ 'is-single': module.metrics.length === 1 }">
-            <div class="work-module-title">{{ module.label }}</div>
-            <div class="work-metrics" :style="{ gridTemplateColumns: `repeat(${module.metrics.length}, minmax(0, 1fr))` }">
-              <div v-for="item in module.metrics" :key="item.key"><span v-if="module.metrics.length > 1">{{ item.label }}</span><b>{{ item.count }}</b></div>
-            </div>
+        <div class="work-stats">
+          <div v-for="s in center.work?.statistics || []" :key="s.key" class="work-stat">
+            <span>{{ s.label }}</span><b>{{ s.count }}<i>个</i></b>
           </div>
         </div>
-        <div v-if="!center.work?.modules?.length" class="muted pc-empty">暂无可用工作量模块</div>
+        <div class="pc-subtitle">五项工作对比</div>
+        <div class="work-bars">
+          <div v-for="s in center.work?.statistics || []" :key="s.key" class="work-bar-col" :title="`${s.label} ${s.count} 个`">
+            <div class="work-bar-track"><div class="work-bar" :style="{ height: barH(s.count, maxWorkStat) }"></div></div>
+            <b class="work-bar-val">{{ s.count }}</b>
+            <span class="work-bar-label">{{ s.label }}</span>
+          </div>
+        </div>
         <div class="recent-title">最近办理</div>
         <div v-for="r in center.work?.recent_activity || []" :key="r.id" class="recent-row">
           <span class="recent-dot" />
@@ -27,11 +31,15 @@
           <div class="attendance-rate"><b>{{ center.attendance?.rate || 0 }}%</b><span class="rate-label">出勤率 · 已签到 {{ center.attendance?.actual || 0 }} / 应到 {{ center.attendance?.expected || 0 }}</span></div>
           <div class="attendance-rate is-warning"><b>{{ center.attendance?.late_early_rate || 0 }}%</b><span class="rate-label">迟到早退率 · {{ (center.attendance?.late || 0) + (center.attendance?.early || 0) }} / 应到 {{ center.attendance?.expected || 0 }}</span></div>
         </div>
-        <div class="attendance-grid">
-          <div><span>迟到</span><b>{{ center.attendance?.late || 0 }}</b></div><div><span>早退</span><b>{{ center.attendance?.early || 0 }}</b></div>
-          <div><span>缺勤</span><b>{{ center.attendance?.absent || 0 }}</b></div><div><span>请假</span><b>{{ center.attendance?.leave || 0 }}</b></div>
+        <div class="pc-subtitle">出勤分布</div>
+        <div class="attendance-bars">
+          <div v-for="a in attendanceBars" :key="a.key" class="attendance-bar-col" :title="`${a.label} ${a.count} 次`">
+            <div class="attendance-bar-track"><div class="attendance-bar" :class="a.key" :style="{ height: barH(a.count, maxAttendance) }"></div></div>
+            <b class="attendance-bar-val">{{ a.count }}</b>
+            <span class="attendance-bar-label">{{ a.label }}</span>
+          </div>
         </div>
-        <div class="leave-balance"><span>剩余请假天数</span><b>{{ center.leave_balance?.remain_days ?? 0 }} 天</b></div>
+        <div class="leave-balance"><span>个人请销假</span><b>{{ center.leave_balance?.remain_days ?? 0 }} 天</b></div>
       </div>
 
       <div class="qt-card pc-card">
@@ -116,7 +124,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
 import http from '../api';
@@ -177,6 +185,17 @@ async function fileAction(s, download) {
   if (!download && isPdf) { window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 60000); return; }
   const a = document.createElement('a'); a.href = url; a.download = s.attachment?.original_name || s.title; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+/** 柱状图高度：以本组最大值为满格，最小值给 4px 保证 0 也能看到柱底 */
+function barH(v, max) { return Math.max(4, Math.round((Number(v) || 0) / (max || 1) * 100)) + '%'; }
+const maxWorkStat = computed(() => Math.max(1, ...(center.value.work?.statistics || []).map((s) => Number(s.count) || 0)));
+const attendanceBars = computed(() => [
+  { key: 'late', label: '迟到', count: center.value.attendance?.late || 0 },
+  { key: 'early', label: '早退', count: center.value.attendance?.early || 0 },
+  { key: 'absent', label: '缺勤', count: center.value.attendance?.absent || 0 },
+  { key: 'normal', label: '正常', count: center.value.attendance?.normal || 0 },
+]);
+const maxAttendance = computed(() => Math.max(1, ...attendanceBars.value.map((a) => Number(a.count) || 0)));
+
 onMounted(loadAll);
 </script>
 
@@ -188,19 +207,20 @@ onMounted(loadAll);
 .pc-work { grid-row: span 2; display: flex; flex-direction: column; }
 .pc-title { display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 600; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border-light); }
 .pc-title .el-button { margin-left: auto; }
-.work-modules { display: flex; flex-wrap: wrap; gap: 10px 12px; }
-.work-module { width: 100%; min-width: 0; }
-.work-module.is-single { width: calc(50% - 6px); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.work-module-title { font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--text-main); }
-.work-module.is-single .work-module-title { margin-bottom: 0; }
-.work-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.work-modules:not(:has(.is-single ~ .is-single)) .work-module.is-single { width: 100%; }
-.work-module.is-single { padding: 8px 12px; background: #f6f8fa; border-radius: 4px; }
-.work-module.is-single .work-metrics { width: auto; flex-shrink: 0; }
-.work-metrics div { display: flex; align-items: center; justify-content: center; gap: 6px; background: #f6f8fa; padding: 6px 4px; border-radius: 4px; white-space: nowrap; }
-.work-module.is-single .work-metrics div { gap: 5px; padding: 0; background: transparent; }
-.work-metrics b { font-size: 18px; line-height: 1.2; color: var(--text-main); }.work-metrics span { font-size: 11px; color: var(--text-muted); }
-.c-rate { color: var(--danger); }
+/* 五项工作数字 + 柱状图 */
+.pc-subtitle { font-size: 12px; font-weight: 600; color: var(--text-main); margin: 4px 0 8px; }
+.work-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.work-stat { display: flex; flex-direction: column; align-items: center; gap: 3px; background: #f6f8fa; border-radius: 4px; padding: 8px 2px; }
+.work-stat span { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.work-stat b { font-size: 18px; line-height: 1.2; color: var(--text-main); }
+.work-stat b i { font-size: 11px; font-style: normal; font-weight: 400; color: var(--text-muted); margin-left: 1px; }
+/* 柱状图（复用 Work.vue 手写 CSS 思路，无需图表库） */
+.work-bars { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; height: 118px; }
+.work-bar-col, .attendance-bar-col { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.work-bar-track, .attendance-bar-track { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.work-bar, .attendance-bar { width: 60%; max-width: 30px; min-height: 4px; border-radius: 3px 3px 0 0; background: var(--primary); transition: height .3s; }
+.work-bar-val, .attendance-bar-val { font-size: 13px; color: var(--text-main); line-height: 1.4; }
+.work-bar-label, .attendance-bar-label { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
 .recent-title { font-weight: 600; font-size: 13px; margin: 16px 0 6px; padding-top: 12px; border-top: 1px solid var(--border-light); }
 .recent-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }
 .recent-row:last-child { border-bottom: 0; padding-bottom: 0; }
@@ -237,8 +257,11 @@ onMounted(loadAll);
 .attendance-rate b { font-size: 24px; line-height: 1.2; color: var(--primary); }
 .attendance-rate.is-warning b { color: #e6a23c; }
 .attendance-rate .rate-label { font-size: 11px; color: var(--text-muted); line-height: 1.4; }
-.attendance-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
-.attendance-grid div { display: flex; flex-direction: column; align-items: center; background: #f6f8fa; padding: 8px; border-radius: 4px; font-size: 12px; }.attendance-grid b { font-size: 17px; margin-top: 3px; }
+.attendance-bars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; height: 104px; margin-top: 4px; }
+.attendance-bar.late { background: #e6a23c; }
+.attendance-bar.early { background: #f56c6c; }
+.attendance-bar.absent { background: #909399; }
+.attendance-bar.normal { background: #67c23a; }
 .leave-balance { display: flex; justify-content: space-between; border-top: 1px solid var(--border-light); margin-top: 12px; padding-top: 12px; font-size: 13px; }.leave-balance b { color: var(--primary); }
 .week-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--border-light); border-radius: 5px; overflow: hidden; }
 .week-day { min-width: 0; border-right: 1px solid var(--border-light); }
