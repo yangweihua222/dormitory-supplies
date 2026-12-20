@@ -65,7 +65,9 @@
             <span v-else>—</span>
           </template>
         </el-table-column>
-        <el-table-column prop="created_at" label="创建时间" min-width="115" />
+        <el-table-column label="创建时间" min-width="155">
+          <template #default="{ row }"><span>{{ formatTime(row.created_at) }}</span></template>
+        </el-table-column>
         <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
@@ -177,6 +179,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
+import dayjs from 'dayjs';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
 import { lostFoundApi } from '../api/lostFound';
@@ -190,6 +193,9 @@ const loading = ref(false);
 const exporting = ref(false);
 
 const query = reactive({ type: '', status: '', category: '', date: '', keyword: '', page: 1, pageSize: 10 });
+
+// UTC ISO 串按本地时区格式化为 YYYY-MM-DD HH:mm:ss
+function formatTime(v) { return v ? dayjs(v).format('YYYY-MM-DD HH:mm:ss') : '—'; }
 
 async function load(page = 1) {
     query.page = page;
