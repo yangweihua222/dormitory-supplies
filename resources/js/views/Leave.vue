@@ -29,7 +29,7 @@
 
     <!-- 列表（原型：请假人 | 类型 | 申请时间 | 理由 | 请假时间范围 | 图片 | 替班人员 | 审批人 | 状态 | 审批时间 | 创建/修改时间 | 操作） -->
     <div class="qt-table-wrap">
-      <el-table :data="rows" v-loading="loading" style="width:100%">
+      <el-table class="lv-table" :data="rows" v-loading="loading" style="width:100%">
         <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
         <el-table-column prop="username" label="请假人" min-width="90" />
         <el-table-column label="类型" min-width="80">
@@ -37,10 +37,10 @@
             <el-tag type="primary" disable-transitions>{{ row.type_label }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="applied_at" label="申请时间" min-width="140" />
-        <el-table-column prop="reason" label="理由" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="time_range" label="请假时间范围" min-width="200" />
-        <el-table-column label="图片" min-width="110">
+        <el-table-column prop="applied_at" label="申请时间" min-width="125" />
+        <el-table-column prop="reason" label="理由" min-width="130" show-overflow-tooltip />
+        <el-table-column prop="time_range" label="请假时间范围" min-width="160" />
+        <el-table-column label="图片" min-width="80">
           <template #default="{ row }">
             <template v-if="row.images && row.images.length">
               <el-image v-for="(u, i) in row.images" :key="u" :src="u"
@@ -50,23 +50,22 @@
             <el-tag v-else type="info" disable-transitions>无</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="substitute" label="替班人员" min-width="100">
+        <el-table-column prop="substitute" label="替班人员" min-width="85">
           <template #default="{ row }"><span>{{ row.substitute || '—' }}</span></template>
         </el-table-column>
-        <el-table-column prop="approver" label="审批人" min-width="100">
+        <el-table-column prop="approver" label="审批人" min-width="85">
           <template #default="{ row }"><span>{{ row.approver || '—' }}</span></template>
         </el-table-column>
-        <el-table-column label="状态" min-width="90">
+        <el-table-column label="状态" min-width="80">
           <template #default="{ row }">
             <el-tag :type="row.status_tag" disable-transitions>{{ row.status_label }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="approved_at" label="审批时间" min-width="140">
+        <el-table-column prop="approved_at" label="审批时间" min-width="125">
           <template #default="{ row }"><span>{{ row.approved_at || '—' }}</span></template>
         </el-table-column>
-        <el-table-column prop="created_at" label="创建时间" min-width="140" />
-        <el-table-column prop="updated_at" label="修改时间" min-width="140" />
-        <el-table-column label="操作" width="220" fixed="right">
+        <el-table-column prop="created_at" label="创建时间" min-width="125" />
+        <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
             <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
             <template v-if="row.status === 'pending' && isAdmin">
@@ -432,4 +431,9 @@ onMounted(async () => {
     color: var(--text-muted);
     margin-top: 4px;
 }
+
+/* 请假列表：隐藏横向滚动条视觉（保留滚动能力，小屏仍可横向滑动看全列） */
+.lv-table :deep(.el-scrollbar__bar.is-horizontal) { display: none; }
+.lv-table :deep(.el-scrollbar__wrap) { scrollbar-width: none; -ms-overflow-style: none; }
+.lv-table :deep(.el-scrollbar__wrap::-webkit-scrollbar) { display: none; }
 </style>
