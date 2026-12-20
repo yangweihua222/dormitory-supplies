@@ -12,6 +12,10 @@ export const materialApi = {
     returnToStock: (id) => http.post(`/assets/${id}/return`),
     destroy: (id) => http.delete(`/assets/${id}`),
     export: (params) => http.get('/assets/export', { params, responseType: 'blob' }),
+    template: () => http.get('/assets/template', { responseType: 'blob', timeout: 60000 }),
+    import: (formData) => http.post('/assets/import', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+    }),
     // 报废审批单
     scrapList: (params) => http.get('/scrap-applications', { params }),
     scrapOptions: () => http.get('/scrap-applications/options'),

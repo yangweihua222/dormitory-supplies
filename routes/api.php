@@ -214,6 +214,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/assets/summary', [AssetController::class, 'summary'])->middleware('menu:material');
     Route::get('/assets/options', [AssetController::class, 'options']);
     Route::get('/assets/export', [AssetController::class, 'export'])->middleware('menu:material');
+    Route::get('/assets/template', [AssetController::class, 'template'])->middleware('menu:material');
+    Route::post('/assets/import', [AssetController::class, 'import'])->middleware('menu:material');
     Route::post('/assets', [AssetController::class, 'store'])->middleware('menu:material');
     Route::put('/assets/{asset}', [AssetController::class, 'update'])->middleware('menu:material');
     Route::post('/assets/{asset}/use', [AssetController::class, 'use'])->middleware('menu:material');

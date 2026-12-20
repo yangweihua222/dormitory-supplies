@@ -45,6 +45,7 @@
         <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
         <el-button @click="reset"><QtIcon name="refresh" :size="13" />&nbsp;重置</el-button>
         <el-button :loading="exporting" @click="onExport"><QtIcon name="download" :size="13" />&nbsp;导出</el-button>
+        <el-button v-if="activeTab === 'stock'" @click="openImport"><QtIcon name="upload" :size="13" />&nbsp;导入</el-button>
         <el-button v-if="activeTab === 'stock'" type="primary" style="margin-left:auto;" @click="openCreate">
           <QtIcon name="plus" :size="13" />&nbsp;入库登记
         </el-button>
@@ -247,6 +248,25 @@
       <template #footer>
         <el-button @click="useDialog.visible = false">取消</el-button>
         <el-button type="primary" :loading="useDialog.saving" @click="onUseSubmit">确认领用</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 资产导入弹窗 -->
+    <el-dialog v-model="importDialog.visible" title="导入资产" width="480px" :close-on-click-modal="false" destroy-on-close>
+      <div class="import-hint">请先 <a class="qt-link" @click="downloadTemplate">下载导入模板</a>，按模板列顺序填写后再上传。</div>
+      <el-upload :auto-upload="false" :limit="1" accept=".xlsx,.xls" :on-change="onImportFileChange" :on-remove="onImportFileRemove">
+        <el-button><QtIcon name="upload" :size="13" />&nbsp;选择文件</el-button>
+        <template #tip>
+          <div class="el-upload__tip">列顺序：资产编号、资产名称、规格型号、单价、购置年限、备注；资产名称必填。导入后统一进入「库存资产」。</div>
+        </template>
+      </el-upload>
+      <div v-if="importResult" style="margin-top:12px;">
+        <el-alert :title="importResult.message || '导入完成'" :type="importResult.errors?.length ? 'warning' : 'success'" :closable="false" show-icon />
+        <div v-for="(e, i) in (importResult.errors || []).slice(0, 10)" :key="i" class="import-error">{{ e }}</div>
+      </div>
+      <template #footer>
+        <el-button @click="importDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="importDialog.saving" :disabled="!importFile" @click="onImportSubmit">开始导入</el-button>
       </template>
     </el-dialog>
 
@@ -472,6 +492,49 @@ async function onAssetSubmit() {
         reload();
     } finally {
         assetDialog.saving = false;
+    }
+}
+
+// 导入
+const importDialog = reactive({ visible: false, saving: false });
+const importFile = ref(null);
+const importResult = ref(null);
+function openImport() {
+    importFile.value = null;
+    importResult.value = null;
+    importDialog.visible = true;
+}
+function onImportFileChange(file) { importFile.value = file.raw || null; }
+function onImportFileRemove() { importFile.value = null; }
+async function downloadTemplate() {
+    try {
+        const res = await materialApi.template();
+        const blob = new Blob([res], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = '资产导入模板.xlsx';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    } catch { ElMessage.error('模板下载失败，请重试'); }
+}
+async function onImportSubmit() {
+    if (!importFile.value) { ElMessage.warning('请先选择 Excel 文件'); return; }
+    const fd = new FormData();
+    fd.append('file', importFile.value);
+    importDialog.saving = true;
+    try {
+        const res = await materialApi.import(fd);
+        importResult.value = { ...(res.data || {}), message: res.message };
+        ElMessage.success(res.message || '导入完成');
+        reload();
+    } catch (e) {
+        importResult.value = e?.data ? { ...e.data, message: e?.data?.message || e?.message } : { errors: [], message: e?.message || '导入失败' };
+        ElMessage.error(e?.data?.message || e?.message || '导入失败');
+    } finally {
+        importDialog.saving = false;
     }
 }
 
@@ -730,4 +793,6 @@ onMounted(() => { loadOptions(); load(1); });
 .scrap-sign-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .scrap-sign-cell { display: flex; flex-direction: column; gap: 4px; }
 .scrap-sign-label { font-size: 12px; color: var(--color-text-secondary); }
+.import-hint { font-size: 12px; color: var(--color-text-secondary); margin-bottom: 10px; }
+.import-error { font-size: 12px; color: var(--el-color-danger, #f56c6c); margin-top: 4px; }
 </style>

@@ -7,6 +7,12 @@ use App\Models\Menu;
 use App\Models\ScrapApplication;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\TestCase;
 
 /** 物资管理：一张资产表按状态流转（库存/在用/报废）+ 报废审批单联动 + 聚合统计 + 权限 */
@@ -171,5 +177,77 @@ class MaterialTest extends TestCase
         $staff = $this->staffUser();
         $this->actingAs($staff)->getJson('/api/assets')->assertStatus(403);
         $this->actingAs($staff)->getJson('/api/scrap-applications')->assertStatus(403);
+    }
+
+    /** 造一个 xlsx UploadedFile：第一维为行，每个元素为单元格值数组 */
+    private function xlsx(array $rows, string $name = 'import.xlsx'): UploadedFile
+    {
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        foreach ($rows as $r => $row) {
+            foreach ($row as $c => $v) {
+                $sheet->setCellValue(Coordinate::stringFromColumnIndex($c + 1).($r + 1), $v);
+            }
+        }
+        $path = tempnam(sys_get_temp_dir(), 'mat-xlsx').'.xlsx';
+        (new Xlsx($spreadsheet))->save($path);
+
+        return new UploadedFile($path, $name, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
+    }
+
+    /** 取响应（普通 Response 或 StreamedResponse）的原始二进制内容 */
+    private function responseBytes($response): string
+    {
+        $base = $response->baseResponse ?? $response;
+        if ($base instanceof StreamedResponse) {
+            ob_start();
+            $base->sendContent();
+
+            return (string) ob_get_clean();
+        }
+
+        return (string) $base->getContent();
+    }
+
+    public function test_template_download_headers(): void
+    {
+        $admin = $this->adminWithMenu();
+        $res = $this->actingAs($admin)->get('/api/assets/template');
+        $res->assertOk()->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $tmp = tempnam(sys_get_temp_dir(), 'mat-tpl').'.xlsx';
+        file_put_contents($tmp, $this->responseBytes($res));
+        $ss = IOFactory::load($tmp);
+        @unlink($tmp);
+
+        $sheet = $ss->getSheetByName('资产导入');
+        $this->assertNotNull($sheet);
+        $this->assertSame('资产编号', $sheet->getCell('A1')->getValue());
+        $this->assertSame('资产名称', $sheet->getCell('B1')->getValue());
+        $this->assertSame('备注', $sheet->getCell('F1')->getValue());
+        $this->assertNotNull($ss->getSheetByName('导入说明'));
+    }
+
+    public function test_import_creates_stock_assets_and_reports_errors(): void
+    {
+        $admin = $this->adminWithMenu();
+        $file = $this->xlsx([
+            ['资产编号', '资产名称', '规格型号', '单价', '购置年限', '备注'],
+            ['JJ001', '单人铁床', '2000*900', 800.5, '2018', '完好'],
+            ['', '上下铁床', '', '', '2017', ''],
+            ['JJ003', '', '', '', '', '缺名称'],
+        ]);
+        $res = $this->actingAs($admin)->post('/api/assets/import', ['file' => $file]);
+        $res->assertOk()->assertJsonPath('code', 0)->assertJsonPath('data.imported', 2);
+        $this->assertCount(1, $res->json('data.errors'));
+        $this->assertDatabaseHas('assets', [
+            'asset_no' => 'JJ001', 'asset_name' => '单人铁床', 'status' => 'stock', 'spec_model' => '2000*900',
+        ]);
+        $this->assertDatabaseHas('assets', ['asset_name' => '上下铁床', 'status' => 'stock', 'asset_no' => null]);
+        $this->assertSame(2, Asset::count());
+
+        $this->actingAs($admin)->post('/api/assets/import', [
+            'file' => UploadedFile::fake()->create('not-excel.txt', 1, 'text/plain'),
+        ])->assertStatus(422)->assertJsonPath('code', 2001);
     }
 }

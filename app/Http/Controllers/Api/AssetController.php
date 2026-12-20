@@ -11,6 +11,9 @@ use App\Support\ApiResponse;
 use App\Support\ExportsExcel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
  * 资产台账：一张 assets 表用 status 区分库存/在用/报废。
@@ -134,6 +137,118 @@ class AssetController extends Controller
         return $this->xlsxDownload('资产台账导出', $headers, $rows);
     }
 
+    /** GET /api/assets/template 资产导入模板 */
+    public function template()
+    {
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('资产导入');
+
+        $headers = ['资产编号', '资产名称', '规格型号', '单价', '购置年限', '备注'];
+        foreach ($headers as $i => $h) {
+            $sheet->setCellValue(chr(65 + $i).'1', $h);
+        }
+        $headerStyle = $sheet->getStyle('A1:F1');
+        $headerStyle->getFont()->setBold(true);
+        $headerStyle->getFill()->setFillType('solid')->getStartColor()->setRGB('E8F0FE');
+        foreach (range('A', 'F') as $col) {
+            $sheet->getColumnDimension($col)->setWidth($col === 'B' ? 24 : 18);
+        }
+
+        $notes = $spreadsheet->createSheet();
+        $notes->setTitle('导入说明');
+        $lines = [
+            '资产 Excel 导入说明',
+            '',
+            '1. 请按「资产导入」页的列顺序填写，不要增删列、不要改列名；数据从第 2 行开始。',
+            '2. 必填项：资产名称；资产编号可空（台账里多数为空）。',
+            '3. 导入的资产统一进入「库存资产」，之后可领用、申请报废。',
+            '4. 单价填数字（如 132.00）；购置年限填年份或日期（如 2018 / 2012.8.20）。',
+            '5. 资产名称可填具体物品名，或 5 种家具：单人铁床 / 上下铁床 / 写字桌 / 椅子 / 衣柜。',
+        ];
+        foreach ($lines as $i => $line) {
+            $notes->setCellValue('A'.($i + 1), $line);
+        }
+        $notes->getStyle('A1')->getFont()->setBold(true);
+        $notes->getColumnDimension('A')->setWidth(100);
+
+        $writer = new Xlsx($spreadsheet);
+
+        return response()->streamDownload(function () use ($writer, $spreadsheet) {
+            $writer->save('php://output');
+            $spreadsheet->disconnectWorksheets();
+        }, '资产导入模板.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    /** POST /api/assets/import 导入资产（统一进入库存，status=stock） */
+    public function import(Request $request): JsonResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,xls'],
+        ], [
+            'file.required' => '请选择要导入的 Excel 文件',
+            'file.mimes' => '仅支持 .xlsx / .xls 格式文件',
+        ]);
+
+        try {
+            $spreadsheet = IOFactory::load($request->file('file')->getRealPath());
+        } catch (\Throwable $e) {
+            return $this->fail(5002, '文件无法解析，请先下载模板并按格式填写');
+        }
+
+        $sheet = $spreadsheet->sheetNameExists('资产导入')
+            ? $spreadsheet->getSheetByName('资产导入')
+            : $spreadsheet->getSheet(0);
+        $rows = $sheet->toArray(null, true, true, true);
+
+        $imported = 0;
+        $errors = [];
+
+        foreach ($rows as $line => $row) {
+            if ($line === 1) {
+                continue;
+            }
+            $no = trim((string) ($row['A'] ?? ''));
+            $name = trim((string) ($row['B'] ?? ''));
+            $spec = trim((string) ($row['C'] ?? ''));
+            $priceRaw = $row['D'] ?? null;
+            $purchase = trim((string) ($row['E'] ?? ''));
+            $remark = trim((string) ($row['F'] ?? ''));
+            if ($no === '' && $name === '' && $spec === '' && ($priceRaw === null || $priceRaw === '') && $purchase === '' && $remark === '') {
+                continue;
+            }
+            if ($name === '') {
+                $errors[] = "第{$line}行：资产名称为空";
+
+                continue;
+            }
+            if (mb_strlen($name) > 100) {
+                $errors[] = "第{$line}行：资产名称超过 100 字";
+
+                continue;
+            }
+
+            Asset::create([
+                'asset_no' => $no ?: null,
+                'asset_name' => $name,
+                'spec_model' => $spec ?: null,
+                'unit_price' => is_numeric($priceRaw) ? (float) $priceRaw : null,
+                'purchase_date' => $purchase ?: null,
+                'remark' => $remark ?: null,
+                'status' => AssetStatus::STOCK->value,
+            ]);
+            $imported++;
+        }
+
+        if ($imported === 0) {
+            return $this->fail(5003, '未导入任何数据'.($errors ? '：'.implode('；', array_slice($errors, 0, 5)) : ''), 200, ['errors' => $errors]);
+        }
+
+        return $this->ok(['imported' => $imported, 'errors' => $errors], "已导入 {$imported} 条");
+    }
+
     private function applyFilters($query, Request $request): void
     {
         if ($status = $request->input('status')) {
@@ -180,7 +295,7 @@ class AssetController extends Controller
 
     private function messages(): array
     {
-        return ['asset_name.required' => '请填写资产名称/家具类型'];
+        return ['asset_name.required' => '请填写资产名称'];
     }
 
     private function exportHeaders(string $status): array
