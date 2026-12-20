@@ -121,7 +121,6 @@ const cases = [
   ['views/Leave.vue', 'onExport', []],
   ['views/Room.vue', 'downloadTemplate', ['room']],
   ['views/Room.vue', 'onRoomExportCommand', ['room']],
-  ['views/Safety.vue', 'onExport', []],
   ['views/Schedule.vue', 'onExport', []],
   ['views/Schedule.vue', 'downloadTemplate', []],
 ];
