@@ -63,6 +63,47 @@ class RoomCardLookupStudentTest extends TestCase
             ->assertOk()->assertJsonPath('data', null);
     }
 
+    /** 模糊联想：按学号片段返回候选列表，精确匹配排最前，排除已搬出 */
+    public function test_lookup_students_fuzzy_returns_candidates(): void
+    {
+        $r1 = $this->room('1001');
+        $r2 = $this->room('1002');
+        $r3 = $this->room('1003');
+        Accommodation::create([
+            'room_id' => $r1->id, 'student_no' => '2026001', 'name' => '部分匹配',
+            'gender' => 'male', 'biz_type' => 'checkin', 'status' => 'living',
+            'contact' => '13800000001', 'is_procedure_done' => true,
+        ]);
+        Accommodation::create([
+            'room_id' => $r2->id, 'student_no' => '20260012', 'name' => '精确匹配',
+            'gender' => 'female', 'biz_type' => 'checkin', 'status' => 'living',
+            'contact' => '13800000002', 'is_procedure_done' => true,
+        ]);
+        Accommodation::create([
+            'room_id' => $r3->id, 'student_no' => '202600199', 'name' => '已搬出',
+            'gender' => 'male', 'biz_type' => 'checkin', 'status' => 'moved_out',
+            'is_procedure_done' => true,
+        ]);
+
+        // 只授 card 菜单权限，不授 accommodation
+        $user = $this->grantMenus(User::factory()->create(), 'card');
+        $res = $this->actingAs($user)->getJson('/api/room-cards/lookup-students?keyword=2026001');
+
+        $res->assertOk()->assertJsonPath('code', 0);
+        $data = $res->json('data');
+        $this->assertCount(2, $data); // 排除已搬出的 202600199
+        // 精确匹配 2026001 排最前
+        $this->assertSame('2026001', $data[0]['student_no']);
+        $this->assertSame('部分匹配', $data[0]['name']);
+        $this->assertSame('1001', $data[0]['room_no']);
+        $this->assertSame('13800000001', $data[0]['contact']);
+        $this->assertSame('20260012', $data[1]['student_no']);
+
+        // 空关键字返回空列表
+        $this->actingAs($user)->getJson('/api/room-cards/lookup-students?keyword=')
+            ->assertOk()->assertJsonPath('data', []);
+    }
+
     /** 已搬出的人不带出 */
     public function test_lookup_student_excludes_moved_out(): void
     {

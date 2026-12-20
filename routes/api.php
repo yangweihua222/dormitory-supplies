@@ -156,6 +156,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/room-cards', [RoomCardController::class, 'index'])->middleware('menu:card');
     // 按学号查在住人（房卡登记自动带出），须放在 {roomCard} 通配之前
     Route::get('/room-cards/lookup-student', [RoomCardController::class, 'lookupStudent'])->middleware('menu:card');
+    // 学号模糊联想（输入即下拉候选，选中带出），须放在 {roomCard} 通配之前
+    Route::get('/room-cards/lookup-students', [RoomCardController::class, 'lookupStudents'])->middleware('menu:card');
     Route::post('/room-cards', [RoomCardController::class, 'store'])->middleware('menu:card');
     Route::put('/room-cards/{roomCard}', [RoomCardController::class, 'update'])->middleware('menu:card');
     Route::delete('/room-cards/{roomCard}', [RoomCardController::class, 'destroy'])->middleware('menu:card');

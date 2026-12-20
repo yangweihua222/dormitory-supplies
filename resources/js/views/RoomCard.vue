@@ -124,7 +124,17 @@
         </el-form-item>
 
         <el-form-item label="学号" prop="student_no">
-          <el-input v-model.trim="form.student_no" placeholder="请输入学号" @blur="onStudentNoBlur" />
+          <el-autocomplete v-model="form.student_no" :fetch-suggestions="queryStudentNo"
+            value-key="student_no" placeholder="输入学号联想在住人" @select="onStudentSelect"
+            @blur="onStudentNoBlur" class="stu-autocomplete" style="width:100%">
+            <template #default="{ item }">
+              <div class="stu-suggest-row">
+                <span class="stu-suggest-no">{{ item.student_no }}</span>
+                <span class="stu-suggest-name">{{ item.name }}</span>
+                <span class="stu-suggest-room">{{ item.room_no }}</span>
+              </div>
+            </template>
+          </el-autocomplete>
         </el-form-item>
 
         <el-form-item label="房间号" prop="room_id">
@@ -188,6 +198,26 @@
 }
 .card-record-form :deep(.el-form-item) {
   margin-bottom: 18px;
+}
+/* 学号联想下拉候选行 */
+.stu-suggest-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.stu-suggest-no {
+  font-weight: 600;
+  min-width: 88px;
+  color: var(--text-primary, #303133);
+}
+.stu-suggest-name {
+  color: var(--text-primary, #303133);
+}
+.stu-suggest-room {
+  margin-left: auto;
+  color: var(--text-muted, #909399);
 }
 </style>
 
@@ -264,7 +294,27 @@ function resetForm() {
     });
 }
 
-/** 学号失焦：按学号查在住人，自动带出房间号/姓名/联系方式（查不到不改动、不阻塞手填） */
+/** 学号联想输入：回车/输入触发模糊查询，返回候选列表供下拉选择（带出用的字段放 item 上） */
+async function queryStudentNo(queryString, cb) {
+    const kw = (queryString || '').trim();
+    if (!kw) { cb([]); return; }
+    try {
+        const res = await roomCardApi.lookupStudents(kw);
+        cb(Array.isArray(res.data) ? res.data : []);
+    } catch (e) {
+        cb([]);
+    }
+}
+
+/** 学号联想选中：带出房间号/姓名/联系方式 */
+function onStudentSelect(item) {
+    if (!item) return;
+    if (item.room_id) form.room_id = item.room_id;
+    if (item.name) form.name = item.name;
+    if (item.contact) form.contact = item.contact;
+}
+
+/** 学号失焦兜底：若用户手输完整学号未点选候选，仍精确匹配带出一次（查不到不改动、不阻塞手填） */
 async function onStudentNoBlur() {
     const no = (form.student_no || '').trim();
     if (!no) return;

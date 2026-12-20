@@ -79,6 +79,36 @@ class RoomCardController extends Controller
         ]);
     }
 
+    /**
+     * GET /api/room-cards/lookup-students?keyword=xxx
+     * 学号模糊联想：返回当前在住人候选（最多 10 条），供房卡登记下拉选择。
+     * 走房卡自身 menu:card 权限，不依赖住宿管理菜单权限；只查当前在住（排除已搬出）；精确匹配排最前。
+     */
+    public function lookupStudents(Request $request): JsonResponse
+    {
+        $kw = trim((string) $request->input('keyword', ''));
+        if ($kw === '') {
+            return $this->ok([]);
+        }
+
+        $list = Accommodation::with('room')
+            ->where('student_no', 'like', "%{$kw}%")
+            ->where('status', '!=', AccommodationStatus::MOVED_OUT->value)
+            ->orderByRaw('student_no = ? DESC', [$kw])
+            ->orderByDesc('check_in_at')->orderByDesc('id')
+            ->limit(10)
+            ->get()
+            ->map(fn ($a) => [
+                'room_id' => $a->room_id,
+                'room_no' => $a->room?->room_no,
+                'student_no' => $a->student_no,
+                'name' => $a->name,
+                'contact' => $a->contact,
+            ])->all();
+
+        return $this->ok($list);
+    }
+
     /** POST /api/room-cards */
     public function store(Request $request): JsonResponse
     {
