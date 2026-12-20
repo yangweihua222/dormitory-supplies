@@ -45,8 +45,11 @@
             <div class="rs-check-sec-title">{{ sec.title }}</div>
             <div class="rs-check-items">
               <div v-for="it in sec.items" :key="it.key" class="rs-check-item rs-check-item-form">
-                <el-checkbox v-model="checkForm[it.key]" />
                 <span class="rs-check-item-label">{{ it.label }}</span>
+                <el-radio-group v-model="checkForm[it.key]" size="small">
+                  <el-radio :value="true">是</el-radio>
+                  <el-radio :value="false">否</el-radio>
+                </el-radio-group>
               </div>
             </div>
           </div>
@@ -188,8 +191,11 @@
               <div class="rs-check-sec-title">{{ sec.title }}</div>
               <div class="rs-check-items">
                 <div v-for="it in sec.items" :key="it.key" class="rs-check-item rs-check-item-form">
-                  <el-checkbox :model-value="detailValue(showRow, it.key)" disabled />
                   <span class="rs-check-item-label">{{ it.label }}</span>
+                  <el-radio-group :model-value="detailValue(showRow, it.key)" disabled size="small">
+                    <el-radio :value="true">是</el-radio>
+                    <el-radio :value="false">否</el-radio>
+                  </el-radio-group>
                 </div>
               </div>
             </div>
@@ -499,8 +505,8 @@ defineExpose({ open });
 .rsd-detail-dialog :deep(.el-form-item__content){display:block;width:100%}
 .rs-readonly-text{width:100%;box-sizing:border-box;min-height:44px;padding:6px 9px;border:1px solid var(--line,#ebeef5);border-radius:4px;background:#fafafa;color:var(--text-primary,#303133);font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
 .rs-readonly-images{width:100%;display:flex;flex-wrap:wrap;gap:8px;min-height:44px;align-items:center;color:var(--text-muted)}
-.rsd-detail-dialog :deep(.el-checkbox.is-disabled),.rsd-detail-dialog :deep(.el-select.is-disabled){opacity:1}
-.rsd-detail-dialog :deep(.el-checkbox__input.is-disabled+span.el-checkbox__label){color:var(--text-primary,#303133)}
+.rsd-detail-dialog :deep(.el-checkbox.is-disabled),.rsd-detail-dialog :deep(.el-select.is-disabled),.rsd-detail-dialog :deep(.el-radio.is-disabled){opacity:1}
+.rsd-detail-dialog :deep(.el-checkbox__input.is-disabled+span.el-checkbox__label),.rsd-detail-dialog :deep(.el-radio__input.is-disabled+span.el-radio__label){color:var(--text-primary,#303133)}
 .rsd-detail-dialog :deep(.el-select .el-input.is-disabled .el-input__wrapper){background:#fafafa;box-shadow:0 0 0 1px var(--line,#ebeef5) inset}
 .rs-form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 .rsd-head-left{display:flex;align-items:center;gap:12px;width:100%;padding-right:36px;box-sizing:border-box}
@@ -546,14 +552,17 @@ defineExpose({ open });
 .rs-check-sec-title{font-size:13px;font-weight:700;color:var(--text-primary,#303133);padding-left:9px;border-left:3px solid var(--primary,#409eff);margin-bottom:5px;line-height:1.2}
 .rs-check-items{border:1px solid var(--line,#ebeef5);border-radius:8px;overflow:hidden;background:#fff}
 .rs-check-item{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:24px;padding:0 9px;font-size:12px;border-bottom:1px solid var(--line,#ebeef5)}
-.rs-check-item-form{justify-content:flex-start;gap:9px}
+.rs-check-item-form{justify-content:space-between;gap:10px}
 .rs-check-item:last-child{border-bottom:none}
 .rs-check-item:nth-child(odd){background:#fafbfc}
 .rs-check-item-label{color:var(--text-primary,#303133);line-height:1.3}
-/* 单列布局下三组复选框全部横排一行，压缩整体高度避免滚动条 */
+/* 单列布局下三组检查项全部横排一行，文字在左、是/否单选在右 */
 .rs-check-groups .rs-check-items{display:flex;flex-wrap:wrap;gap:6px;border:none;background:transparent;overflow:visible}
-.rs-check-groups .rs-check-item{flex:1 1 180px;border:1px solid var(--line,#ebeef5);border-radius:6px;background:#fff;min-height:26px;padding:0 8px}
+.rs-check-groups .rs-check-item{flex:1 1 240px;border:1px solid var(--line,#ebeef5);border-radius:6px;background:#fff;min-height:26px;padding:0 8px}
 .rs-check-groups .rs-check-item:nth-child(odd){background:#fff}
+.rs-check-groups :deep(.el-radio-group){flex:0 0 auto;white-space:nowrap}
+.rs-check-groups :deep(.el-radio){margin-right:8px;height:22px}
+.rs-check-groups :deep(.el-radio__label){font-size:12px}
 :deep(.el-upload--picture-card),:deep(.el-upload-list--picture-card .el-upload-list__item){width:48px;height:48px;line-height:48px}
 @media (max-width:900px){.rsd-beds-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rs-check-layout{grid-template-columns:1fr}.rs-form-fields{grid-template-columns:1fr}}
 .hint{font-size:11px;color:var(--text-muted);margin-top:4px}
