@@ -31,11 +31,6 @@ class ExportIndexColumnTest extends TestCase
         '/api/safety-checks/export',
         '/api/fire-volunteers/export',
         '/api/fire-trainings/export',
-        '/api/materials/export',
-        '/api/material-stocks/in/export',
-        '/api/material-stocks/out/export',
-        '/api/work/export-buy-scrap',
-        '/api/work/export-in-use',
         '/api/assessments/export',
         '/api/assessment-appeals/export',
     ];
@@ -55,28 +50,6 @@ class ExportIndexColumnTest extends TestCase
             // 原第 2 列起才是业务列，确保数据没有被整体错位到 A 列
             $this->assertNotSame('序号', $sheet->getCell('B1')->getValue());
         }
-    }
-
-    /** 汇总行（合计/总计）留空不编号，且不占用后续序号 */
-    public function test_total_rows_are_not_numbered_and_do_not_consume_sequence(): void
-    {
-        $admin = $this->adminUser();
-
-        // 采购报废统计：固定资产 / 耗材类 / 合计
-        $buy = $this->sheet($this->bytes($this->actingAs($admin)->get('/api/work/export-buy-scrap')));
-        $this->assertSame('序号', $buy->getCell('A1')->getValue());
-        $this->assertSame(1, (int) $buy->getCell('A2')->getValue());
-        $this->assertSame(2, (int) $buy->getCell('A3')->getValue());
-        $this->assertNull($buy->getCell('A4')->getValue(), '合计行不应编号');
-        $this->assertSame('合计', $buy->getCell('B4')->getValue());
-
-        // 宿舍在用物资统计：桌椅类 / 床类 / 柜类 / 合计
-        $use = $this->sheet($this->bytes($this->actingAs($admin)->get('/api/work/export-in-use')));
-        $this->assertSame(1, (int) $use->getCell('A2')->getValue());
-        $this->assertSame(2, (int) $use->getCell('A3')->getValue());
-        $this->assertSame(3, (int) $use->getCell('A4')->getValue());
-        $this->assertNull($use->getCell('A5')->getValue(), '合计行不应编号');
-        $this->assertSame('合计', $use->getCell('B5')->getValue());
     }
 
     /** 有数据时序号连续递增，业务数据整体右移一列（用房源导出验证手写控制器） */

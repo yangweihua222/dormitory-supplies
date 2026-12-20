@@ -25,7 +25,7 @@ class AccountSwitchTest extends TestCase
     private const ALL_MENU_KEYS = [
         'dashboard', 'user', 'attendance', 'shift', 'schedule', 'dutylog', 'dutyrecord',
         'leave', 'leavebalance', 'room', 'accommodation', 'card', 'repair', 'safety',
-        'volunteer', 'training', 'public-order', 'material', 'inbound', 'outbound', 'work',
+        'volunteer', 'training', 'public-order', 'work',
         'assess', 'assess-appeal', 'peer-review', 'visitor', 'work-record',
         'notice', 'notice-publish',
     ];
@@ -45,7 +45,7 @@ class AccountSwitchTest extends TestCase
         ],
         '1003' => [
             'username' => '徐长东', 'identity' => 'supervisor',
-            'menus' => ['assess-appeal', 'dashboard', 'inbound', 'leave', 'material', 'notice', 'outbound', 'repair', 'visitor', 'work-record'],
+            'menus' => ['assess-appeal', 'dashboard', 'leave', 'notice', 'repair', 'visitor', 'work-record'],
         ],
         '1004' => [
             'username' => '郑涛', 'identity' => 'staff',
@@ -82,9 +82,6 @@ class AccountSwitchTest extends TestCase
         'safety' => '/api/safety-checks',
         'volunteer' => '/api/fire-volunteers',
         'training' => '/api/fire-trainings',
-        'material' => '/api/materials',
-        'inbound' => '/api/material-stocks/in',
-        'outbound' => '/api/material-stocks/out',
         'work' => '/api/work/stats',
         'assess' => '/api/assessments',
         'assess-appeal' => '/api/assessment-appeals',

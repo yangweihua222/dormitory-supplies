@@ -29,12 +29,10 @@ class UserModelTest extends TestCase
         $follower = $this->makeUser('staff', '徐长东');
         $this->assertTrue($follower->isRepairFollower());
         $this->assertTrue($follower->canEditRepairStatus());
-        $this->assertTrue($follower->canSeeMaterialAlerts());
 
         $staff = $this->makeUser('staff', '普通员工');
         $this->assertFalse($staff->isRepairFollower());
         $this->assertFalse($staff->canEditRepairStatus());
-        $this->assertFalse($staff->canSeeMaterialAlerts());
 
         // 管理员不是维修负责人，但能改维修情况
         $admin = $this->makeUser('admin', '管理员');

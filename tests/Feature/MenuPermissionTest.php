@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\Material;
 use App\Models\Schedule;
 use App\Models\Shift;
 use App\Models\User;
@@ -20,29 +19,17 @@ class MenuPermissionTest extends TestCase
     {
         $user = $this->staffUser();
 
-        $this->actingAs($user)->getJson('/api/materials')
+        $this->actingAs($user)->getJson('/api/repairs')
             ->assertStatus(403)
             ->assertJsonPath('code', 1002)
             ->assertJsonPath('message', '无该菜单权限');
     }
-
-    public function test_menu_guarded_route_allows_user_with_permission(): void
-    {
-        $user = $this->grantMenus(User::factory()->create(), 'material');
-        Material::factory()->create();
-
-        $this->actingAs($user)->getJson('/api/materials')
-            ->assertOk()
-            ->assertJsonPath('code', 0)
-            ->assertJsonPath('data.total', 1);
-    }
-
     public function test_dictionary_options_do_not_require_menu(): void
     {
         $user = $this->staffUser();
 
         // 字典接口登录即可访问
-        $this->actingAs($user)->getJson('/api/materials/options')
+        $this->actingAs($user)->getJson('/api/repairs/options')
             ->assertOk()
             ->assertJsonPath('code', 0);
 

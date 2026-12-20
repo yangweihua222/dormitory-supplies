@@ -606,7 +606,7 @@ class SystemRegressionTest extends TestCase
         $stats = $this->actingAs($admin)->getJson('/api/work/stats?year=2026');
         $stats->assertOk()->assertJsonPath('code', 0);
         $data = $stats->json('data');
-        foreach (['volunteer', 'training', 'safety', 'materials', 'duty'] as $key) {
+        foreach (['volunteer', 'training', 'safety', 'duty'] as $key) {
             $this->assertArrayHasKey($key, $data, "工作统计应含 {$key}");
         }
         $this->actingAs($admin)->getJson('/api/work/assess-stats?year=2026&mode=year')

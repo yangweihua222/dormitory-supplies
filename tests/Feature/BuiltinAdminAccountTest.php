@@ -165,10 +165,6 @@ class BuiltinAdminAccountTest extends TestCase
         $res = $this->actingAs($admin)->getJson('/api/repairs/options');
         $this->assertFalse(collect($res->json('data.followers'))->contains('name', '系统管理员'));
 
-        // 5. material-stocks/options
-        $res = $this->actingAs($admin)->getJson('/api/material-stocks/options');
-        $this->assertNotContains('系统管理员', $res->json('data.managers'));
-
         // 6. safety-checks/options
         $res = $this->actingAs($admin)->getJson('/api/safety-checks/options');
         $this->assertFalse(collect($res->json('data.users'))->contains('name', '系统管理员'));

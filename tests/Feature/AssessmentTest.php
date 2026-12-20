@@ -250,20 +250,6 @@ class AssessmentTest extends TestCase
         $this->assertSame(80.0, (float) $rows2['张三']['score']);
         $this->assertCount(2, $rows2);
     }
-
-    public function test_work_export_buy_scrap_and_in_use(): void
-    {
-        $admin = $this->adminUser();
-
-        $this->actingAs($admin)->get('/api/work/export-buy-scrap?year=2026')
-            ->assertOk()
-            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-
-        $this->actingAs($admin)->get('/api/work/export-in-use')
-            ->assertOk()
-            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    }
-
     public function test_assessment_export_xlsx(): void
     {
         $admin = $this->adminUser();

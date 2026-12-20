@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Enums\Identity;
-use App\Models\Material;
 use App\Models\Room;
 use App\Models\Todo;
 use App\Models\User;
@@ -12,7 +11,7 @@ use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 /**
- * 接口覆盖矩阵（二）：房源 / 房卡 / 安全 / 志愿 / 培训 / 物资 / 出入库 / 假勤 / 待办 CRUD。
+ * 接口覆盖矩阵（二）：房源 / 房卡 / 安全 / 志愿 / 培训 / 假勤 / 待办 CRUD。
  */
 class ApiCrudMatrixBTest extends TestCase
 {
@@ -173,34 +172,6 @@ class ApiCrudMatrixBTest extends TestCase
         $this->actingAs($admin)->deleteJson("/api/fire-trainings/{$id}")->assertOk();
         $this->assertSoftDeleted('fire_trainings', ['id' => $id]);
     }
-
-    // ---------- 物资 + 出入库 ----------
-
-    public function test_material_and_stock_crud(): void
-    {
-        $admin = $this->adminUser();
-        $mp = ['kind' => 'fixed', 'name' => '桌椅', 'purchase_year' => (int) now()->format('Y'),
-            'scrapped' => false, 'location' => '101', 'use_type' => 'life', 'furniture_kind' => '桌椅类', 'qty' => 10];
-        $mr = $this->actingAs($admin)->postJson('/api/materials', $mp);
-        $mr->assertOk()->assertJsonPath('code', 0);
-        $mid = $mr->json('data.id');
-        $this->actingAs($admin)->putJson("/api/materials/{$mid}", array_merge($mp, ['qty' => 12]))
-            ->assertOk()->assertJsonPath('data.qty', 12);
-
-        $sp = ['type' => 'fixed', 'category' => '家具', 'qty' => 5, 'stock_date' => now()->toDateString(),
-            'manager' => '管理员', 'location' => '库房'];
-        $sr = $this->actingAs($admin)->postJson('/api/material-stocks/in', $sp);
-        $sr->assertOk()->assertJsonPath('code', 0);
-        $sid = $sr->json('data.id');
-        $this->actingAs($admin)->getJson('/api/material-stocks/in?type=fixed')->assertOk();
-        $this->actingAs($admin)->putJson("/api/material-stocks/in/{$sid}", array_merge($sp, ['qty' => 6]))
-            ->assertOk()->assertJsonPath('code', 0);
-        $this->actingAs($admin)->deleteJson("/api/material-stocks/in/{$sid}")->assertOk();
-        $this->actingAs($admin)->deleteJson("/api/materials/{$mid}")->assertOk();
-        $this->assertSoftDeleted('materials', ['id' => $mid]);
-        $this->actingAs($admin)->postJson('/api/material-stocks/out', $sp)->assertOk()->assertJsonPath('code', 0);
-    }
-
     // ---------- 假勤 CRUD ----------
 
     public function test_leave_balance_crud(): void

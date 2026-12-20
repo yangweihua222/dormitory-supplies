@@ -139,7 +139,6 @@ class DashboardTest extends TestCase
         $this->createTodo(TodoType::CARD_RETURN);
         $this->createTodo(TodoType::REPAIR);
         $this->createTodo(TodoType::REPAIR, ['status' => TodoStatus::COMPLETED, 'completed_at' => now()]);
-        $this->createTodo(TodoType::SCRAP); // 物资未开放，不挂角标
         $this->createTodo(TodoType::HANDOVER_OVERDUE); // 历史类型不计入住宿交接
 
         $entries = collect($this->actingAs($admin)->getJson('/api/dashboard')->assertOk()->json('data.quick_entries'))->keyBy('key');
@@ -288,7 +287,6 @@ class DashboardTest extends TestCase
         $this->createTodo(TodoType::CARD_RETURN);
         $this->createTodo(TodoType::REPAIR);
         $this->createTodo(TodoType::REPAIR, ['status' => TodoStatus::COMPLETED, 'completed_at' => now()]);
-        $this->createTodo(TodoType::SCRAP); // 物资未开放，不挂角标
 
         $this->actingAs($admin)->getJson('/api/me')->assertOk()
             ->assertJsonPath('data.pending_counts.accommodation', 1)

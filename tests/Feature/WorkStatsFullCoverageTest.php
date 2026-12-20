@@ -8,8 +8,6 @@ use App\Enums\TodoType;
 use App\Models\AttendanceRecord;
 use App\Models\FireTraining;
 use App\Models\FireVolunteer;
-use App\Models\Material;
-use App\Models\MaterialStock;
 use App\Models\Room;
 use App\Models\Schedule;
 use App\Models\Shift;
@@ -110,55 +108,6 @@ class WorkStatsFullCoverageTest extends TestCase
         $this->assertSame(2, $j['safety']['rect_done'], 'done两次');
         $this->assertSame(1, $j['safety']['rect_undone']);
     }
-
-    // ===== 4/5 采购与报废 =====
-
-    public function test_material_buy_and_scrap_by_kind_and_year(): void
-    {
-        // 入库：fixed 5+3, consumable 7（目标年）；其他年 fixed 100
-        foreach ([['fixed', 5], ['fixed', 3], ['consumable', 7]] as [$type, $qty]) {
-            MaterialStock::create(['direction' => 'in', 'type' => $type, 'category' => 'x', 'qty' => $qty,
-                'stock_date' => "{$this->y}-05-01", 'manager' => 'm', 'location' => 'loc']);
-        }
-        MaterialStock::create(['direction' => 'in', 'type' => 'fixed', 'category' => 'x', 'qty' => 100,
-            'stock_date' => "{$this->prev}-05-01", 'manager' => 'm', 'location' => 'loc']);
-
-        // 报废：fixed 实际报废年=目标年 4；consumable 无实际年但出库在目标年 2；其他年 fixed 50
-        $base = ['purchase_year' => $this->y, 'scrapped' => true, 'location' => 'loc', 'use_type' => 'life'];
-        Material::create($base + ['kind' => 'fixed', 'name' => 'f1', 'actual_scrap_year' => $this->y, 'qty' => 4]);
-        Material::create($base + ['kind' => 'consumable', 'name' => 'c1', 'stock_out_at' => "{$this->y}-06-01", 'qty' => 2]);
-        Material::create($base + ['kind' => 'fixed', 'name' => 'f2', 'actual_scrap_year' => $this->prev, 'qty' => 50]);
-
-        $m = $this->stats($this->y)->json('data.materials');
-        $this->assertSame(8, $m['buy_fixed'], '5+3');
-        $this->assertSame(7, $m['buy_cons']);
-        $this->assertSame(4, $m['scrap_fixed']);
-        $this->assertSame(2, $m['scrap_cons'], '无实际年报废年按出库时间兜底');
-    }
-
-    // ===== 6 宿舍在用物资 =====
-
-    public function test_material_in_use_only_dorm_rooms_and_three_furniture_kinds(): void
-    {
-        Room::create(['room_code' => 'D1', 'room_no' => '101', 'type' => 'dorm', 'beds' => 4]);
-        Room::create(['room_code' => 'O1', 'room_no' => '201', 'type' => 'office', 'beds' => 0]);
-        $mk = fn ($name, $loc, $kind, $qty) => Material::create([
-            'kind' => 'fixed', 'name' => $name, 'purchase_year' => $this->y, 'scrapped' => false,
-            'location' => $loc, 'use_type' => 'life', 'furniture_kind' => $kind, 'qty' => $qty,
-        ]);
-        $mk('a', '101', '桌椅类', 4);
-        $mk('b', '101', '床类', 8);
-        $mk('c', '101', '柜类', 2);
-        $mk('d', '201', '桌椅类', 99); // 非宿舍不算
-        $mk('e', '101', '其他', 77);   // 非三类不算
-
-        $m = $this->stats()->json('data.materials');
-        $this->assertSame(4, $m['in_use']['桌椅类']);
-        $this->assertSame(8, $m['in_use']['床类']);
-        $this->assertSame(2, $m['in_use']['柜类']);
-        $this->assertSame(14, $m['in_use_total']);
-    }
-
     // ===== 7/8 到岗率 / 准点率（当月） =====
 
     public function test_duty_stats_current_month_exact_and_by_user(): void
@@ -275,27 +224,12 @@ class WorkStatsFullCoverageTest extends TestCase
         $this->assertSame($this->y.'-02', $m->json('data.month'));
         $this->assertSame(90.0, (float) collect($m->json('data.rows'))->firstWhere('name', '被考核人')['score']);
     }
-
-    // ===== 13 两个图表导出 =====
-
-    public function test_work_export_endpoints_return_xlsx(): void
-    {
-        $admin = $this->adminUser();
-        foreach (['/api/work/export-buy-scrap?year='.$this->y, '/api/work/export-in-use'] as $url) {
-            $r = $this->actingAs($admin)->get($url);
-            $r->assertOk();
-            $this->assertStringContainsString('spreadsheetml', $r->headers->get('content-type'), $url);
-        }
-    }
-
     public function test_stats_empty_database_returns_zero_for_all_items(): void
     {
         $j = $this->stats($this->y)->json('data');
         $this->assertSame(0, $j['volunteer']['count']);
         $this->assertSame(0, $j['training']['count']);
         $this->assertSame(0, $j['safety']['check_count']);
-        $this->assertSame(0, $j['materials']['buy_fixed'] + $j['materials']['buy_cons']);
-        $this->assertSame(0, $j['materials']['in_use_total']);
         $this->assertSame(0, $j['duty']['total']);
         $this->assertSame([], $j['handover_days']);
         $this->assertSame(0, collect($j['repair_by_category'])->sum('count'));

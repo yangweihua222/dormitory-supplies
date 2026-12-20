@@ -85,7 +85,7 @@ abstract class TestCase extends BaseTestCase
         'dashboard', 'user', 'attendance', 'shift', 'schedule',
         'leave', 'leavebalance', 'room', 'accommodation', 'card', 'repair', 'safety',
         'visitor', 'work-record',
-        'volunteer', 'training', 'public-order', 'material', 'inbound', 'outbound', 'work',
+        'volunteer', 'training', 'public-order', 'work',
         'assess', 'assess-appeal', 'peer-review', 'notice', 'notice-publish',
     ];
 
@@ -95,7 +95,7 @@ abstract class TestCase extends BaseTestCase
         $quickKeys = [
             'attendance', 'shift', 'schedule', 'visitor', 'work-record',
             'leave', 'leavebalance', 'room', 'safety', 'volunteer', 'training',
-            'accommodation', 'card', 'repair', 'material', 'inbound', 'outbound',
+            'accommodation', 'card', 'repair',
             'assess', 'assess-appeal', 'peer-review', 'notice', 'user',
         ];
         foreach (self::MENU_KEYS as $i => $key) {

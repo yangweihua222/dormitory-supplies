@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Enums\Identity;
 use App\Models\AttendanceMakeup;
-use App\Models\Material;
 use App\Models\Menu;
 use App\Models\Repair;
 use App\Models\Room;
@@ -60,8 +59,7 @@ class ApiCrudMatrixTest extends TestCase
             ['GET', '/api/leaves'], ['GET', '/api/leave-balances'],
             ['GET', '/api/rooms'], ['GET', '/api/accommodations'], ['GET', '/api/room-cards'],
             ['GET', '/api/repairs'], ['GET', '/api/safety-checks'], ['GET', '/api/fire-volunteers'],
-            ['GET', '/api/fire-trainings'], ['GET', '/api/materials'],
-            ['GET', '/api/material-stocks/in'], ['GET', '/api/material-stocks/out'],
+            ['GET', '/api/fire-trainings'],
             ['GET', '/api/assessments'], ['GET', '/api/assessment-appeals'],
             ['GET', '/api/peer-reviews'], ['GET', '/api/users'], ['GET', '/api/menus'],
         ];
@@ -79,8 +77,7 @@ class ApiCrudMatrixTest extends TestCase
             '/api/schedules/calendar', '/api/leaves', '/api/leave-balances',
             '/api/rooms', '/api/accommodations', '/api/room-cards?type=borrow',
             '/api/repairs', '/api/safety-checks', '/api/fire-volunteers',
-            '/api/fire-trainings', '/api/materials',
-            '/api/material-stocks/in', '/api/material-stocks/out',
+            '/api/fire-trainings',
             '/api/assessments', '/api/assessment-appeals', '/api/peer-reviews',
             '/api/users', '/api/menus',
         ];
@@ -95,7 +92,6 @@ class ApiCrudMatrixTest extends TestCase
         foreach (['/api/leaves/options', '/api/leave-balances/options', '/api/rooms/all',
             '/api/rooms/options', '/api/repairs/options', '/api/safety-checks/options',
             '/api/fire-volunteers/options', '/api/fire-trainings/options',
-            '/api/materials/options', '/api/material-stocks/options',
             '/api/assessments/options', '/api/peer-reviews/options'] as $url) {
             $this->actingAs($staff)->getJson($url)->assertOk()->assertJsonPath('code', 0, $url);
         }
