@@ -438,7 +438,11 @@ async function load(page = 1) {
         loading.value = false;
     }
 }
-function onTabChange() {
+function onTabChange(name) {
+    if (name === 'scrap') {
+        loadScrap(1);
+        return;
+    }
     Object.assign(query, emptyQuery());
     reload();
 }
@@ -842,7 +846,11 @@ async function loadOptions() {
     } catch { /* 用户字典加载失败不影响主流程 */ }
 }
 
-onMounted(() => { loadOptions(); load(1); });
+onMounted(() => {
+    loadOptions();
+    if (activeTab.value === 'scrap') loadScrap(1);
+    else load(1);
+});
 </script>
 
 <style scoped>
