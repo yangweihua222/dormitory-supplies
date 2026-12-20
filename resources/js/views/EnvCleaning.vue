@@ -81,9 +81,6 @@
 
         <!-- 窗帘清洗 -->
         <template v-if="form.type === 'curtain'">
-          <el-form-item label="清洗区域" prop="area">
-            <el-input v-model.trim="form.area" placeholder="如：1号楼三层、食堂后厨" />
-          </el-form-item>
           <el-form-item label="清洗房间数" prop="room_count">
             <el-input-number v-model="form.room_count" :min="0" :max="9999" controls-position="right" style="width:180px" />
           </el-form-item>
@@ -124,7 +121,6 @@
         <el-descriptions-item label="开始时间">{{ formatTime(detail.row.start_at) }}</el-descriptions-item>
         <el-descriptions-item label="类型">{{ detail.row.type_label }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.row.type === 'disinfect'" label="消杀区域">{{ detail.row.area || '—' }}</el-descriptions-item>
-        <el-descriptions-item v-if="detail.row.type === 'curtain'" label="清洗区域">{{ detail.row.area || '—' }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.row.type === 'hood'" label="清洗楼层">{{ detail.row.floor || '—' }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.row.type === 'curtain'" label="清洗房间数">{{ detail.row.room_count ?? '—' }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.row.type === 'curtain'" label="清洗床帘数">{{ detail.row.curtain_count ?? '—' }}</el-descriptions-item>

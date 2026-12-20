@@ -89,7 +89,7 @@ class EnvCleaningController extends Controller
         ])->all();
 
         return $this->xlsxDownload('环境卫生导出', [
-            '开始时间', '类型', '区域', '清洗房间数', '清洗床帘数',
+            '开始时间', '类型', '消杀区域', '清洗房间数', '清洗床帘数',
             '安装时间', '清洗楼层', '状态', '登记人', '备注',
         ], $rows);
     }
