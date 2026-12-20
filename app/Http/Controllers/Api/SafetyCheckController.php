@@ -225,7 +225,7 @@ class SafetyCheckController extends Controller
             })->all();
 
         $roomNo = $request->input('room_no') ?: '房间';
-        $headers = ['检查日期', '检查人员', '隐患问题描述', '整改措施', '状态'];
+        $headers = ['检查日期', '检查人员', '隐患问题描述', '是否没收违规物品', '状态'];
 
         return $this->xlsxDownload($roomNo.'历史检查', $headers, $rows);
     }
