@@ -230,6 +230,55 @@ class SafetyCheckController extends Controller
         return $this->xlsxDownload($roomNo.'历史检查', $headers, $rows);
     }
 
+    /**
+     * GET /api/inspection-rectify 检查问题清单及整改：全院未整改问题汇总（只读）。
+     * 固定口径：宿舍消防安全检查 + 结果异常（只有 abnormal 才有整改状态）。
+     * rectify 默认 pending，显式传空字符串表示全部；支持房间/楼层/日期/关键词筛选。
+     */
+    public function rectifyList(Request $request): JsonResponse
+    {
+        $query = SafetyCheck::query()
+            ->where('category', SafetyCategory::DORM_FIRE->value)
+            ->where('result', 'abnormal')
+            ->with('room');
+
+        $rectify = $request->input('rectify', 'pending');
+        if ($rectify !== '' && $rectify !== null) {
+            $query->where('rectify', $rectify);
+        }
+        if ($roomId = $request->input('room_id')) {
+            $query->where('room_id', $roomId);
+        }
+        if ($floor = $request->input('floor')) {
+            $roomIds = Room::all()
+                ->filter(fn ($r) => self::floorOf($r->room_no) === (int) $floor)
+                ->pluck('id');
+            $query->whereIn('room_id', $roomIds);
+        }
+        if ($date = $request->input('date')) {
+            $query->whereDate('check_date', $date);
+        }
+        if ($kw = trim((string) $request->input('keyword', ''))) {
+            $query->where(function ($q) use ($kw) {
+                $q->where('remark', 'like', "%{$kw}%")
+                    ->orWhere('rectify_measure', 'like', "%{$kw}%")
+                    ->orWhere('external_inspector', 'like', "%{$kw}%");
+            });
+        }
+
+        $paginator = $query->orderByDesc('check_date')->orderByDesc('id')
+            ->paginate((int) $request->input('pageSize', 10));
+        $paginator->setCollection($paginator->getCollection()->map(fn ($c) => $this->toRow($c)));
+
+        return $this->page($paginator);
+    }
+
+    /** GET /api/inspection-rectify/{safetyCheck} 清单详情（只读） */
+    public function rectifyShow(SafetyCheck $safetyCheck): JsonResponse
+    {
+        return $this->ok($this->toRow($safetyCheck->load('room')));
+    }
+
     /** POST /api/safety-checks 新增 */
     public function store(Request $request): JsonResponse
     {

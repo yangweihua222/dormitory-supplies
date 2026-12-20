@@ -177,7 +177,12 @@ Route::middleware('auth')->group(function () {
     Route::put('/safety-checks/{safetyCheck}', [SafetyCheckController::class, 'update'])->middleware('menu:safety');
     Route::delete('/safety-checks/{safetyCheck}', [SafetyCheckController::class, 'destroy'])->middleware('menu:safety');
     Route::post('/safety-checks/upload', [SafetyCheckController::class, 'upload'])->middleware('menu:safety');
-    Route::get('/safety-checks/image', [SafetyCheckController::class, 'image'])->middleware('menu:safety');
+    // 现场图片：入室安全检查 / 检查问题清单及整改 两处共用，任一菜单权限即可读取
+    Route::get('/safety-checks/image', [SafetyCheckController::class, 'image'])->middleware('menu:safety,inspection-rectify');
+
+    // 检查问题清单及整改：全院未整改问题汇总（只读，独立权限）
+    Route::get('/inspection-rectify', [SafetyCheckController::class, 'rectifyList'])->middleware('menu:inspection-rectify');
+    Route::get('/inspection-rectify/{safetyCheck}', [SafetyCheckController::class, 'rectifyShow'])->middleware('menu:inspection-rectify');
 
     // 安全管理 · 入室安全检查（复用 safety_checks 表，按房间维度查检查记录）
     Route::get('/room-safety/checks', [SafetyCheckController::class, 'roomChecks'])->middleware('menu:safety');
