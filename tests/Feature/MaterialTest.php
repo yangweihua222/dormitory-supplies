@@ -234,6 +234,29 @@ class MaterialTest extends TestCase
         $this->assertSame(4, $sheet->getHighestRow());
     }
 
+    public function test_export_with_empty_status_returns_valid_xlsx(): void
+    {
+        $admin = $this->adminWithMenu();
+        Asset::create(['asset_name' => '椅子', 'status' => 'stock']);
+        Asset::create(['asset_name' => '桌子', 'status' => 'in_use', 'location' => '702']);
+        Asset::create(['asset_name' => '柜子', 'status' => 'scrapped', 'scrap_reason' => 'over_age']);
+
+        // 全部资产视图导出会带 ?status=（空串），被 ConvertEmptyStringsToNull 转成 null，
+        // 此前 exportHeaders(string) 直接 TypeError 500，需与不带参数导出行为一致。
+        $res = $this->actingAs($admin)->get('/api/assets/export?status=');
+        $res->assertOk();
+        $this->assertStringContainsString('spreadsheetml', $res->headers->get('Content-Type'));
+        $bytes = $this->responseBytes($res);
+        $this->assertSame('PK', substr($bytes, 0, 2));
+        $tmp = tempnam(sys_get_temp_dir(), 'mat-exp').'.xlsx';
+        file_put_contents($tmp, $bytes);
+        $ss = IOFactory::load($tmp);
+        @unlink($tmp);
+        $sheet = $ss->getActiveSheet();
+        $this->assertSame('资产编号', $sheet->getCell('B1')->getValue());
+        $this->assertSame(4, $sheet->getHighestRow());
+    }
+
     public function test_staff_without_menu_is_forbidden(): void
     {
         $staff = $this->staffUser();

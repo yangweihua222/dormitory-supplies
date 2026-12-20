@@ -476,8 +476,10 @@ async function onExport() {
     }
 }
 function downloadBlob(res, fallback) {
-    const blob = res.data instanceof Blob ? res.data : new Blob([res.data]);
-    const disposition = res.headers?.['content-disposition'] || '';
+    // http 响应拦截器已返回 res.data（blob 请求下即 Blob 本身），不是 axios response 对象；
+    // 若按 res.data 取值会得到 undefined，下载出内容为 "undefined" 的坏文件。
+    const blob = res instanceof Blob ? res : new Blob([res?.data ?? res]);
+    const disposition = res?.headers?.['content-disposition'] || '';
     const m = disposition.match(/filename\*=UTF-8''([^;]+)/);
     let name = fallback;
     if (m) { try { name = decodeURIComponent(m[1]); } catch { /* fallback */ } }

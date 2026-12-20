@@ -129,7 +129,9 @@ class AssetController extends Controller
     /** GET /api/assets/export 导出 xlsx（跟随当前筛选，按状态给出对应列） */
     public function export(Request $request)
     {
-        $status = $request->input('status', '');
+        // ConvertEmptyStringsToNull 中间件会把 ?status= 的空串转成 null，
+        // 而 exportHeaders() 要求 string，需显式兜底为 ''（全部资产视图走这里）。
+        $status = trim((string) ($request->input('status') ?? ''));
         $query = Asset::query();
         $this->applyFilters($query, $request);
         $inUseView = $status === AssetStatus::IN_USE->value;
