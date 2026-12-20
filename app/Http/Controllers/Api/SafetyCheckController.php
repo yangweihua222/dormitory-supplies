@@ -212,22 +212,20 @@ class SafetyCheckController extends Controller
             $query->whereDate('check_date', $date);
         }
 
+        // 图片列在 Excel 里无法直接显示（导出的是相对路径，点不开），故不导出图片
         $rows = $query->orderByDesc('check_date')->orderByDesc('id')->get()
             ->map(function ($c) {
-                $images = array_map(fn ($n) => "/api/safety-checks/image?name={$n}", $c->images ?? []);
-
                 return [
                     $c->check_date?->format('Y-m-d'),
                     implode('、', $c->inspectorNames()),
                     $c->remark,
                     $c->rectify_measure,
                     $c->rectifyLabel(),
-                    implode('、', $images),
                 ];
             })->all();
 
         $roomNo = $request->input('room_no') ?: '房间';
-        $headers = ['检查日期', '检查人员', '隐患问题描述', '整改措施', '状态', '图片'];
+        $headers = ['检查日期', '检查人员', '隐患问题描述', '整改措施', '状态'];
 
         return $this->xlsxDownload($roomNo.'历史检查', $headers, $rows);
     }

@@ -152,6 +152,8 @@ class RoomSafetyAndPublicOrderTest extends TestCase
         $this->assertSame('检查日期', $rows[1]['B']);
         $this->assertSame('检查人员', $rows[1]['C']);
         $this->assertSame('整改措施', $rows[1]['E']);
+        $this->assertSame('状态', $rows[1]['F']);
+        $this->assertArrayNotHasKey('G', $rows[1]); // 图片列已移除（Excel 显示不出来）
         $this->assertCount(3, $rows); // 表头 + 2 条
         $joined = implode('|', array_map(fn ($r) => implode(',', $r), $rows));
         $this->assertStringContainsString('房间A记录', $joined);
