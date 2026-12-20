@@ -6,7 +6,7 @@ export const useAuthStore = defineStore('auth', {
     state: () => ({
         user: null,
         loaded: false,
-        // 侧边栏菜单数字角标（住宿办理/房卡借售/报修管理），来自 /api/me，完成待办后可刷新
+        // 侧边栏菜单数字角标（住宿办理/房卡借售/设施报修），来自 /api/me，完成待办后可刷新
         pendingCounts: {},
     }),
     getters: {

@@ -12,61 +12,35 @@ export const DISABLED_MENU_KEYS = [
 export const isMenuDisabled = (key) => DISABLED_MENU_KEYS.includes(key);
 
 /**
- * 侧边栏菜单结构（与原型 app.js MENU 一致）。
- * key = 后端 menus.key；分组仅作展示，可见性按子项权限过滤，空组隐藏。
+ * 侧边栏菜单结构（全部平铺为一级项，无分组折叠）。
+ * key = 后端 menus.key；展示 label 以 menus 表为准（metaOf 覆盖），此处为回退值。
+ * 可见性按 key 权限过滤：单项看自身 key，暂不开放的模块（DISABLED_MENU_KEYS）一并隐藏。
  */
 export const MENU_TREE = [
     { key: 'dashboard', label: '工作台', icon: 'dashboard' },
     { key: 'user', label: '用户管理', icon: 'users' },
-    {
-        label: '考勤管理', icon: 'clock', children: [
-            { key: 'attendance', label: '考勤统计', icon: 'clock' },
-            { key: 'shift', label: '班次管理', icon: 'shift' },
-        ],
-    },
-    {
-        label: '值班管理', icon: 'duty', children: [
-            { key: 'schedule', label: '排班日历', icon: 'schedule' },
-            { key: 'visitor', label: '人员来访', icon: 'users' },
-            { key: 'work-record', label: '工作记录', icon: 'list' },
-        ],
-    },
-    {
-        label: '请假管理', icon: 'leave', children: [
-            { key: 'leave', label: '请假列表', icon: 'leave' },
-            { key: 'leavebalance', label: '假勤管理', icon: 'calendar' },
-        ],
-    },
-    {
-        label: '宿舍管理', icon: 'home', children: [
-            { key: 'room', label: '房源管理', icon: 'bed' },
-            { key: 'accommodation', label: '住宿办理', icon: 'home' },
-            { key: 'card', label: '房卡借售', icon: 'card' },
-        ],
-    },
-    { key: 'repair', label: '报修管理', icon: 'tool' },
-    {
-        label: '安全管理', icon: 'shield', children: [
-            { key: 'safety', label: '入室安全检查', icon: 'shield' },
-            { key: 'public-order', label: '公共秩序', icon: 'shield' },
-            { key: 'volunteer', label: '消防志愿服务', icon: 'users' },
-            { key: 'training', label: '消防培训', icon: 'list' },
-        ],
-    },
-    {
-        label: '物资管理', icon: 'box', children: [
-            { key: 'material', label: '物资列表', icon: 'box' },
-            { key: 'inbound', label: '入库管理', icon: 'download' },
-            { key: 'outbound', label: '出库管理', icon: 'upload' },
-        ],
-    },
-    {
-        label: '考核管理', icon: 'list', children: [
-            { key: 'assess', label: '月度考核', icon: 'list' },
-            { key: 'assess-appeal', label: '考核申诉', icon: 'edit' },
-            { key: 'peer-review', label: '同行评议', icon: 'users' },
-        ],
-    },
+    { key: 'attendance', label: '考勤统计', icon: 'clock' },
+    { key: 'shift', label: '班次管理', icon: 'shift' },
+    { key: 'schedule', label: '值班日历', icon: 'schedule' },
+    { key: 'visitor', label: '人员来访', icon: 'users' },
+    { key: 'work-record', label: '工作记录', icon: 'list' },
+    { key: 'leave', label: '请假列表', icon: 'leave' },
+    { key: 'leavebalance', label: '假勤管理', icon: 'calendar' },
+    { key: 'room', label: '房源管理', icon: 'bed' },
+    { key: 'accommodation', label: '住宿办理', icon: 'home' },
+    { key: 'card', label: '房卡借售', icon: 'card' },
+    { key: 'repair', label: '设施报修', icon: 'tool' },
+    { key: 'safety', label: '入室安全检查', icon: 'shield' },
+    { key: 'public-order', label: '公共秩序', icon: 'shield' },
+    { key: 'volunteer', label: '消防志愿服务', icon: 'users' },
+    { key: 'training', label: '消防培训', icon: 'list' },
+    { key: 'material', label: '物资列表', icon: 'box' },
+    { key: 'inbound', label: '入库管理', icon: 'download' },
+    { key: 'outbound', label: '出库管理', icon: 'upload' },
+    // 考核管理三项暂不开放（DISABLED_MENU_KEYS），平铺后仍自动隐藏
+    { key: 'assess', label: '月度考核', icon: 'list' },
+    { key: 'assess-appeal', label: '考核申诉', icon: 'edit' },
+    { key: 'peer-review', label: '同行评议', icon: 'users' },
     { key: 'notice', label: '通知公告', icon: 'bell' },
     { key: 'work', label: '工作管理', icon: 'chart' },
 ];
@@ -80,7 +54,7 @@ export const PERMISSION_OPTIONS = [
     { label: '用户管理', keys: ['user'] },
     { label: '考勤统计', keys: ['attendance'] },
     { label: '班次管理', keys: ['shift'] },
-    { label: '排班日历', keys: ['schedule'] },
+    { label: '值班日历', keys: ['schedule'] },
     { label: '人员来访', keys: ['visitor'] },
     { label: '工作记录', keys: ['work-record'] },
     { label: '请假列表', keys: ['leave'] },
@@ -88,7 +62,7 @@ export const PERMISSION_OPTIONS = [
     { label: '房源管理', keys: ['room'] },
     { label: '住宿办理', keys: ['accommodation'] },
     { label: '房卡借售', keys: ['card'] },
-    { label: '报修管理', keys: ['repair'] },
+    { label: '设施报修', keys: ['repair'] },
     { label: '入室安全检查', keys: ['safety'] },
     { label: '公共秩序', keys: ['public-order'] },
     { label: '消防志愿服务', keys: ['volunteer'] },

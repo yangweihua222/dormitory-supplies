@@ -162,7 +162,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/room-cards/{roomCard}', [RoomCardController::class, 'update'])->middleware('menu:card');
     Route::delete('/room-cards/{roomCard}', [RoomCardController::class, 'destroy'])->middleware('menu:card');
 
-    // 报修管理（需勾选「报修管理」菜单权限；需求 §6）
+    // 设施报修（需勾选「设施报修」菜单权限；需求 §6）
     Route::get('/repairs', [RepairController::class, 'index'])->middleware('menu:repair');
     Route::get('/repairs/options', [RepairController::class, 'options']); // 字典：登录即可
     Route::get('/repairs/export', [RepairController::class, 'export'])->middleware('menu:repair');

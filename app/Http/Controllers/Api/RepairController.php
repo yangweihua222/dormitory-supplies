@@ -21,7 +21,7 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
- * 报修管理（需求 §6）
+ * 设施报修（需求 §6）
  * 联动（§1.1 / §六）：新增或编辑报修填写「跟修人」→ 自动生成维修待办；
  * 该待办完成后 → 联动本表「维修情况」置「已完成」（见 Todo 模型 updated 事件）。
  */
@@ -252,7 +252,7 @@ class RepairController extends Controller
         }
         $sheet->getColumnDimension('F')->setWidth(32); // 问题描述列（加序号后由 E 移到 F）
 
-        $filename = '报修管理导出_'.now()->format('Ymd_His').'.xlsx';
+        $filename = '设施报修导出_'.now()->format('Ymd_His').'.xlsx';
         ob_start();
         (new Xlsx($spreadsheet))->save('php://output');
         $content = ob_get_clean();

@@ -64,7 +64,7 @@ class AuthController extends Controller
             // 报修模块字段级权限（需求 §6：维修情况仅管理员与维修负责人可改）
             'can_edit_repair_status' => $user->canEditRepairStatus(),
             'is_repair_follower' => $user->isRepairFollower(),
-            // 侧边栏菜单数字角标：住宿办理/房卡借售/报修管理未完成待办数（登录后全局可见）
+            // 侧边栏菜单数字角标：住宿办理/房卡借售/设施报修未完成待办数（登录后全局可见）
             'pending_counts' => MenuBadgeService::counts($user),
             'menus' => $menus->map(fn ($m) => [
                 'key' => $m->key,

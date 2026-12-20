@@ -182,7 +182,7 @@ class PersonalCenterController extends Controller
                 ->where('report_date', '<', $today->copy()->addDay()->toDateString())->count();
             $completed = Schema::hasColumn('repairs', 'completed_at')
                 ? \App\Models\Repair::where('completed_by', $user->id)->whereBetween('completed_at', [$monthStart, $end])->count() : 0;
-            $modules[] = ['key' => 'repair', 'label' => '报修管理', 'metrics' => [$metric('followed', '本月跟修', $followed), $metric('completed', '本月完成', $completed)]];
+            $modules[] = ['key' => 'repair', 'label' => '设施报修', 'metrics' => [$metric('followed', '本月跟修', $followed), $metric('completed', '本月完成', $completed)]];
             if (Schema::hasColumn('repairs', 'completed_at')) {
                 foreach (\App\Models\Repair::where('completed_by', $user->id)->whereBetween('completed_at', [$monthStart, $end])
                     ->orderByDesc('completed_at')->limit(5)->get() as $row) {
