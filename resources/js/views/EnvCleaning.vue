@@ -35,9 +35,6 @@
         <el-table-column label="开始时间" min-width="150">
           <template #default="{ row }"><span>{{ formatTime(row.start_at) }}</span></template>
         </el-table-column>
-        <el-table-column label="区域/楼层" min-width="120">
-          <template #default="{ row }"><span>{{ row.area || row.floor || '—' }}</span></template>
-        </el-table-column>
         <el-table-column label="房间数" min-width="90">
           <template #default="{ row }"><span>{{ row.room_count ?? '—' }}</span></template>
         </el-table-column>
