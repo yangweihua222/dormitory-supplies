@@ -5,16 +5,6 @@
       <el-tab-pane v-for="t in types" :key="t.value" :label="t.label" :name="t.value" />
     </el-tabs>
 
-    <!-- 窗帘清洗进度（全院总量参考） -->
-    <div v-if="activeTab === 'curtain'" class="ec-progress">
-      <span>累计清洗进度：</span>
-      <span>房间 {{ progress.rooms }} / {{ totals.rooms }} 间</span>
-      <el-progress :percentage="pct(progress.rooms, totals.rooms)" :stroke-width="12" style="width:160px" />
-      <span style="margin-left:12px">床帘 {{ progress.curtains }} / {{ totals.curtains }} 个</span>
-      <el-progress :percentage="pct(progress.curtains, totals.curtains)" :stroke-width="12" style="width:160px" />
-      <span class="muted">（累计按已完成记录统计）</span>
-    </div>
-
     <!-- 搜索条 -->
     <div class="qt-filter-bar">
       <div class="qt-filter">
@@ -88,15 +78,6 @@
     <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? '编辑环境卫生' : '环境卫生登记'"
       width="640px" :close-on-click-modal="false" destroy-on-close>
       <el-form ref="formRef" class="ec-form" :model="form" :rules="rules" label-width="110px" label-position="left">
-        <el-form-item label="类型" prop="type">
-          <el-radio-group v-model="form.type" :disabled="dialog.isEdit" @change="onTypeChange">
-            <el-radio v-for="t in types" :key="t.value" :value="t.value">{{ t.label }}</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="开始时间">
-          <el-input :model-value="dialog.isEdit ? formatTime(form.start_at) : '保存时自动取系统时间'" disabled />
-        </el-form-item>
-
         <!-- 环境消杀 -->
         <el-form-item v-if="form.type === 'disinfect'" label="消杀区域" prop="area">
           <el-input v-model.trim="form.area" placeholder="如：1号楼三层、食堂后厨" />
@@ -106,11 +87,9 @@
         <template v-if="form.type === 'curtain'">
           <el-form-item label="清洗房间数" prop="room_count">
             <el-input-number v-model="form.room_count" :min="0" :max="9999" controls-position="right" style="width:180px" />
-            <span class="ec-hint">全院共 {{ totals.rooms }} 间</span>
           </el-form-item>
           <el-form-item label="清洗床帘数" prop="curtain_count">
             <el-input-number v-model="form.curtain_count" :min="0" :max="9999" controls-position="right" style="width:180px" />
-            <span class="ec-hint">全院共 {{ totals.curtains }} 个</span>
           </el-form-item>
           <el-form-item label="安装时间" prop="install_at">
             <el-date-picker v-model="form.install_at" type="date" value-format="YYYY-MM-DD" placeholder="选填" style="width:180px" />
@@ -164,8 +143,6 @@ import { envCleaningApi } from '../api/envCleaning';
 
 const types = ref([]);
 const statuses = ref([]);
-const totals = reactive({ rooms: 400, curtains: 800 });
-const progress = reactive({ rooms: 0, curtains: 0 });
 const rows = ref([]);
 const total = ref(0);
 const loading = ref(false);
@@ -175,7 +152,6 @@ const activeTab = ref('all');
 const query = reactive({ type: '', status: '', date: '', keyword: '', page: 1, pageSize: 10 });
 
 function formatTime(v) { return v ? dayjs(v).format('YYYY-MM-DD HH:mm:ss') : '—'; }
-function pct(part, whole) { return whole ? Math.min(100, Math.round((part / whole) * 100)) : 0; }
 
 async function load(page = 1) {
     query.page = page;
@@ -188,17 +164,9 @@ async function load(page = 1) {
         loading.value = false;
     }
 }
-async function loadProgress() {
-    // 累计已完成（done）的窗帘清洗记录求和，作为进度分母参考
-    const res = await envCleaningApi.list({ type: 'curtain', status: 'done', pageSize: 10000 });
-    const list = res.data.list || [];
-    progress.rooms = list.reduce((s, r) => s + (Number(r.room_count) || 0), 0);
-    progress.curtains = list.reduce((s, r) => s + (Number(r.curtain_count) || 0), 0);
-}
 function onTabChange(name) {
     query.type = name === 'all' ? '' : name;
     load(1);
-    if (name === 'curtain') loadProgress();
 }
 function search() { load(1); }
 function reset() {
@@ -254,11 +222,6 @@ function resetForm(type = 'disinfect') {
         install_at: '', floor: '', status: 'pending', remark: '',
     });
 }
-function onTypeChange() {
-    // 切换类型时清空其他类型专用字段，避免脏数据
-    form.area = ''; form.room_count = 0; form.curtain_count = 0;
-    form.install_at = ''; form.floor = '';
-}
 function openCreate() {
     resetForm(activeTab.value === 'all' ? 'disinfect' : activeTab.value);
     dialog.isEdit = false; dialog.editId = null; dialog.visible = true;
@@ -290,7 +253,6 @@ async function onSubmit() {
         }
         dialog.visible = false;
         load(1);
-        if (activeTab.value === 'curtain') loadProgress();
     } finally {
         dialog.saving = false;
     }
@@ -302,7 +264,6 @@ async function onDelete(row) {
         await envCleaningApi.destroy(row.id);
         ElMessage.success('已删除');
         load();
-        if (activeTab.value === 'curtain') loadProgress();
     } catch { /* 用户取消 */ }
 }
 
@@ -313,18 +274,11 @@ onMounted(async () => {
     const opt = await envCleaningApi.options();
     types.value = opt.data.types || [];
     statuses.value = opt.data.statuses || [];
-    if (opt.data.totals) {
-        totals.rooms = opt.data.totals.rooms ?? totals.rooms;
-        totals.curtains = opt.data.totals.curtains ?? totals.curtains;
-    }
     load();
 });
 </script>
 
 <style scoped>
-.ec-tabs { margin-bottom: 4px; }
-.ec-progress { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; background: #f6f8fa; border-radius: 4px; padding: 8px 12px; margin-bottom: 12px; font-size: 12px; }
-.ec-hint { font-size: 12px; color: var(--text-muted); margin-left: 10px; }
+.ec-tabs { margin-bottom: 12px; }
 .row-actions { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; white-space: nowrap; }
-.muted { color: var(--text-muted); }
 </style>
