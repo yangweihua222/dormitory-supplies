@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\FireTrainingController;
 use App\Http\Controllers\Api\FireVolunteerController;
 use App\Http\Controllers\Api\LeaveBalanceController;
 use App\Http\Controllers\Api\LeaveController;
+use App\Http\Controllers\Api\LostFoundController;
 use App\Http\Controllers\Api\MemoController;
 use App\Http\Controllers\Api\MenuController;
 use App\Http\Controllers\Api\NoticeController;
@@ -168,6 +169,16 @@ Route::middleware('auth')->group(function () {
     Route::post('/repairs', [RepairController::class, 'store'])->middleware('menu:repair');
     Route::put('/repairs/{repair}', [RepairController::class, 'update'])->middleware('menu:repair');
     Route::delete('/repairs/{repair}', [RepairController::class, 'destroy'])->middleware('menu:repair');
+
+    // 失物招领（需勾选「失物招领」菜单权限；拾获/挂失登记，图片复用 Attachment）
+    Route::get('/lost-founds', [LostFoundController::class, 'index'])->middleware('menu:lost-found');
+    Route::get('/lost-founds/options', [LostFoundController::class, 'options']);
+    Route::get('/lost-founds/export', [LostFoundController::class, 'export'])->middleware('menu:lost-found');
+    Route::post('/lost-founds/upload', [LostFoundController::class, 'upload'])->middleware('menu:lost-found');
+    Route::get('/lost-founds/image', [LostFoundController::class, 'image'])->middleware('menu:lost-found');
+    Route::post('/lost-founds', [LostFoundController::class, 'store'])->middleware('menu:lost-found');
+    Route::put('/lost-founds/{lostFound}', [LostFoundController::class, 'update'])->middleware('menu:lost-found');
+    Route::delete('/lost-founds/{lostFound}', [LostFoundController::class, 'destroy'])->middleware('menu:lost-found');
 
     // 安全管理 · 检查列表（需求 §7.1，含前 7 个子类；原型无导入/模板，P3 提供导出）
     Route::get('/safety-checks', [SafetyCheckController::class, 'index'])->middleware('menu:safety');

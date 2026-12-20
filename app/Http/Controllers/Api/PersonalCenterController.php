@@ -198,7 +198,6 @@ class PersonalCenterController extends Controller
         usort($recent, fn ($a, $b) => ($b['occurred_at'] ?? '') <=> ($a['occurred_at'] ?? ''));
 
         // 个人中心固定五项工作量（本月、仅本人）。口径独立于 hasMenu 权限，个人中心只统计本人实际做的事。
-        // 失物招领暂无数据表/模型（占位菜单），固定计 0，待该功能上线后接真数据。
         $statistics = [
             $metric('work-record', '工作记录', \App\Models\WorkRecord::where('created_by', $user->id)
                 ->whereBetween('created_at', [$monthStart, $end])->count()),
@@ -210,7 +209,9 @@ class PersonalCenterController extends Controller
             $metric('repair', '设施报修', Schema::hasColumn('repairs', 'completed_at')
                 ? \App\Models\Repair::where('completed_by', $user->id)
                     ->whereBetween('completed_at', [$monthStart, $end])->count() : 0),
-            $metric('lost-found', '失物招领', 0),
+            $metric('lost-found', '失物招领', Schema::hasTable('lost_founds')
+                ? \App\Models\LostFound::where('reporter_id', $user->id)
+                    ->whereBetween('created_at', [$monthStart, $end])->count() : 0),
         ];
 
         return ['modules' => $modules, 'statistics' => $statistics, 'recent' => array_slice($recent, 0, 8)];
