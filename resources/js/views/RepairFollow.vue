@@ -89,7 +89,7 @@
             <el-input v-model.trim="form.maintain_unit" placeholder="选填" />
           </el-form-item>
           <el-form-item label="维护费用" prop="maintain_cost">
-            <el-input-number v-model="form.maintain_cost" :min="0" :precision="2" :controls="false" placeholder="选填" style="width:100%" />
+            <el-input-number v-model="form.maintain_cost" :min="0" :precision="2" :controls="false" align="left" placeholder="选填" style="width:100%" />
           </el-form-item>
         </template>
         <template v-if="form.type === 'facility'">
