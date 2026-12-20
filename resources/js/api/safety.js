@@ -6,6 +6,7 @@ export const safetyApi = {
     options: () => http.get('/safety-checks/options'),
     // 入室安全检查：按房间维度查记录 / 单条详情
     roomChecks: (params) => http.get('/room-safety/checks', { params }),
+    roomChecksExport: (params) => http.get('/room-safety/checks/export', { params, responseType: 'blob', timeout: 60000 }),
     roomShow: (id) => http.get(`/room-safety/checks/${id}`),
     store: (data) => http.post('/safety-checks', data),
     update: (id, data) => http.put(`/safety-checks/${id}`, data),

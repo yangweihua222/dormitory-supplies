@@ -179,6 +179,7 @@ Route::middleware('auth')->group(function () {
 
     // 安全管理 · 入室安全检查（复用 safety_checks 表，按房间维度查检查记录）
     Route::get('/room-safety/checks', [SafetyCheckController::class, 'roomChecks'])->middleware('menu:safety');
+    Route::get('/room-safety/checks/export', [SafetyCheckController::class, 'roomChecksExport'])->middleware('menu:safety');
     Route::get('/room-safety/checks/{safetyCheck}', [SafetyCheckController::class, 'roomShow'])->middleware('menu:safety');
     Route::get('/room-safety/options', [SafetyCheckController::class, 'options']);
     // 房间网图（入室安全检查用，与房源网格同一数据，权限挂 menu:safety）

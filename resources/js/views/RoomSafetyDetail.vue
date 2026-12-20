@@ -105,6 +105,7 @@
         </el-select>
       </div>
       <el-button type="primary" @click="loadChecks"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
+      <el-button :loading="exporting" @click="onExportChecks"><QtIcon name="download" :size="13" />&nbsp;导出</el-button>
     </div>
     <div class="qt-table-wrap rs-history-table">
       <el-table :data="checkRows" size="small" v-loading="checkLoading" style="width:100%">
@@ -271,6 +272,7 @@ const checkQuery = reactive({ date: '', rectify: '', page: 1, pageSize: 10 });
 const checkRows = ref([]);
 const checkTotal = ref(0);
 const checkLoading = ref(false);
+const exporting = ref(false);
 const historyDialog = reactive({ visible: false });
 
 function openHistory() {
@@ -291,6 +293,35 @@ async function loadChecks() {
     checkTotal.value = res.data?.total || 0;
   } finally {
     checkLoading.value = false;
+  }
+}
+
+/** 历史检查导出：按当前房间 + 当前筛选条件，导出全部记录（不分页） */
+async function onExportChecks() {
+  exporting.value = true;
+  try {
+    const params = { room_id: bedsInfo.room_id, room_no: bedsInfo.room_no };
+    if (checkQuery.date) params.date = checkQuery.date;
+    if (checkQuery.rectify) params.rectify = checkQuery.rectify;
+    const res = await safetyApi.roomChecksExport(params);
+    const blob = res.data instanceof Blob ? res.data : new Blob([res]);
+    const disposition = res.headers?.['content-disposition'] || '';
+    const m = disposition.match(/filename\*=UTF-8''([^;]+)/);
+    let name = `${bedsInfo.room_no || '房间'}历史检查.xlsx`;
+    if (m) { try { name = decodeURIComponent(m[1]); } catch { /* keep fallback */ } }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    ElMessage.success('导出成功');
+  } catch {
+    ElMessage.error('导出失败，请重试');
+  } finally {
+    exporting.value = false;
   }
 }
 

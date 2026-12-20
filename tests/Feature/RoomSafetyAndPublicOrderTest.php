@@ -115,6 +115,61 @@ class RoomSafetyAndPublicOrderTest extends TestCase
         $this->assertSame('已整改', $list->json('data.list.0.rectify_label'));
     }
 
+    public function test_room_checks_export_returns_xlsx_and_respects_room_and_filters(): void
+    {
+        $admin = $this->adminUser();
+        $room = $this->room();
+        $other = $this->room();
+        // 目标房间：1 条已整改 + 1 条未整改；另一房间：1 条（不应被导出）
+        SafetyCheck::create([
+            'category' => 'dorm_fire', 'check_date' => '2026-12-16', 'room_id' => $room->id,
+            'inspector_ids' => [$admin->id], 'result' => 'abnormal', 'rectify' => 'done',
+            'rectify_measure' => '已清理', 'remark' => '房间A记录',
+        ]);
+        SafetyCheck::create([
+            'category' => 'dorm_fire', 'check_date' => '2026-12-15', 'room_id' => $room->id,
+            'inspector_ids' => [$admin->id], 'result' => 'abnormal', 'rectify' => 'pending',
+            'remark' => '房间A待整改',
+        ]);
+        SafetyCheck::create([
+            'category' => 'dorm_fire', 'check_date' => '2026-12-16', 'room_id' => $other->id,
+            'inspector_ids' => [$admin->id], 'result' => 'abnormal', 'rectify' => 'done',
+            'remark' => '房间B记录',
+        ]);
+
+        // 导出接口返回 xlsx 下载响应
+        $res = $this->actingAs($admin)->get("/api/room-safety/checks/export?room_id={$room->id}&room_no=A301");
+        $res->assertOk();
+        $this->assertStringContainsString('spreadsheetml.sheet', $res->headers->get('Content-Type'));
+        $this->assertStringContainsString('attachment', $res->headers->get('Content-Disposition'));
+
+        // 解析 xlsx：应含目标房间 2 条，不含另一房间；表头与表格一致
+        $tmp = tempnam(sys_get_temp_dir(), 'xlsx').'.xlsx';
+        file_put_contents($tmp, $res->getContent());
+        $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmp);
+        $rows = $book->getActiveSheet()->toArray(null, true, true, true);
+        $this->assertSame('序号', $rows[1]['A']);
+        $this->assertSame('检查日期', $rows[1]['B']);
+        $this->assertSame('检查人员', $rows[1]['C']);
+        $this->assertSame('整改措施', $rows[1]['E']);
+        $this->assertCount(3, $rows); // 表头 + 2 条
+        $joined = implode('|', array_map(fn ($r) => implode(',', $r), $rows));
+        $this->assertStringContainsString('房间A记录', $joined);
+        $this->assertStringNotContainsString('房间B记录', $joined);
+
+        // rectify 筛选：只导未整改那 1 条
+        $pending = $this->actingAs($admin)->get("/api/room-safety/checks/export?room_id={$room->id}&rectify=pending");
+        $pending->assertOk();
+        $ptmp = tempnam(sys_get_temp_dir(), 'xlsx').'.xlsx';
+        file_put_contents($ptmp, $pending->getContent());
+        $pbook = \PhpOffice\PhpSpreadsheet\IOFactory::load($ptmp);
+        $prows = $pbook->getActiveSheet()->toArray(null, true, true, true);
+        $this->assertCount(2, $prows); // 表头 + 1 条
+        $pjoined = implode('|', array_map(fn ($r) => implode(',', $r), $prows));
+        $this->assertStringContainsString('房间A待整改', $pjoined);
+        $this->assertStringNotContainsString('房间A记录', $pjoined);
+    }
+
     // ---------- 公共秩序 ----------
 
     public function test_public_order_scheduled_command_creates_today_without_login(): void

@@ -191,6 +191,47 @@ class SafetyCheckController extends Controller
         return $this->ok($this->toRow($safetyCheck->load('room')));
     }
 
+    /**
+     * GET /api/room-safety/checks/export 入室安全检查：历史检查导出。
+     * 复用 roomChecks 的筛选口径（房间 + 日期 + 整改状态），导出当前筛选下的全部记录（不分页），
+     * 列与历史检查表格一致；序号由 xlsxDownload 自动补。
+     */
+    public function roomChecksExport(Request $request)
+    {
+        $query = SafetyCheck::query()
+            ->where('category', SafetyCategory::DORM_FIRE->value)
+            ->with('room');
+
+        if ($roomId = $request->input('room_id')) {
+            $query->where('room_id', $roomId);
+        }
+        if ($rectify = $request->input('rectify')) {
+            $query->where('rectify', $rectify);
+        }
+        if ($date = $request->input('date')) {
+            $query->whereDate('check_date', $date);
+        }
+
+        $rows = $query->orderByDesc('check_date')->orderByDesc('id')->get()
+            ->map(function ($c) {
+                $images = array_map(fn ($n) => "/api/safety-checks/image?name={$n}", $c->images ?? []);
+
+                return [
+                    $c->check_date?->format('Y-m-d'),
+                    implode('、', $c->inspectorNames()),
+                    $c->remark,
+                    $c->rectify_measure,
+                    $c->rectifyLabel(),
+                    implode('、', $images),
+                ];
+            })->all();
+
+        $roomNo = $request->input('room_no') ?: '房间';
+        $headers = ['检查日期', '检查人员', '隐患问题描述', '整改措施', '状态', '图片'];
+
+        return $this->xlsxDownload($roomNo.'历史检查', $headers, $rows);
+    }
+
     /** POST /api/safety-checks 新增 */
     public function store(Request $request): JsonResponse
     {
