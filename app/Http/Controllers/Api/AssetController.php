@@ -129,10 +129,13 @@ class AssetController extends Controller
     /** GET /api/assets/export 导出 xlsx（跟随当前筛选，按状态给出对应列） */
     public function export(Request $request)
     {
+        $status = $request->input('status', '');
         $query = Asset::query();
         $this->applyFilters($query, $request);
-        $rows = $query->orderBy('location')->orderByDesc('id')->get()->map(fn ($a) => $this->exportRow($a))->all();
-        $headers = $this->exportHeaders($request->input('status', ''));
+        $inUseView = $status === AssetStatus::IN_USE->value;
+        $rows = $query->orderBy('location')->orderByDesc('id')->get()
+            ->map(fn ($a) => $this->exportRow($a, $inUseView))->all();
+        $headers = $this->exportHeaders($status);
 
         return $this->xlsxDownload('资产台账导出', $headers, $rows);
     }
@@ -307,9 +310,9 @@ class AssetController extends Controller
         return ['资产编号', '资产名称', '规格型号', '单价', '购置年限', '报废原因', '备注'];
     }
 
-    private function exportRow(Asset $a): array
+    private function exportRow(Asset $a, bool $inUseView = false): array
     {
-        if ($a->status === AssetStatus::IN_USE) {
+        if ($inUseView && $a->status === AssetStatus::IN_USE) {
             return [
                 $a->location ?? '', $a->asset_name, $a->asset_no ?? '', $a->purchase_date ?? '',
                 $a->use_status ?? '', $a->manager ?? '', $a->remark ?? '',

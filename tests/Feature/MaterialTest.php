@@ -66,6 +66,26 @@ class MaterialTest extends TestCase
         $this->assertSame('桌子', $list[0]['asset_name']);
     }
 
+    public function test_index_without_status_returns_all_statuses(): void
+    {
+        $admin = $this->adminWithMenu();
+        Asset::create(['asset_name' => '椅子', 'status' => 'stock']);
+        Asset::create(['asset_name' => '桌子', 'status' => 'in_use', 'location' => '702']);
+        Asset::create(['asset_name' => '柜子', 'status' => 'scrapped']);
+
+        $res = $this->actingAs($admin)->getJson('/api/assets');
+        $res->assertOk()->assertJsonPath('code', 0);
+        $list = $res->json('data.list');
+        $this->assertCount(3, $list);
+        $labels = collect($list)->pluck('status_label')->all();
+        $this->assertContains('库存', $labels);
+        $this->assertContains('在用', $labels);
+        $this->assertContains('报废', $labels);
+
+        $filtered = $this->actingAs($admin)->getJson('/api/assets?status=scrapped');
+        $this->assertCount(1, $filtered->json('data.list'));
+    }
+
     public function test_use_and_return_toggle_status(): void
     {
         $admin = $this->adminWithMenu();
@@ -132,6 +152,7 @@ class MaterialTest extends TestCase
         $this->assertSame(1, $data['total_count']);
         $this->assertSame('4500.00', $data['total_price']);
         $this->assertSame('scrapped', $asset->refresh()->status->value);
+        $this->assertSame('useless', $asset->refresh()->scrap_reason->value);
         $this->assertDatabaseHas('scrap_applications', ['applicant' => '刘天骄', 'form_unit' => '国际学院']);
     }
 
@@ -170,6 +191,28 @@ class MaterialTest extends TestCase
         $exp = $this->actingAs($admin)->get('/api/assets/export?status=in_use');
         $exp->assertOk();
         $this->assertStringContainsString('spreadsheetml', $exp->headers->get('Content-Type'));
+    }
+
+    public function test_export_without_status_uses_unified_columns(): void
+    {
+        $admin = $this->adminWithMenu();
+        Asset::create(['asset_name' => '椅子', 'status' => 'stock']);
+        Asset::create(['asset_name' => '桌子', 'status' => 'in_use', 'location' => '702']);
+        Asset::create(['asset_name' => '柜子', 'status' => 'scrapped', 'scrap_reason' => 'over_age']);
+
+        $res = $this->actingAs($admin)->get('/api/assets/export');
+        $res->assertOk();
+        $tmp = tempnam(sys_get_temp_dir(), 'mat-exp').'.xlsx';
+        file_put_contents($tmp, $this->responseBytes($res));
+        $ss = IOFactory::load($tmp);
+        @unlink($tmp);
+
+        $sheet = $ss->getActiveSheet();
+        $this->assertSame('序号', $sheet->getCell('A1')->getValue());
+        $this->assertSame('资产编号', $sheet->getCell('B1')->getValue());
+        $this->assertSame('报废原因', $sheet->getCell('G1')->getValue());
+        $this->assertSame('备注', $sheet->getCell('H1')->getValue());
+        $this->assertSame(4, $sheet->getHighestRow());
     }
 
     public function test_staff_without_menu_is_forbidden(): void

@@ -107,12 +107,19 @@ class ScrapApplicationController extends Controller
         ], $rows);
     }
 
-    /** 明细里带 asset_id 的系统资产 → status 改报废 */
+    /** 明细里带 asset_id 的系统资产 → status 改报废，并回写报废原因 */
     private function syncAssetsScrapped(array $items): void
     {
-        $ids = collect($items)->pluck('asset_id')->filter()->unique()->all();
-        if ($ids) {
-            Asset::whereIn('id', $ids)->update(['status' => AssetStatus::SCRAPPED->value]);
+        foreach ($items as $it) {
+            $id = $it['asset_id'] ?? null;
+            if (! $id) {
+                continue;
+            }
+            $data = ['status' => AssetStatus::SCRAPPED->value];
+            if (! empty($it['scrap_reason'])) {
+                $data['scrap_reason'] = $it['scrap_reason'];
+            }
+            Asset::whereKey($id)->update($data);
         }
     }
 

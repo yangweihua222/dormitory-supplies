@@ -1,13 +1,14 @@
 <template>
   <div class="qt-page">
     <el-tabs v-model="activeTab" class="ec-tabs" @tab-change="onTabChange">
+      <el-tab-pane label="全部资产" name="all" />
       <el-tab-pane label="库存资产" name="stock" />
       <el-tab-pane label="在用资产" name="in_use" />
       <el-tab-pane label="报废资产" name="scrapped" />
       <el-tab-pane label="报废审批单" name="scrap" />
     </el-tabs>
 
-    <!-- ============ 资产三视图（库存 / 在用 / 报废） ============ -->
+    <!-- ============ 资产视图（全部 / 库存 / 在用 / 报废，同一张表按状态筛选） ============ -->
     <template v-if="activeTab !== 'scrap'">
       <div class="qt-filter-bar">
         <template v-if="activeTab === 'in_use'">
@@ -31,6 +32,12 @@
           </div>
         </template>
         <template v-else>
+          <div v-if="activeTab === 'all'" class="qt-filter">
+            <span class="qt-filter-label">状态</span>
+            <el-select v-model="query.status" placeholder="全部状态" clearable style="width:130px">
+              <el-option v-for="o in statuses" :key="o.value" :label="o.label" :value="o.value" />
+            </el-select>
+          </div>
           <div class="qt-filter">
             <span class="qt-filter-label">资产编号</span>
             <el-input v-model.trim="query.asset_no" placeholder="编号" clearable style="width:150px" @keyup.enter="search" />
@@ -87,6 +94,11 @@
         <!-- 库存 / 报废：逐件平铺列表（与在用一致，一行一件） -->
         <el-table v-else :data="rows" v-loading="loading" style="width:100%" row-key="id">
           <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
+          <el-table-column v-if="activeTab === 'all'" label="状态" width="100">
+            <template #default="{ row }">
+              <el-tag :type="row.status_tag || 'info'" size="small">{{ row.status_label || '—' }}</el-tag>
+            </template>
+          </el-table-column>
           <el-table-column prop="asset_no" label="资产编号" min-width="130">
             <template #default="{ row }">{{ row.asset_no || '—' }}</template>
           </el-table-column>
@@ -102,7 +114,7 @@
           <el-table-column prop="purchase_date" label="购置年限" width="110">
             <template #default="{ row }">{{ row.purchase_date || '—' }}</template>
           </el-table-column>
-          <el-table-column v-if="activeTab === 'scrapped'" label="报废原因" min-width="120">
+          <el-table-column v-if="activeTab === 'scrapped' || activeTab === 'all'" label="报废原因" min-width="120">
             <template #default="{ row }">{{ reasonLabel(row.scrap_reason) }}</template>
           </el-table-column>
           <el-table-column prop="remark" label="备注" min-width="130" show-overflow-tooltip>
@@ -117,7 +129,7 @@
               </div>
             </template>
           </el-table-column>
-          <template #empty><el-empty :description="activeTab === 'stock' ? '暂无库存资产' : '暂无报废资产'" /></template>
+          <template #empty><el-empty :description="activeTab === 'stock' ? '暂无库存资产' : activeTab === 'all' ? '暂无资产' : '暂无报废资产'" /></template>
         </el-table>
 
         <div style="display:flex;justify-content:flex-end;margin-top:14px;">
@@ -367,8 +379,8 @@ import { materialApi } from '../api/material';
 import { roomApi } from '../api/room';
 import http from '../api';
 
-const ACTIVE = { STOCK: 'stock', IN_USE: 'in_use', SCRAPPED: 'scrapped' };
-const activeTab = ref(ACTIVE.STOCK);
+const ACTIVE = { ALL: 'all', STOCK: 'stock', IN_USE: 'in_use', SCRAPPED: 'scrapped' };
+const activeTab = ref(ACTIVE.ALL);
 const statuses = ref([]);
 const furnitureTypes = ref([]);
 const useStatuses = ref([]);
@@ -382,16 +394,17 @@ const total = ref(0);
 const loading = ref(false);
 const exporting = ref(false);
 const query = reactive({
-    status: ACTIVE.STOCK, location: '', asset_name: '', asset_no: '', use_status: '', manager: '',
+    status: '', location: '', asset_name: '', asset_no: '', use_status: '', manager: '',
     page: 1, pageSize: 10,
 });
 
 function emptyQuery() {
-    return { status: activeTab.value, location: '', asset_name: '', asset_no: '', use_status: '', manager: '', page: 1, pageSize: 10 };
+    return { status: '', location: '', asset_name: '', asset_no: '', use_status: '', manager: '', page: 1, pageSize: 10 };
 }
 
 async function load(page = 1) {
-    query.status = activeTab.value;
+    // 全部资产视图：status 为空即不过滤，下拉可用于按状态筛选；其余 Tab 固定各自状态
+    if (activeTab.value !== ACTIVE.ALL) query.status = activeTab.value;
     query.page = page;
     loading.value = true;
     try {
@@ -416,7 +429,7 @@ function reasonLabel(code) { return scrapReasons.value.find((o) => o.value === c
 async function onExport() {
     exporting.value = true;
     try {
-        const params = { status: activeTab.value };
+        const params = { status: activeTab.value === ACTIVE.ALL ? (query.status || '') : activeTab.value };
         if (activeTab.value === ACTIVE.IN_USE) {
             if (query.location) params.location = query.location;
             if (query.asset_name) params.asset_name = query.asset_name;
