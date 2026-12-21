@@ -273,7 +273,6 @@ const rules = {
     happened_at: [{ required: true, message: '请选择日期', trigger: 'change' }],
     room_id: [{ required: true, message: '请选择房间号', trigger: 'change' }],
     student_no: [{ required: true, message: '请填写学号', trigger: 'blur' }],
-    contact: [{ required: true, message: '请填写联系方式', trigger: 'blur' }],
     total_card: [{ required: true, message: '请选择房间总卡', trigger: 'change' }],
     name: [{ required: true, message: '请填写借卡人姓名', trigger: 'blur' }],
     pay_method: [{ required: true, message: '请选择支付方式', trigger: 'change' }],

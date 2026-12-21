@@ -288,11 +288,11 @@ class RoomCardController extends Controller
             'borrow' => $common + [
                 'total_card' => ['required', 'string', 'max:50'],
                 'name' => ['required', 'string', 'max:50'],
-                'contact' => ['required', 'string', 'max:50'],
+                'contact' => ['nullable', 'string', 'max:50'],
                 'is_returned' => ['required', 'boolean'],
             ],
             'resell' => $common + [
-                'contact' => ['required', 'string', 'max:50'],
+                'contact' => ['nullable', 'string', 'max:50'],
                 'pay_method' => ['required', 'in:alipay,wechat'],
                 'quantity' => ['required', 'integer', 'min:1'],
             ],
@@ -313,7 +313,6 @@ class RoomCardController extends Controller
             'student_no.required' => '请填写学号',
             'total_card.required' => '请选择房间总卡',
             'name.required' => '请填写借卡人姓名',
-            'contact.required' => '请填写联系方式',
             'is_returned.required' => '请选择房卡交回情况',
             'pay_method.required' => '请选择支付方式',
             'quantity.required' => '请填写数量',

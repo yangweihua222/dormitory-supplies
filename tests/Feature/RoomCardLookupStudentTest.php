@@ -104,6 +104,25 @@ class RoomCardLookupStudentTest extends TestCase
             ->assertOk()->assertJsonPath('data', []);
     }
 
+    /** 房卡借售登记的联系方式为选填，未填写也能保存 */
+    public function test_borrow_and_resell_allow_empty_contact(): void
+    {
+        $room = $this->room('1008');
+        $user = $this->grantMenus(User::factory()->create(), 'card');
+        $common = [
+            'happened_at' => '2026-12-22', 'room_id' => $room->id,
+            'student_no' => '2026003', 'contact' => '',
+        ];
+
+        $this->actingAs($user)->postJson('/api/room-cards', $common + [
+            'type' => 'borrow', 'total_card' => '是', 'name' => '赵六', 'is_returned' => false,
+        ])->assertOk()->assertJsonPath('data.contact', null);
+
+        $this->actingAs($user)->postJson('/api/room-cards', $common + [
+            'type' => 'resell', 'pay_method' => 'wechat', 'quantity' => 1,
+        ])->assertOk()->assertJsonPath('data.contact', null);
+    }
+
     /** 已搬出的人不带出 */
     public function test_lookup_student_excludes_moved_out(): void
     {
