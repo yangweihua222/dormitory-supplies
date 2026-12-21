@@ -73,7 +73,7 @@ class VisitorRecordController extends Controller
 
         try {
             $response = Http::withHeaders(['X-API-Key' => $key])
-                ->timeout(30)
+                ->timeout(90)
                 ->attach('file', $file->getContent(), $file->getClientOriginalName())
                 ->post($url);
         } catch (\Throwable $e) {
