@@ -71,17 +71,18 @@
       <div class="qt-card pc-card">
         <div class="pc-title"><QtIcon name="list" :size="16" /> 个人总结 <el-button size="small" type="primary" plain @click="openSummary()">上传</el-button></div>
         <div v-for="s in summaries.slice(0, 3)" :key="s.id" class="summary-row">
-          <div class="summary-name"><QtIcon name="list" :size="15" /><span :title="s.title">{{ s.title }}</span></div>
-          <div class="summary-file"><span>{{ s.attachment?.original_name || '未上传总结文件' }}</span>
-            <span><a v-if="s.attachment_id" class="qt-link" @click="fileAction(s, false)">预览/下载</a><a class="qt-link" @click="openSummary(s)">编辑</a><a class="qt-link danger" @click="removeSummary(s)">删除</a></span>
+          <div class="summary-main">
+            <div class="summary-name"><QtIcon name="list" :size="15" /><span :title="s.title">{{ s.title }}</span></div>
+            <div class="summary-file">{{ s.attachment?.original_name || '未上传总结文件' }}</div>
           </div>
-          <div v-if="s.photos?.length" class="summary-photos">
-            <div class="summary-photo-meta"><el-tag size="small" type="info">{{ s.photo_type_label || '未分类' }}</el-tag><span>{{ s.photos.length }} 张照片</span></div>
-            <div class="summary-photo-thumbs">
-              <button v-for="p in s.photos" :key="p.id" type="button" class="summary-photo-thumb" :title="p.original_name" @click="previewPhoto(s.id, p.id)">
-                <img :src="photoUrl(s.id, p.id)" :alt="p.original_name" loading="lazy" />
-              </button>
-            </div>
+          <div class="summary-meta">
+            <span>{{ s.photo_type_label || '未分类' }}</span>
+            <span>{{ s.photos?.length || 0 }} 张照片</span>
+          </div>
+          <div class="summary-actions">
+            <a class="qt-link" @click="openSummaryDetail(s)">详情</a>
+            <a class="qt-link" @click="openSummary(s)">编辑</a>
+            <a class="qt-link danger" @click="removeSummary(s)">删除</a>
           </div>
         </div>
         <div v-if="!summaries.length" class="muted pc-empty">暂无个人总结</div>
@@ -150,8 +151,26 @@
       <template #footer><el-button @click="summaryForm.visible = false">取消</el-button><el-button type="primary" :loading="saving" @click="saveSummary">{{ summaryForm.id ? '保存' : '上传' }}</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="summaryDialog" title="全部个人总结" width="760px">
-      <el-table :data="summaries" style="width:100%"><el-table-column label="标题" min-width="180"><template #default="{row}">{{ row.title }}</template></el-table-column><el-table-column label="总结文件" min-width="160"><template #default="{row}">{{ row.attachment?.original_name || '—' }}</template></el-table-column><el-table-column label="照片类型" min-width="110"><template #default="{row}">{{ row.photo_type_label || '—' }}</template></el-table-column><el-table-column label="照片" min-width="80"><template #default="{row}">{{ row.photos?.length || 0 }} 张</template></el-table-column><el-table-column label="操作" width="190" fixed="right"><template #default="{row}"><div class="row-actions"><a class="qt-link" @click="fileAction(row, false)">下载</a><a class="qt-link" @click="openSummary(row); summaryDialog=false">编辑</a><a class="qt-link danger" @click="removeSummary(row)">删除</a></div></template></el-table-column></el-table>
+    <el-dialog v-model="summaryDialog" title="全部个人总结" width="820px">
+      <el-table :data="summaries" style="width:100%"><el-table-column label="标题" min-width="180"><template #default="{row}">{{ row.title }}</template></el-table-column><el-table-column label="总结文件" min-width="160"><template #default="{row}">{{ row.attachment?.original_name || '—' }}</template></el-table-column><el-table-column label="照片类型" min-width="110"><template #default="{row}">{{ row.photo_type_label || '—' }}</template></el-table-column><el-table-column label="照片" min-width="80"><template #default="{row}">{{ row.photos?.length || 0 }} 张</template></el-table-column><el-table-column label="操作" width="220" fixed="right"><template #default="{row}"><div class="row-actions"><a class="qt-link" @click="fileAction(row, false)">下载</a><a class="qt-link" @click="openSummaryDetail(row); summaryDialog=false">详情</a><a class="qt-link" @click="openSummary(row); summaryDialog=false">编辑</a><a class="qt-link danger" @click="removeSummary(row)">删除</a></div></template></el-table-column></el-table>
+    </el-dialog>
+
+    <el-dialog v-model="summaryDetailVisible" title="个人总结详情" width="680px">
+      <div class="summary-detail-title">{{ currentSummary.title || '个人总结详情' }}</div>
+      <el-descriptions :column="1" border>
+        <el-descriptions-item label="总结文件">
+          <span>{{ currentSummary.attachment?.original_name || '未上传总结文件' }}</span>
+          <el-button v-if="currentSummary.attachment_id" link type="primary" @click="fileAction(currentSummary, false)">预览/下载</el-button>
+        </el-descriptions-item>
+        <el-descriptions-item label="照片类型">{{ currentSummary.photo_type_label || '未分类' }}</el-descriptions-item>
+        <el-descriptions-item label="照片数量">{{ currentSummary.photos?.length || 0 }} 张</el-descriptions-item>
+      </el-descriptions>
+      <div v-if="currentSummary.photos?.length" class="summary-photo-thumbs summary-detail-photos">
+        <button v-for="p in currentSummary.photos" :key="p.id" type="button" class="summary-photo-thumb" :title="p.original_name" @click="previewPhoto(currentSummary.id, p.id)">
+          <img :src="photoUrl(currentSummary.id, p.id)" :alt="p.original_name" loading="lazy" />
+        </button>
+      </div>
+      <template #footer><el-button type="primary" @click="summaryDetailVisible = false">关闭</el-button></template>
     </el-dialog>
 
   </section>
@@ -167,6 +186,7 @@ const center = ref({ work: {}, attendance: {}, week_schedules: [] });
 const memos = ref([]), summaries = ref([]), saving = ref(false);
 const memoDialog = ref(false), summaryDialog = ref(false);
 const memoDetailVisible = ref(false), currentMemo = ref({});
+const summaryDetailVisible = ref(false), currentSummary = ref({});
 const emptyMemo = () => ({ id: null, title: '', content: '', is_pinned: false });
 const memoForm = reactive({ visible: false, ...emptyMemo() });
 const memoRef = ref(), summaryRef = ref();
@@ -195,6 +215,7 @@ async function saveMemo() {
 }
 async function removeMemo(m) { if (!await ElMessageBox.confirm(`确定删除备忘录“${m.title}”？`, '提示', { type: 'warning' }).then(() => true).catch(() => false)) return; const res = await http.delete(`/me/memos/${m.id}`); if (res.code === 0) { ElMessage.success('已删除'); await loadAll(); } }
 function openSummary(s = null) { Object.assign(summaryForm, emptySummary(), s ? { ...s, file: null, file_name: '', photos: [], existing_photos: s.photos || [], original_photo_ids: (s.photos || []).map(p => p.id) } : {}, { visible: true }); }
+function openSummaryDetail(s) { currentSummary.value = { ...s }; summaryDetailVisible.value = true; }
 function onFile(uploadFile) {
   const file = uploadFile?.raw;
   if (!file) return;
@@ -296,9 +317,9 @@ onMounted(loadAll);
 .work-bar, .attendance-bar { width: 60%; max-width: 30px; min-height: 4px; border-radius: 3px 3px 0 0; background: var(--primary); transition: height .3s; }
 .work-bar-val, .attendance-bar-val { font-size: 15px; color: var(--text-main); line-height: 1.4; }
 .work-bar-label, .attendance-bar-label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
-.summary-photos { margin-top: 9px; }
-.summary-photo-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; font-size: 12px; color: var(--text-muted); }
-.summary-photo-thumbs { display: flex; flex-wrap: wrap; gap: 7px; }
+.summary-photo-thumbs { display: flex; flex-wrap: wrap; gap: 7px; min-width: 0; }
+.summary-detail-title { margin-bottom: 16px; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.summary-detail-photos { margin-top: 16px; }
 .summary-photo-thumb { width: 52px; height: 52px; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 5px; background: #f6f8fa; cursor: zoom-in; }
 .summary-photo-thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform .2s; }
 .summary-photo-thumb:hover img { transform: scale(1.08); }
@@ -323,20 +344,24 @@ onMounted(loadAll);
 .summary-upload-main em { color: var(--primary); font-style: normal; margin-left: 4px; }
 .summary-upload-tip { margin-top: 8px; font-size: 12px; color: var(--text-muted); }
 .summary-upload-selected { margin-top: 12px; font-size: 12px; color: var(--primary); word-break: break-all; }
-.memo-row, .summary-row { padding: 10px 0; border-bottom: 1px solid var(--border-light); }
-.memo-title, .summary-name { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.memo-row, .summary-row { min-width: 0; padding: 10px 0; border-bottom: 1px solid var(--border-light); }
+.summary-row { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; overflow: hidden; }
+.summary-main { flex: 1; min-width: 0; }
+.summary-meta { display: flex; align-items: center; gap: 8px; flex-shrink: 0; color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.summary-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; white-space: nowrap; }
+.memo-title, .summary-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; }
+.summary-name > svg { flex-shrink: 0; }
 .memo-title { min-width: 0; overflow: hidden; white-space: nowrap; }
 .memo-title b { flex-shrink: 0; }
 .memo-title .el-tag { flex-shrink: 0; }
 .memo-content { font-size: 12px; color: var(--text-muted); line-height: 1.6; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.memo-foot, .summary-file { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
-.memo-foot > span:last-child, .summary-file > span:last-child { display: flex; gap: 10px; flex-shrink: 0; }
+.memo-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.memo-foot > span:last-child { display: flex; gap: 10px; flex-shrink: 0; }
 .memo-detail-title { display: flex; align-items: center; gap: 8px; font-size: 17px; margin-bottom: 16px; }
 .memo-detail-content { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.9; color: var(--text-main); }
 .memo-detail-time { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--border-light); font-size: 12px; }
 .summary-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.summary-file { margin-top: 6px; }
-.summary-file > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+.summary-file { margin-top: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .attendance-rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .attendance-rate { display: flex; flex-direction: column; gap: 2px; background: #eef4ff; border-radius: 4px; padding: 10px 12px; min-width: 0; }
 .attendance-rate.is-warning { background: #fdf6ec; }
