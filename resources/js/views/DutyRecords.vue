@@ -133,7 +133,7 @@ const nowTimeStr = () => {
 };
 const emptyForm = () => props.mode === 'visitor'
   ? { visit_date: nowDateStr(), visit_time: nowTimeStr(), visitor_name: '', id_number: '', phone: '', purpose: '', leave_time: '', status: 'pending' }
-  : { record_date: '', type: '', description: '', is_reported: false, handling: '', images: [] };
+  : { record_date: nowDateStr(), type: '', description: '', is_reported: false, handling: '', images: [] };
 const form = reactive(emptyForm());
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
 const formRef = ref(), imageList = ref([]);
