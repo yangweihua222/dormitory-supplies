@@ -9,6 +9,7 @@ enum RepairCategory: string
     case WOOD = 'wood';
     case ELECTRIC = 'electric';
     case AC = 'ac';
+    case ELEVATOR = 'elevator';
     case OTHER = 'other';
 
     public function label(): string
@@ -18,6 +19,7 @@ enum RepairCategory: string
             self::WOOD => '木工',
             self::ELECTRIC => '电工',
             self::AC => '空调',
+            self::ELEVATOR => '电梯',
             self::OTHER => '其他',
         };
     }
@@ -32,13 +34,14 @@ enum RepairCategory: string
     public static function subCategories(): array
     {
         return [
-            self::WATER->value => ['堵塞', '漏水', '其他'],
+            self::WATER->value => ['堵塞', '漏水', '故障', '其他'],
             self::WOOD->value => [
                 '零星维修-墙面', '零星维修-地面', '零星维修-吊顶', '零星维修-五金',
                 '设施类-门', '设施类-锁', '设施类-窗', '家具类-桌椅床柜',
             ],
             self::ELECTRIC->value => ['照明（灯管灯泡）', '插座、开关', '突发断电', '排、换气扇'],
             self::AC->value => ['温度调节', '漏水', '控制面板', '排风口'],
+            self::ELEVATOR->value => ['故障', '其他'],
             self::OTHER->value => ['其他'],
         ];
     }
