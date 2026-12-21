@@ -84,8 +84,6 @@ class EnvCleaningController extends Controller
             $r->start_at?->format('Y-m-d H:i:s'),
             $r->type->label(),
             $r->area ?? '',
-            $r->room_count ?? '',
-            $r->curtain_count ?? '',
             $r->install_at?->format('Y-m-d') ?? '',
             $r->floor ?? '',
             $r->cleaning_company ?? '',
@@ -99,7 +97,7 @@ class EnvCleaningController extends Controller
         ])->all();
 
         return $this->xlsxDownload('环境卫生导出', [
-            '开始时间', '类型', '消杀区域', '清洗房间数', '清洗床帘数',
+            '开始时间', '类型', '消杀区域',
             '安装时间', '清洗楼层', '清洗公司', '清洗数量', '金额',
             '消杀面积（平方米）', '消杀内容', '状态', '登记人', '备注',
         ], $rows);
@@ -132,8 +130,6 @@ class EnvCleaningController extends Controller
         return [
             'type' => ['required', 'in:disinfect,curtain,hood'],
             'area' => ['nullable', 'string', 'max:200'],
-            'room_count' => ['nullable', 'integer', 'min:0'],
-            'curtain_count' => ['nullable', 'integer', 'min:0'],
             'install_at' => ['nullable', 'date'],
             'floor' => ['nullable', 'string', 'max:50'],
             'cleaning_company' => ['nullable', 'string', 'max:200'],

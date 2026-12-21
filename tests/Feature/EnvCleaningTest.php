@@ -68,7 +68,7 @@ class EnvCleaningTest extends TestCase
 
         // 另两类各建一条
         $this->actingAs($admin)->postJson('/api/env-cleanings', $this->payload([
-            'type' => 'curtain', 'area' => null, 'room_count' => 12, 'curtain_count' => 24,
+            'type' => 'curtain', 'area' => null, 'cleaning_count' => 24,
             'install_at' => '2026-12-25', 'status' => 'done',
         ]))->assertOk();
         $this->actingAs($admin)->postJson('/api/env-cleanings', $this->payload([
@@ -118,9 +118,11 @@ class EnvCleaningTest extends TestCase
         $this->assertSame('600.50', $hood['amount']);
 
         $curtain = $this->actingAs($admin)->postJson('/api/env-cleanings', $this->payload([
-            'type' => 'curtain', 'area' => null, 'cleaning_company' => '布艺公司', 'amount' => 200,
+            'type' => 'curtain', 'area' => null, 'cleaning_company' => '布艺公司',
+            'cleaning_count' => 10, 'amount' => 200,
         ]))->assertOk()->json('data');
         $this->assertSame('布艺公司', $curtain['cleaning_company']);
+        $this->assertSame(10, $curtain['cleaning_count']);
         $this->assertSame('200.00', $curtain['amount']);
 
         $this->assertSame(1, $this->actingAs($admin)->getJson('/api/env-cleanings?keyword=洁净公司')->json('data.total'));

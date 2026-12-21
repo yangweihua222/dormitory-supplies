@@ -60,14 +60,11 @@
           <el-table-column label="清洗公司" min-width="150">
             <template #default="{ row }"><span>{{ row.cleaning_company || '—' }}</span></template>
           </el-table-column>
+          <el-table-column label="清洗数量" min-width="120">
+            <template #default="{ row }"><span>{{ row.cleaning_count ?? '—' }}</span></template>
+          </el-table-column>
           <el-table-column label="金额（元）" min-width="110">
             <template #default="{ row }"><span>{{ row.amount != null ? '¥' + row.amount : '—' }}</span></template>
-          </el-table-column>
-          <el-table-column label="房间数" min-width="90">
-            <template #default="{ row }"><span>{{ row.room_count ?? '—' }}</span></template>
-          </el-table-column>
-          <el-table-column label="床帘数" min-width="90">
-            <template #default="{ row }"><span>{{ row.curtain_count ?? '—' }}</span></template>
           </el-table-column>
           <el-table-column label="安装时间" min-width="120">
             <template #default="{ row }"><span>{{ row.install_at || '—' }}</span></template>
@@ -105,7 +102,7 @@
           <el-input v-model.trim="form.area" placeholder="如：1号楼三层、食堂后厨" />
         </el-form-item>
         <el-form-item v-if="form.type === 'disinfect'" label="消杀面积" prop="disinfection_area">
-          <el-input-number v-model="form.disinfection_area" :min="0" :precision="2" :controls="false" placeholder="单位：平方米" style="width:180px" />
+          <el-input-number v-model="form.disinfection_area" :min="0" :precision="2" :controls="false" align="left" placeholder="单位：平方米" style="width:100%" />
         </el-form-item>
         <el-form-item v-if="form.type === 'disinfect'" label="消杀内容" prop="disinfection_content">
           <el-select v-model="form.disinfection_content" placeholder="请选择" clearable style="width:180px">
@@ -119,13 +116,10 @@
             <el-input v-model.trim="form.cleaning_company" placeholder="请输入清洗公司" />
           </el-form-item>
           <el-form-item label="金额" prop="amount">
-            <el-input-number v-model="form.amount" :min="0" :precision="2" :controls="false" placeholder="单位：元" style="width:180px" />
+            <el-input-number v-model="form.amount" :min="0" :precision="2" :controls="false" align="left" placeholder="单位：元" style="width:100%" />
           </el-form-item>
-          <el-form-item label="清洗房间数" prop="room_count">
-            <el-input-number v-model="form.room_count" :min="0" :max="9999" controls-position="right" style="width:180px" />
-          </el-form-item>
-          <el-form-item label="清洗床帘数" prop="curtain_count">
-            <el-input-number v-model="form.curtain_count" :min="0" :max="9999" controls-position="right" style="width:180px" />
+          <el-form-item label="清洗数量" prop="cleaning_count">
+            <el-input-number v-model="form.cleaning_count" :min="0" :precision="0" controls-position="right" placeholder="请输入清洗数量" style="width:100%" />
           </el-form-item>
           <el-form-item label="安装时间" prop="install_at">
             <el-date-picker v-model="form.install_at" type="date" value-format="YYYY-MM-DD" placeholder="选填" style="width:180px" />
@@ -143,10 +137,10 @@
           <el-input v-model.trim="form.cleaning_company" placeholder="请输入清洗公司" />
         </el-form-item>
         <el-form-item v-if="form.type === 'hood'" label="清洗数量" prop="cleaning_count">
-          <el-input-number v-model="form.cleaning_count" :min="0" :precision="0" controls-position="right" placeholder="单位：台" style="width:180px" />
+          <el-input-number v-model="form.cleaning_count" :min="0" :precision="0" controls-position="right" align="left" placeholder="单位：台" style="width:100%" />
         </el-form-item>
         <el-form-item v-if="form.type === 'hood'" label="金额" prop="amount">
-          <el-input-number v-model="form.amount" :min="0" :precision="2" :controls="false" placeholder="单位：元" style="width:180px" />
+          <el-input-number v-model="form.amount" :min="0" :precision="2" :controls="false" align="left" placeholder="单位：元" style="width:100%" />
         </el-form-item>
 
         <el-form-item label="状态" prop="status">
@@ -178,8 +172,7 @@
         <el-descriptions-item v-if="detail.row.type === 'hood'" label="金额（元）">{{ detail.row.amount != null ? '¥' + detail.row.amount : '—' }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.row.type === 'curtain'" label="清洗公司">{{ detail.row.cleaning_company || '—' }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.row.type === 'curtain'" label="金额（元）">{{ detail.row.amount != null ? '¥' + detail.row.amount : '—' }}</el-descriptions-item>
-        <el-descriptions-item v-if="detail.row.type === 'curtain'" label="清洗房间数">{{ detail.row.room_count ?? '—' }}</el-descriptions-item>
-        <el-descriptions-item v-if="detail.row.type === 'curtain'" label="清洗床帘数">{{ detail.row.curtain_count ?? '—' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.row.type === 'curtain'" label="清洗数量">{{ detail.row.cleaning_count ?? '—' }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.row.type === 'curtain'" label="安装时间">{{ detail.row.install_at || '—' }}</el-descriptions-item>
         <el-descriptions-item label="状态">{{ detail.row.status_label }}</el-descriptions-item>
         <el-descriptions-item label="登记人">{{ detail.row.reporter || '—' }}</el-descriptions-item>
@@ -316,12 +309,10 @@ async function onSubmit() {
     try {
         const payload = {
             type: form.type, area: form.area || null,
-            room_count: form.type === 'curtain' ? (form.room_count ?? null) : null,
-            curtain_count: form.type === 'curtain' ? (form.curtain_count ?? null) : null,
+            cleaning_count: ['hood', 'curtain'].includes(form.type) ? (form.cleaning_count ?? null) : null,
             install_at: form.type === 'curtain' ? (form.install_at || null) : null,
             floor: form.type === 'hood' ? (form.floor || null) : null,
             cleaning_company: ['hood', 'curtain'].includes(form.type) ? (form.cleaning_company || null) : null,
-            cleaning_count: form.type === 'hood' ? (form.cleaning_count ?? null) : null,
             amount: ['hood', 'curtain'].includes(form.type) ? (form.amount ?? null) : null,
             disinfection_area: form.type === 'disinfect' ? (form.disinfection_area ?? null) : null,
             disinfection_content: form.type === 'disinfect' ? (form.disinfection_content || null) : null,
@@ -369,5 +360,7 @@ onMounted(async () => {
 
 <style scoped>
 .ec-tabs { margin-bottom: 12px; }
+.ec-form :deep(.el-input-number .el-input__inner) { text-align: left; }
+.ec-form :deep(.el-input-number .el-input__inner::placeholder) { text-align: left; }
 .row-actions { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; white-space: nowrap; }
 </style>
