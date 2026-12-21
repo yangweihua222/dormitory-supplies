@@ -27,13 +27,10 @@ class ScheduleController extends Controller
 
     public function index(Request $request)
     {
-        $user = $request->user();
         $query = Schedule::with(['user', 'shift']);
 
-        // 数据范围：工作人员只看自己的排班；管理员与主管看全部
-        if ($user->identity === Identity::Staff) {
-            $query->where('user_id', $user->id);
-        } elseif ($request->filled('user_id')) {
+        // 所有角色均可查看全部排班；传 user_id 时按人员筛选。
+        if ($request->filled('user_id')) {
             $query->where('user_id', $request->input('user_id'));
         }
 
@@ -61,13 +58,10 @@ class ScheduleController extends Controller
     /** GET /api/schedules/export 排班导出（复用列表筛选） */
     public function export(Request $request)
     {
-        $user = $request->user();
         $query = Schedule::with(['user', 'shift']);
 
-        // 导出与列表同口径：工作人员只看自己，管理员与主管看全部
-        if ($user->identity === Identity::Staff) {
-            $query->where('user_id', $user->id);
-        } elseif ($request->filled('user_id')) {
+        // 导出与列表同口径：所有角色均可查看全部排班。
+        if ($request->filled('user_id')) {
             $query->where('user_id', $request->input('user_id'));
         }
         if ($request->filled('start_date') && $request->filled('end_date')) {
@@ -87,10 +81,9 @@ class ScheduleController extends Controller
                 $s->shift?->name,
                 $s->shift?->check_in_time?->format('H:i'),
                 $s->shift?->check_out_time?->format('H:i'),
-                $s->status->label(),
             ])->all();
 
-        return $this->xlsxDownload('排班导出', ['日期', '姓名', '班次', '上班时间', '下班时间', '状态'], $rows);
+        return $this->xlsxDownload('排班导出', ['日期', '姓名', '班次', '上班时间', '下班时间'], $rows);
     }
 
     public function store(ScheduleStoreRequest $request)
@@ -218,15 +211,10 @@ class ScheduleController extends Controller
         $start = Carbon::create($year, $month, 1)->startOfMonth();
         $end = $start->copy()->endOfMonth();
 
-        $user = $request->user();
         $query = Schedule::with(['user', 'shift'])
             ->whereBetween('date', [$start->format('Y-m-d'), $end->format('Y-m-d')]);
 
-        // 月历同样按数据范围：工作人员只看自己，管理员与主管看全部
-        if ($user->identity === Identity::Staff) {
-            $query->where('user_id', $user->id);
-        }
-
+        // 所有角色均可查看当月全部排班。
         $schedules = $query->get()
             ->groupBy(fn ($s) => $s->date->format('Y-m-d'));
 

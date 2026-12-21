@@ -52,6 +52,15 @@ class ExportIndexColumnTest extends TestCase
         }
     }
 
+    public function test_schedule_export_does_not_include_status_column(): void
+    {
+        $sheet = $this->sheet($this->bytes($this->actingAs($this->adminUser())->get('/api/schedules/export')));
+
+        $this->assertSame('序号', $sheet->getCell('A1')->getValue());
+        $this->assertSame('下班时间', $sheet->getCell('F1')->getValue());
+        $this->assertNotSame('状态', $sheet->getCell('G1')->getValue());
+    }
+
     /** 有数据时序号连续递增，业务数据整体右移一列（用房源导出验证手写控制器） */
     public function test_handwritten_export_numbers_rows_continuously(): void
     {

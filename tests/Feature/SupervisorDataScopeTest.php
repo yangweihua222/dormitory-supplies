@@ -10,8 +10,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * 数据范围口径（2026-12-02 用户确认）：
- *   工作人员只看本人；管理员与主管看全部。
+ * 数据范围口径（2026-12-21 用户确认）：
+ *   排班所有角色均可查看全部；考勤、请假、考核仍保持工作人员只看本人。
  * 与"操作权限"分开——审批、修改他人数据仍然只有管理员可做。
  */
 class SupervisorDataScopeTest extends TestCase
@@ -108,9 +108,14 @@ class SupervisorDataScopeTest extends TestCase
         $this->actingAs($this->supervisor)->getJson('/api/schedules?start_date=2026-12-01&end_date=2026-12-31')
             ->assertOk()->assertJsonPath('data.total', 3);
 
-        // 工作人员 1 条
+        // 工作人员同样可查看全部 3 条
         $this->actingAs($this->staffA)->getJson('/api/schedules?start_date=2026-12-01&end_date=2026-12-31')
-            ->assertOk()->assertJsonPath('data.total', 1);
+            ->assertOk()->assertJsonPath('data.total', 3);
+
+        // 工作人员仍可按人员筛选
+        $this->actingAs($this->staffA)->getJson('/api/schedules?start_date=2026-12-01&end_date=2026-12-31&user_id='.$this->staffB->id)
+            ->assertOk()->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.list.0.user_id', $this->staffB->id);
 
         // 月历：主管当天能拿到 3 个格子
         $cal = $this->actingAs($this->supervisor)->getJson('/api/schedules/calendar?year=2026&month=12')
@@ -119,8 +124,19 @@ class SupervisorDataScopeTest extends TestCase
         $this->assertNotNull($day);
         $this->assertCount(3, $day['cells']);
 
+        // 工作人员月历同样能看到全部 3 个格子
+        $cal = $this->actingAs($this->staffA)->getJson('/api/schedules/calendar?year=2026&month=12')
+            ->assertOk()->assertJsonPath('code', 0);
+        $day = collect($cal->json('data.days'))->firstWhere('date', '2026-12-01');
+        $this->assertCount(3, $day['cells']);
+
         // 导出：主管可用且返回 xlsx
         $export = $this->actingAs($this->supervisor)->get('/api/schedules/export?start_date=2026-12-01&end_date=2026-12-31');
+        $export->assertOk();
+        $this->assertStringContainsString('spreadsheetml', $export->headers->get('content-type'));
+
+        // 工作人员也可导出全部排班
+        $export = $this->actingAs($this->staffA)->get('/api/schedules/export?start_date=2026-12-01&end_date=2026-12-31');
         $export->assertOk();
         $this->assertStringContainsString('spreadsheetml', $export->headers->get('content-type'));
     }

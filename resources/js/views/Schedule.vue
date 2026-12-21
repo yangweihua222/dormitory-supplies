@@ -7,7 +7,7 @@
         <el-date-picker v-model="query.month" type="month" placeholder="选择月份" value-format="YYYY-MM"
           style="width:140px" @change="load" />
       </div>
-      <div class="qt-filter" v-if="!isStaff">
+      <div class="qt-filter">
         <span class="qt-filter-label">人员</span>
         <el-select v-model="query.user_id" placeholder="全部" clearable filterable style="width:140px">
           <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.id" />
@@ -69,9 +69,6 @@
                   @click="isStaff ? openDayDetail(day) : openEdit(cell, day.date)">
                   <span class="cal-name">{{ cell.username }}</span>
                   <span class="cal-shift">{{ cell.shift_name }}</span>
-                  <el-tag :type="cell.status === 'leave' ? 'warning' : 'success'" size="small" disable-transitions>
-                    {{ cell.status === 'leave' ? '请假' : '正常' }}
-                  </el-tag>
                 </div>
                 <div v-if="day.cells.length > 4" class="cal-more" @click="openDayDetail(day)">
                   还有 {{ day.cells.length - 4 }} 人 · 详情
@@ -89,9 +86,6 @@
         <div v-for="cell in dayDialog.cells" :key="cell.id" class="day-item">
           <span class="day-name">{{ cell.username }}</span>
           <span class="day-shift">{{ cell.shift_name }}</span>
-          <el-tag :type="cell.status === 'leave' ? 'warning' : 'success'" size="small" disable-transitions>
-            {{ cell.status === 'leave' ? '请假' : '正常' }}
-          </el-tag>
           <span v-if="!isStaff" class="day-ops">
             <a class="qt-link" @click="openEdit(cell, dayDialog.date)"><QtIcon name="edit" :size="13" /> 编辑</a>
             <a class="qt-link danger" @click="onDelete(cell, dayDialog.date)"><QtIcon name="trash" :size="13" /> 删除</a>
@@ -193,7 +187,7 @@ import QtIcon from '../components/QtIcon.vue';
 import dayjs from 'dayjs';
 
 const auth = useAuthStore();
-// 工作人员为只读视角：只看自己的排班，不出现任何排班操作按钮
+// 所有角色均可查看全部排班；工作人员为只读视角，不出现排班操作按钮
 const isStaff = computed(() => auth.user?.identity === 'staff');
 
 const loading = ref(false);
