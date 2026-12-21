@@ -62,6 +62,12 @@
 
     <el-dialog v-model="dialog.visible" :title="`${dialog.isEdit ? '编辑' : '新增'}${title}`" width="720px" :close-on-click-modal="false" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
+        <el-form-item v-if="mode === 'visitor'" label="证件识别">
+          <el-upload ref="ocrUploadRef" :auto-upload="false" :show-file-list="false" accept=".jpg,.jpeg,.png,image/jpeg,image/png" :on-change="onIdCardChange" :disabled="ocrLoading">
+            <el-button type="primary" plain :loading="ocrLoading"><QtIcon name="search" :size="13" />&nbsp;上传证件识别</el-button>
+          </el-upload>
+          <div class="muted" style="font-size:12px">自动填入姓名和证件号码，识别后请核对</div>
+        </el-form-item>
         <div class="form-grid-2">
           <el-form-item v-if="mode === 'visitor'" label="日期" prop="visit_date">
             <el-date-picker v-model="form.visit_date" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width:100%" />
@@ -136,7 +142,7 @@ const emptyForm = () => props.mode === 'visitor'
   : { record_date: nowDateStr(), type: '', description: '', is_reported: false, handling: '', images: [] };
 const form = reactive(emptyForm());
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
-const formRef = ref(), imageList = ref([]);
+const formRef = ref(), imageList = ref([]), ocrUploadRef = ref(), ocrLoading = ref(false);
 const rules = computed(() => props.mode === 'visitor' ? {
   visit_date: [{ required: true, message: '请选择日期', trigger: 'change' }],
   visit_time: [{ required: true, message: '请选择时间', trigger: 'change' }],
@@ -174,6 +180,26 @@ function openEdit(row) {
   } : { record_date: row.record_date, type: row.type, description: row.description, is_reported: row.is_reported, handling: row.handling, images: [...(row.images || [])] });
   imageList.value = (row.images || []).map((url) => ({ name: url.split('name=')[1], url }));
   dialog.editId = row.id; dialog.isEdit = true; dialog.visible = true;
+}
+async function onIdCardChange(uploadFile) {
+  const file = uploadFile?.raw;
+  ocrUploadRef.value?.clearFiles();
+  if (!file || ocrLoading.value) return;
+  if (!['image/jpeg', 'image/png'].includes(file.type)) return ElMessage.error('仅支持 jpg / png');
+  if (file.size > 5 * 1024 * 1024) return ElMessage.error('图片不能超过 5MB');
+  ocrLoading.value = true;
+  try {
+    const res = await visitorRecordApi.ocr(file);
+    if (res.code !== 0) return ElMessage.warning(res.message || '识别失败，请手动填写');
+    if (res.data.visitor_name) form.visitor_name = res.data.visitor_name;
+    if (res.data.id_number) form.id_number = res.data.id_number;
+    if (!res.data.visitor_name && !res.data.id_number) ElMessage.warning('未识别到姓名和证件号码，请手动填写');
+    else ElMessage.success('识别完成，请核对姓名和证件号码');
+  } catch {
+    ElMessage.error('识别失败，请稍后重试或手动填写');
+  } finally {
+    ocrLoading.value = false;
+  }
 }
 async function onSave() {
   await formRef.value.validate();

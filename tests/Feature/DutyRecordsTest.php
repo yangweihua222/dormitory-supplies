@@ -8,6 +8,7 @@ use App\Models\VisitorRecord;
 use App\Models\WorkRecord;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -72,6 +73,29 @@ class DutyRecordsTest extends TestCase
         Storage::disk('local')->assertMissing("work_record/{$name}");
         $this->actingAs($user)->deleteJson("/api/work-records/{$record}")->assertOk();
         $this->assertSoftDeleted('work_records', ['id' => $record]);
+    }
+
+    public function test_visitor_ocr_extracts_name_and_id_number(): void
+    {
+        config()->set('services.ocr.url', 'http://ocr.test');
+        config()->set('services.ocr.key', 'test-key');
+        Http::fake([
+            'ocr.test/ocr*' => Http::response([
+                'text' => "姓名:张三  性别:男  公民身份号码:110101199001011234",
+                'words' => [],
+            ]),
+        ]);
+
+        $user = $this->grantMenus(User::factory()->create(), 'visitor');
+        $res = $this->actingAs($user)->post('/api/visitor-records/ocr', [
+            'file' => UploadedFile::fake()->image('id-card.png'),
+        ])->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('data.visitor_name', '张三')
+            ->assertJsonPath('data.id_number', '110101199001011234');
+
+        $this->assertStringContainsString('110101199001011234', $res->json('data.text'));
+        Http::assertSent(fn ($request) => $request->hasHeader('X-API-Key', 'test-key'));
     }
 
     public function test_new_menus_require_permission(): void

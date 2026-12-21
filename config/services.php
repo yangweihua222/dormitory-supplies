@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'ocr' => [
+        'url' => env('OCR_SERVICE_URL', 'http://free-ocr-service:8000'),
+        'key' => env('OCR_API_KEY', ''),
+    ],
+
 ];

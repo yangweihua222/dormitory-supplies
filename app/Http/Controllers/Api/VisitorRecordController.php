@@ -13,6 +13,8 @@ use App\Support\ApiResponse;
 use App\Support\ExportsExcel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 
 class VisitorRecordController extends Controller
 {
@@ -49,6 +51,49 @@ class VisitorRecordController extends Controller
             ])->all();
 
         return $this->xlsxDownload('人员来访导出', ['日期', '时间', '来访客姓名', '证件号码', '联系电话', '来访事由', '离开时间', '状态'], $rows);
+    }
+
+    /**
+     * POST /api/visitor-records/ocr —— 识别证件照片，仅返回姓名和证件号码候选。
+     */
+    public function ocr(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'file' => ['required', 'file', 'mimes:jpg,jpeg,png', 'max:5120'],
+        ]);
+
+        $key = (string) config('services.ocr.key');
+        if ($key === '') {
+            return $this->fail(1003, 'OCR 服务未配置，请联系管理员');
+        }
+
+        /** @var UploadedFile $file */
+        $file = $data['file'];
+        $url = rtrim((string) config('services.ocr.url'), '/').'/ocr?lang=chi_sim%2Beng';
+
+        try {
+            $response = Http::withHeaders(['X-API-Key' => $key])
+                ->timeout(30)
+                ->attach('file', $file->getContent(), $file->getClientOriginalName())
+                ->post($url);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return $this->fail(1003, 'OCR 服务暂时不可用，请稍后重试或手动填写');
+        }
+
+        if (! $response->successful()) {
+            return $this->fail(1003, 'OCR 识别失败，请稍后重试或手动填写');
+        }
+
+        $text = trim((string) $response->json('text', ''));
+        [$name, $idNumber] = $this->parseIdCardText($text);
+
+        return $this->ok([
+            'visitor_name' => $name,
+            'id_number' => $idNumber,
+            'text' => $text,
+        ], '识别完成，请核对识别结果');
     }
 
     public function store(Request $request): JsonResponse
@@ -143,6 +188,33 @@ class VisitorRecordController extends Controller
 
         // 已完成：撤掉尚未完成的待办
         $todo?->delete();
+    }
+
+    /** 从通用 OCR 文本中提取身份证姓名与号码；识别不到时返回空串由前端提示手动填写。 */
+    private function parseIdCardText(string $text): array
+    {
+        $compact = preg_replace('/\s+/u', '', $text) ?? '';
+
+        $idNumber = '';
+        if (preg_match('/(?<![0-9A-Za-z])([1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?![0-9A-Za-z])/', $compact, $matches)) {
+            $idNumber = strtoupper($matches[1]);
+        }
+
+        $name = '';
+        if (preg_match('/姓名[:：]?([\p{Han}·]{2,6}?)(?=性别|出生|民族|住址|公民|身份|$)/u', $compact, $matches)) {
+            $name = $matches[1];
+        }
+        if ($name === '') {
+            foreach (preg_split('/\R+/u', $text) ?: [] as $line) {
+                $line = trim($line);
+                if (preg_match('/^[\p{Han}·]{2,6}$/u', $line, $matches) && ! str_contains($line, '姓名')) {
+                    $name = $matches[0];
+                    break;
+                }
+            }
+        }
+
+        return [$name, $idNumber];
     }
 
     private function rules(): array

@@ -92,6 +92,7 @@ Route::middleware('auth')->group(function () {
     // 值班管理：人员来访 / 工作记录（独立于已下线的值班日志）
     Route::get('/visitor-records', [VisitorRecordController::class, 'index'])->middleware('menu:visitor');
     Route::get('/visitor-records/export', [VisitorRecordController::class, 'export'])->middleware('menu:visitor');
+    Route::post('/visitor-records/ocr', [VisitorRecordController::class, 'ocr'])->middleware('menu:visitor');
     Route::post('/visitor-records', [VisitorRecordController::class, 'store'])->middleware('menu:visitor');
     Route::put('/visitor-records/{visitorRecord}', [VisitorRecordController::class, 'update'])->middleware('menu:visitor');
     Route::delete('/visitor-records/{visitorRecord}', [VisitorRecordController::class, 'destroy'])->middleware('menu:visitor');
