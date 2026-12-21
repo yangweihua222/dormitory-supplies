@@ -416,7 +416,7 @@
         <el-col :span="12">
           <el-form-item label="家具">
             <el-radio-group v-model="personForm.furniture_state">
-              <el-radio value="complete">齐全完好</el-radio><el-radio value="missing">家具缺失</el-radio><el-radio value="damaged">家具破损</el-radio>
+              <el-radio value="complete">齐全完好</el-radio><el-radio value="missing">家具缺失</el-radio>
             </el-radio-group>
           </el-form-item>
         </el-col>
