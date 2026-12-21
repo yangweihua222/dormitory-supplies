@@ -662,10 +662,11 @@ onMounted(() => {
 .cal-cell {
     display: flex;
     align-items: center;
-    gap: 6px;
+    justify-content: space-between;
+    gap: 12px;
     font-size: 12px;
     height: 22px;
-    padding: 0 5px;
+    padding: 0 8px;
     border-radius: 3px;
     background: #eaf2fa;
     margin-bottom: 2px;
@@ -700,6 +701,7 @@ onMounted(() => {
 .cal-cell .cal-name {
     font-weight: 500;
     white-space: nowrap;
+    flex: none;
 }
 
 .cal-cell .cal-shift {
@@ -708,6 +710,8 @@ onMounted(() => {
     overflow: hidden;
     text-overflow: ellipsis;
     flex: 1;
+    min-width: 0;
+    text-align: right;
 }
 
 .cal-cell.cal-empty {
