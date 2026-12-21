@@ -85,12 +85,12 @@
 
     <!-- 新增/编辑弹窗 -->
     <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? '编辑报修' : '报修登记'"
-      width="700px" :close-on-click-modal="false" destroy-on-close>
+      width="900px" :close-on-click-modal="false" destroy-on-close>
       <el-alert v-if="restrictTip" :title="restrictTip" type="warning" :closable="false" show-icon
         style="margin-bottom:14px;" />
 
-      <el-form ref="formRef" class="repair-form" :model="form" :rules="rules" label-width="130px" label-position="left">
-        <div class="form-grid-2">
+      <el-form ref="formRef" class="repair-form" :model="form" :rules="rules" label-width="110px" label-position="left">
+        <div class="form-grid-2 form-grid-top">
           <el-form-item label="报修日期" prop="report_date" :class="{ 'is-locked': lockOthers }">
             <el-date-picker v-model="form.report_date" type="date" value-format="YYYY-MM-DD"
               placeholder="请选择" style="width:100%" :disabled="lockOthers" />
@@ -402,6 +402,9 @@ onMounted(async () => {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 0 16px;
+}
+.form-grid-top {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
 }
 .location-fields {
     display: flex;
