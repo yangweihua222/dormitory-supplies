@@ -167,13 +167,13 @@ Route::middleware('auth')->group(function () {
     Route::delete('/room-cards/{roomCard}', [RoomCardController::class, 'destroy'])->middleware('menu:card');
 
     // 设施报修（需勾选「设施报修」菜单权限；需求 §6）
-    Route::get('/repairs', [RepairController::class, 'index'])->middleware('menu:repair');
+    Route::get('/repairs', [RepairController::class, 'index'])->middleware('menu:repair,follow-work');
     Route::get('/repairs/options', [RepairController::class, 'options']); // 字典：登录即可
-    Route::get('/repairs/export', [RepairController::class, 'export'])->middleware('menu:repair');
-    Route::get('/repairs/export-rows', [RepairController::class, 'exportRows'])->middleware('menu:repair'); // PDF 表单导出：7 列结构化数据
-    Route::post('/repairs', [RepairController::class, 'store'])->middleware('menu:repair');
-    Route::put('/repairs/{repair}', [RepairController::class, 'update'])->middleware('menu:repair');
-    Route::delete('/repairs/{repair}', [RepairController::class, 'destroy'])->middleware('menu:repair');
+    Route::get('/repairs/export', [RepairController::class, 'export'])->middleware('menu:repair,follow-work');
+    Route::get('/repairs/export-rows', [RepairController::class, 'exportRows'])->middleware('menu:repair,follow-work'); // PDF 表单导出：7 列结构化数据
+    Route::post('/repairs', [RepairController::class, 'store'])->middleware('menu:repair,follow-work');
+    Route::put('/repairs/{repair}', [RepairController::class, 'update'])->middleware('menu:repair,follow-work');
+    Route::delete('/repairs/{repair}', [RepairController::class, 'destroy'])->middleware('menu:repair,follow-work');
 
     // 失物招领（需勾选「失物招领」菜单权限；拾获/挂失登记，图片复用 Attachment）
     Route::get('/lost-founds', [LostFoundController::class, 'index'])->middleware('menu:lost-found');
@@ -202,12 +202,12 @@ Route::middleware('auth')->group(function () {
     Route::delete('/room-cleanings/{roomCleaning}', [RoomCleaningController::class, 'destroy'])->middleware('menu:room-cleaning');
 
     // 维修跟修（需勾选「维修跟修」菜单权限；旗杆维护/设施改造，检修时间自动取系统时间）
-    Route::get('/repair-follows', [RepairFollowController::class, 'index'])->middleware('menu:repair-follow');
+    Route::get('/repair-follows', [RepairFollowController::class, 'index'])->middleware('menu:repair-follow,facility-maintenance');
     Route::get('/repair-follows/options', [RepairFollowController::class, 'options']);
-    Route::get('/repair-follows/export', [RepairFollowController::class, 'export'])->middleware('menu:repair-follow');
-    Route::post('/repair-follows', [RepairFollowController::class, 'store'])->middleware('menu:repair-follow');
-    Route::put('/repair-follows/{repairFollow}', [RepairFollowController::class, 'update'])->middleware('menu:repair-follow');
-    Route::delete('/repair-follows/{repairFollow}', [RepairFollowController::class, 'destroy'])->middleware('menu:repair-follow');
+    Route::get('/repair-follows/export', [RepairFollowController::class, 'export'])->middleware('menu:repair-follow,facility-maintenance');
+    Route::post('/repair-follows', [RepairFollowController::class, 'store'])->middleware('menu:repair-follow,facility-maintenance');
+    Route::put('/repair-follows/{repairFollow}', [RepairFollowController::class, 'update'])->middleware('menu:repair-follow,facility-maintenance');
+    Route::delete('/repair-follows/{repairFollow}', [RepairFollowController::class, 'destroy'])->middleware('menu:repair-follow,facility-maintenance');
 
     // 物资管理 · 资产台账（需勾选「物资管理」菜单权限；一张 assets 表用 status 区分库存/在用/报废）
     Route::get('/assets', [AssetController::class, 'index'])->middleware('menu:material');

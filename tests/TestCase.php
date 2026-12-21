@@ -83,7 +83,8 @@ abstract class TestCase extends BaseTestCase
     /** 与 ProductionSeeder 的菜单字典保持一致 */
     public const MENU_KEYS = [
         'dashboard', 'user', 'attendance', 'shift', 'schedule',
-        'leave', 'leavebalance', 'room', 'accommodation', 'card', 'repair', 'safety',
+        'leave', 'leavebalance', 'room', 'accommodation', 'card', 'repair', 'follow-work',
+        'repair-follow', 'facility-maintenance', 'safety',
         'visitor', 'work-record',
         'volunteer', 'training', 'public-order', 'work',
         'assess', 'assess-appeal', 'peer-review', 'notice', 'notice-publish',

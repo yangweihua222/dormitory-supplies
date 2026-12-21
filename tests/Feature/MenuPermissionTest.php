@@ -24,6 +24,14 @@ class MenuPermissionTest extends TestCase
             ->assertJsonPath('code', 1002)
             ->assertJsonPath('message', '无该菜单权限');
     }
+    public function test_follow_work_menu_can_access_shared_repair_api(): void
+    {
+        $user = $this->grantMenus($this->staffUser(), 'follow-work');
+
+        $this->actingAs($user)->getJson('/api/repairs')
+            ->assertOk()->assertJsonPath('code', 0);
+    }
+
     public function test_dictionary_options_do_not_require_menu(): void
     {
         $user = $this->staffUser();

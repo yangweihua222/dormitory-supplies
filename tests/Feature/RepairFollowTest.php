@@ -123,6 +123,14 @@ class RepairFollowTest extends TestCase
         $this->assertSame('设施改造', $opt->json('data.types.1.label'));
     }
 
+    public function test_facility_maintenance_menu_can_access_shared_follow_api(): void
+    {
+        $staff = $this->grantMenus($this->staffUser(), 'facility-maintenance');
+
+        $this->actingAs($staff)->getJson('/api/repair-follows')
+            ->assertOk()->assertJsonPath('code', 0);
+    }
+
     public function test_staff_without_menu_is_forbidden(): void
     {
         $staff = $this->staffUser();
