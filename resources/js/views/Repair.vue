@@ -24,6 +24,7 @@
       </div>
       <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
       <el-button @click="onExport"><QtIcon name="download" :size="13" />&nbsp;导出</el-button>
+      <el-button @click="onExportToday"><QtIcon name="download" :size="13" />&nbsp;当日报修汇总记录</el-button>
       <el-button type="primary" style="margin-left:auto;" :disabled="isFollower" @click="openCreate">
         <QtIcon name="plus" :size="13" />&nbsp;新增报修
       </el-button>
@@ -336,21 +337,29 @@ async function onDelete(row) {
     load(query.page);
 }
 
-async function onExport() {
+async function exportRepairs(params, exportDate) {
     try {
-        const params = {
-            location: query.location || undefined,
-            category: query.category || undefined,
-            date: query.date || undefined,
-            repair_status: query.repair_status || undefined,
-        };
         const res = await repairApi.exportRows(params);
         const rows = res?.data || [];
-        await exportRepairFormPdf(rows, `国际学生公寓报修登记表_${new Date().toISOString().slice(0, 10)}`);
+        await exportRepairFormPdf(rows, `国际学生公寓报修登记表_${exportDate}`);
         ElMessage.success('导出成功');
     } catch {
         ElMessage.error('导出失败，请重试');
     }
+}
+
+function onExport() {
+    return exportRepairs({
+        location: query.location || undefined,
+        category: query.category || undefined,
+        date: query.date || undefined,
+        repair_status: query.repair_status || undefined,
+    }, new Date().toISOString().slice(0, 10));
+}
+
+function onExportToday() {
+    const date = today();
+    return exportRepairs({ date }, date);
 }
 
 onMounted(async () => {
