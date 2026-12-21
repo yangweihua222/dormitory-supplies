@@ -111,6 +111,7 @@
 
     <el-dialog v-model="summaryForm.visible" :title="summaryForm.id ? '编辑个人总结' : '上传个人总结'" width="640px" :close-on-click-modal="false">
       <el-form ref="summaryRef" :model="summaryForm" :rules="summaryRules" label-position="top">
+        <el-form-item label="标题" prop="title"><el-input v-model.trim="summaryForm.title" maxlength="100" show-word-limit placeholder="请输入总结标题" /></el-form-item>
         <el-form-item label="照片类型">
           <el-select v-model="summaryForm.photo_type" clearable placeholder="选填，整组照片统一类型" style="width:100%">
             <el-option v-for="t in photoTypes" :key="t.value" :label="t.label" :value="t.value" />
@@ -137,7 +138,6 @@
             </div>
           </div>
         </el-form-item>
-        <el-form-item label="标题" prop="title"><el-input v-model.trim="summaryForm.title" maxlength="100" show-word-limit placeholder="请输入总结标题" /></el-form-item>
         <el-form-item label="总结文件">
           <el-upload class="summary-uploader" drag :auto-upload="false" :show-file-list="false" accept=".pdf,.doc,.docx" :on-change="onFile">
             <div class="summary-upload-icon"><QtIcon name="list" :size="30" /></div>
