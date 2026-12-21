@@ -97,10 +97,10 @@
           </el-form-item>
           <el-form-item label="报修地点" prop="location_type">
             <div class="location-fields">
-              <el-select v-model="form.location_type" placeholder="请选择" style="width:45%" :disabled="lockOthers">
+              <el-select v-model="form.location_type" placeholder="请选择" style="width:120px;flex-shrink:0" :disabled="lockOthers">
                 <el-option v-for="item in locationTypes" :key="item" :label="item" :value="item" />
               </el-select>
-              <el-input v-if="form.location_type === '房间号'" v-model.trim="form.room_no" placeholder="如：A栋301室" style="width:55%" :disabled="lockOthers" />
+              <el-input v-if="form.location_type === '房间号'" v-model.trim="form.room_no" placeholder="如：A栋301室" style="flex:1;min-width:0" :disabled="lockOthers" />
             </div>
           </el-form-item>
           <el-form-item label="报修类别" prop="category">
