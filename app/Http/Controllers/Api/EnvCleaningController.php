@@ -10,6 +10,7 @@ use App\Support\ApiResponse;
 use App\Support\ExportsExcel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /** 环境卫生：环境消杀 / 窗帘清洗 / 油烟机清洗，一张表用类型区分 */
 class EnvCleaningController extends Controller
@@ -37,6 +38,10 @@ class EnvCleaningController extends Controller
         return $this->ok([
             'types' => EnvCleaningType::options(),
             'statuses' => EnvCleaningStatus::options(),
+            'disinfection_contents' => [
+                ['value' => '杀虫灭蟑', 'label' => '杀虫灭蟑'],
+                ['value' => '其他', 'label' => '其他'],
+            ],
             'totals' => self::TOTALS,
         ]);
     }
@@ -83,6 +88,11 @@ class EnvCleaningController extends Controller
             $r->curtain_count ?? '',
             $r->install_at?->format('Y-m-d') ?? '',
             $r->floor ?? '',
+            $r->cleaning_company ?? '',
+            $r->cleaning_count ?? '',
+            $r->amount ?? '',
+            $r->disinfection_area ?? '',
+            $r->disinfection_content ?? '',
             $r->status->label(),
             $r->reporter?->username ?? '',
             $r->remark ?? '',
@@ -90,7 +100,8 @@ class EnvCleaningController extends Controller
 
         return $this->xlsxDownload('环境卫生导出', [
             '开始时间', '类型', '消杀区域', '清洗房间数', '清洗床帘数',
-            '安装时间', '清洗楼层', '状态', '登记人', '备注',
+            '安装时间', '清洗楼层', '清洗公司', '清洗数量', '金额',
+            '消杀面积（平方米）', '消杀内容', '状态', '登记人', '备注',
         ], $rows);
     }
 
@@ -109,6 +120,8 @@ class EnvCleaningController extends Controller
             $query->where(function ($q) use ($kw) {
                 $q->where('area', 'like', "%{$kw}%")
                     ->orWhere('floor', 'like', "%{$kw}%")
+                    ->orWhere('cleaning_company', 'like', "%{$kw}%")
+                    ->orWhere('disinfection_content', 'like', "%{$kw}%")
                     ->orWhere('remark', 'like', "%{$kw}%");
             });
         }
@@ -123,6 +136,11 @@ class EnvCleaningController extends Controller
             'curtain_count' => ['nullable', 'integer', 'min:0'],
             'install_at' => ['nullable', 'date'],
             'floor' => ['nullable', 'string', 'max:50'],
+            'cleaning_company' => ['nullable', 'string', 'max:200'],
+            'cleaning_count' => ['nullable', 'integer', 'min:0'],
+            'amount' => ['nullable', 'numeric', 'min:0'],
+            'disinfection_area' => ['nullable', 'numeric', 'min:0'],
+            'disinfection_content' => ['nullable', Rule::in(['杀虫灭蟑', '其他'])],
             'status' => ['required', 'in:pending,done'],
             'remark' => ['nullable', 'string', 'max:1000'],
         ];

@@ -49,6 +49,7 @@ class EnvCleaningTest extends TestCase
         $res->assertOk();
         $this->assertSame(['disinfect', 'curtain', 'hood'], array_column($res->json('data.types'), 'value'));
         $this->assertSame(['pending', 'done'], array_column($res->json('data.statuses'), 'value'));
+        $this->assertSame(['杀虫灭蟑', '其他'], array_column($res->json('data.disinfection_contents'), 'value'));
         $this->assertSame(400, $res->json('data.totals.rooms'));
         $this->assertSame(800, $res->json('data.totals.curtains'));
     }
@@ -96,6 +97,42 @@ class EnvCleaningTest extends TestCase
         // 删除
         $this->actingAs($admin)->deleteJson("/api/env-cleanings/{$id}")->assertOk();
         $this->assertSame(2, EnvCleaning::count());
+    }
+
+    public function test_type_specific_details_are_saved_and_returned(): void
+    {
+        $admin = $this->adminWithEnv();
+
+        $disinfect = $this->actingAs($admin)->postJson('/api/env-cleanings', $this->payload([
+            'disinfection_area' => 120.5, 'disinfection_content' => '杀虫灭蟑',
+        ]))->assertOk()->json('data');
+        $this->assertSame('120.50', $disinfect['disinfection_area']);
+        $this->assertSame('杀虫灭蟑', $disinfect['disinfection_content']);
+
+        $hood = $this->actingAs($admin)->postJson('/api/env-cleanings', $this->payload([
+            'type' => 'hood', 'area' => null, 'cleaning_company' => '洁净公司',
+            'cleaning_count' => 3, 'amount' => 600.50,
+        ]))->assertOk()->json('data');
+        $this->assertSame('洁净公司', $hood['cleaning_company']);
+        $this->assertSame(3, $hood['cleaning_count']);
+        $this->assertSame('600.50', $hood['amount']);
+
+        $curtain = $this->actingAs($admin)->postJson('/api/env-cleanings', $this->payload([
+            'type' => 'curtain', 'area' => null, 'cleaning_company' => '布艺公司', 'amount' => 200,
+        ]))->assertOk()->json('data');
+        $this->assertSame('布艺公司', $curtain['cleaning_company']);
+        $this->assertSame('200.00', $curtain['amount']);
+
+        $this->assertSame(1, $this->actingAs($admin)->getJson('/api/env-cleanings?keyword=洁净公司')->json('data.total'));
+        $this->assertSame(1, $this->actingAs($admin)->getJson('/api/env-cleanings?keyword=杀虫灭蟑')->json('data.total'));
+    }
+
+    public function test_disinfection_content_rejects_unknown_option(): void
+    {
+        $admin = $this->adminWithEnv();
+        $this->actingAs($admin)->postJson('/api/env-cleanings', $this->payload([
+            'disinfection_content' => '随意填写',
+        ]))->assertStatus(422)->assertJsonStructure(['data' => ['errors' => ['disinfection_content']]]);
     }
 
     public function test_validation_requires_type_and_status(): void

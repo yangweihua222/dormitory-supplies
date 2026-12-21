@@ -14,7 +14,8 @@ class EnvCleaning extends Model
 
     protected $fillable = [
         'type', 'start_at', 'area', 'room_count', 'curtain_count',
-        'install_at', 'floor', 'status', 'reporter_id', 'remark',
+        'install_at', 'floor', 'cleaning_company', 'cleaning_count', 'amount',
+        'disinfection_area', 'disinfection_content', 'status', 'reporter_id', 'remark',
     ];
 
     protected function casts(): array
@@ -26,6 +27,9 @@ class EnvCleaning extends Model
             'status' => EnvCleaningStatus::class,
             'room_count' => 'integer',
             'curtain_count' => 'integer',
+            'cleaning_count' => 'integer',
+            'amount' => 'decimal:2',
+            'disinfection_area' => 'decimal:2',
         ];
     }
 

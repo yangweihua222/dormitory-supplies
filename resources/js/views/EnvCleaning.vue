@@ -38,10 +38,31 @@
         <el-table-column v-if="query.type === 'disinfect'" label="消杀区域" min-width="150">
           <template #default="{ row }"><span>{{ row.area || '—' }}</span></template>
         </el-table-column>
+        <el-table-column v-if="query.type === 'disinfect'" label="消杀面积（平方米）" min-width="140">
+          <template #default="{ row }"><span>{{ row.disinfection_area ?? '—' }}</span></template>
+        </el-table-column>
+        <el-table-column v-if="query.type === 'disinfect'" label="消杀内容" min-width="120">
+          <template #default="{ row }"><span>{{ row.disinfection_content || '—' }}</span></template>
+        </el-table-column>
         <el-table-column v-if="query.type === 'hood'" label="清洗楼层" min-width="130">
           <template #default="{ row }"><span>{{ row.floor || '—' }}</span></template>
         </el-table-column>
+        <el-table-column v-if="query.type === 'hood'" label="清洗公司" min-width="150">
+          <template #default="{ row }"><span>{{ row.cleaning_company || '—' }}</span></template>
+        </el-table-column>
+        <el-table-column v-if="query.type === 'hood'" label="清洗数量（台）" min-width="120">
+          <template #default="{ row }"><span>{{ row.cleaning_count ?? '—' }}</span></template>
+        </el-table-column>
+        <el-table-column v-if="query.type === 'hood'" label="金额（元）" min-width="110">
+          <template #default="{ row }"><span>{{ row.amount != null ? '¥' + row.amount : '—' }}</span></template>
+        </el-table-column>
         <template v-if="query.type === 'curtain'">
+          <el-table-column label="清洗公司" min-width="150">
+            <template #default="{ row }"><span>{{ row.cleaning_company || '—' }}</span></template>
+          </el-table-column>
+          <el-table-column label="金额（元）" min-width="110">
+            <template #default="{ row }"><span>{{ row.amount != null ? '¥' + row.amount : '—' }}</span></template>
+          </el-table-column>
           <el-table-column label="房间数" min-width="90">
             <template #default="{ row }"><span>{{ row.room_count ?? '—' }}</span></template>
           </el-table-column>
@@ -83,9 +104,23 @@
         <el-form-item v-if="form.type === 'disinfect'" label="消杀区域" prop="area">
           <el-input v-model.trim="form.area" placeholder="如：1号楼三层、食堂后厨" />
         </el-form-item>
+        <el-form-item v-if="form.type === 'disinfect'" label="消杀面积" prop="disinfection_area">
+          <el-input-number v-model="form.disinfection_area" :min="0" :precision="2" :controls="false" placeholder="单位：平方米" style="width:180px" />
+        </el-form-item>
+        <el-form-item v-if="form.type === 'disinfect'" label="消杀内容" prop="disinfection_content">
+          <el-select v-model="form.disinfection_content" placeholder="请选择" clearable style="width:180px">
+            <el-option v-for="item in disinfectionContents" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </el-form-item>
 
         <!-- 窗帘清洗 -->
         <template v-if="form.type === 'curtain'">
+          <el-form-item label="清洗公司" prop="cleaning_company">
+            <el-input v-model.trim="form.cleaning_company" placeholder="请输入清洗公司" />
+          </el-form-item>
+          <el-form-item label="金额" prop="amount">
+            <el-input-number v-model="form.amount" :min="0" :precision="2" :controls="false" placeholder="单位：元" style="width:180px" />
+          </el-form-item>
           <el-form-item label="清洗房间数" prop="room_count">
             <el-input-number v-model="form.room_count" :min="0" :max="9999" controls-position="right" style="width:180px" />
           </el-form-item>
@@ -104,13 +139,22 @@
             <el-option v-for="f in floorOptions" :key="f" :label="f" :value="f" />
           </el-select>
         </el-form-item>
+        <el-form-item v-if="form.type === 'hood'" label="清洗公司" prop="cleaning_company">
+          <el-input v-model.trim="form.cleaning_company" placeholder="请输入清洗公司" />
+        </el-form-item>
+        <el-form-item v-if="form.type === 'hood'" label="清洗数量" prop="cleaning_count">
+          <el-input-number v-model="form.cleaning_count" :min="0" :precision="0" controls-position="right" placeholder="单位：台" style="width:180px" />
+        </el-form-item>
+        <el-form-item v-if="form.type === 'hood'" label="金额" prop="amount">
+          <el-input-number v-model="form.amount" :min="0" :precision="2" :controls="false" placeholder="单位：元" style="width:180px" />
+        </el-form-item>
 
         <el-form-item label="状态" prop="status">
           <el-select v-model="form.status" placeholder="请选择" style="width:180px">
             <el-option v-for="o in statuses" :key="o.value" :label="o.label" :value="o.value" />
           </el-select>
         </el-form-item>
-        <el-form-item label="备注" prop="remark">
+        <el-form-item v-if="form.type !== 'disinfect'" label="备注" prop="remark">
           <el-input v-model.trim="form.remark" type="textarea" :rows="2" placeholder="选填" />
         </el-form-item>
       </el-form>
@@ -126,13 +170,20 @@
         <el-descriptions-item label="开始时间">{{ formatTime(detail.row.start_at) }}</el-descriptions-item>
         <el-descriptions-item label="类型">{{ detail.row.type_label }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.row.type === 'disinfect'" label="消杀区域">{{ detail.row.area || '—' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.row.type === 'disinfect'" label="消杀面积（平方米）">{{ detail.row.disinfection_area ?? '—' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.row.type === 'disinfect'" label="消杀内容">{{ detail.row.disinfection_content || '—' }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.row.type === 'hood'" label="清洗楼层">{{ detail.row.floor || '—' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.row.type === 'hood'" label="清洗公司">{{ detail.row.cleaning_company || '—' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.row.type === 'hood'" label="清洗数量（台）">{{ detail.row.cleaning_count ?? '—' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.row.type === 'hood'" label="金额（元）">{{ detail.row.amount != null ? '¥' + detail.row.amount : '—' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.row.type === 'curtain'" label="清洗公司">{{ detail.row.cleaning_company || '—' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.row.type === 'curtain'" label="金额（元）">{{ detail.row.amount != null ? '¥' + detail.row.amount : '—' }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.row.type === 'curtain'" label="清洗房间数">{{ detail.row.room_count ?? '—' }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.row.type === 'curtain'" label="清洗床帘数">{{ detail.row.curtain_count ?? '—' }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.row.type === 'curtain'" label="安装时间">{{ detail.row.install_at || '—' }}</el-descriptions-item>
         <el-descriptions-item label="状态">{{ detail.row.status_label }}</el-descriptions-item>
         <el-descriptions-item label="登记人">{{ detail.row.reporter || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="备注" :span="2">{{ detail.row.remark || '—' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.row.type !== 'disinfect'" label="备注" :span="2">{{ detail.row.remark || '—' }}</el-descriptions-item>
       </el-descriptions>
     </el-dialog>
   </div>
@@ -148,6 +199,7 @@ import { roomApi } from '../api/room';
 
 const types = ref([]);
 const statuses = ref([]);
+const disinfectionContents = ref([]);
 const houseFloors = ref([]);
 const rows = ref([]);
 const total = ref(0);
@@ -214,7 +266,8 @@ const formRef = ref();
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
 const form = reactive({
     type: 'disinfect', start_at: '', area: '', room_count: 0, curtain_count: 0,
-    install_at: '', floor: '', status: 'pending', remark: '',
+    install_at: '', floor: '', cleaning_company: '', cleaning_count: 0, amount: null,
+    disinfection_area: null, disinfection_content: '', status: 'pending', remark: '',
 });
 
 /** 弹窗标题跟随当前类型，避免三类共用"环境卫生登记"看不出是哪个 */
@@ -234,7 +287,8 @@ const rules = {
 function resetForm(type = 'disinfect') {
     Object.assign(form, {
         type, start_at: '', area: '', room_count: 0, curtain_count: 0,
-        install_at: '', floor: '', status: 'pending', remark: '',
+        install_at: '', floor: '', cleaning_company: '', cleaning_count: 0, amount: null,
+        disinfection_area: null, disinfection_content: '', status: 'pending', remark: '',
     });
 }
 function openCreate() {
@@ -247,6 +301,10 @@ function openEdit(row) {
         type: row.type, start_at: row.start_at, area: row.area || '',
         room_count: Number(row.room_count) || 0, curtain_count: Number(row.curtain_count) || 0,
         install_at: row.install_at || '', floor: row.floor || '',
+        cleaning_company: row.cleaning_company || '', cleaning_count: Number(row.cleaning_count) || 0,
+        amount: row.amount != null ? Number(row.amount) : null,
+        disinfection_area: row.disinfection_area != null ? Number(row.disinfection_area) : null,
+        disinfection_content: row.disinfection_content || '',
         status: row.status, remark: row.remark || '',
     });
     dialog.isEdit = true; dialog.editId = row.id; dialog.visible = true;
@@ -256,9 +314,19 @@ async function onSubmit() {
     await formRef.value.validate();
     dialog.saving = true;
     try {
-        const payload = { type: form.type, area: form.area || null, room_count: form.room_count || null,
-            curtain_count: form.curtain_count || null, install_at: form.install_at || null,
-            floor: form.floor || null, status: form.status, remark: form.remark || null };
+        const payload = {
+            type: form.type, area: form.area || null,
+            room_count: form.type === 'curtain' ? (form.room_count ?? null) : null,
+            curtain_count: form.type === 'curtain' ? (form.curtain_count ?? null) : null,
+            install_at: form.type === 'curtain' ? (form.install_at || null) : null,
+            floor: form.type === 'hood' ? (form.floor || null) : null,
+            cleaning_company: ['hood', 'curtain'].includes(form.type) ? (form.cleaning_company || null) : null,
+            cleaning_count: form.type === 'hood' ? (form.cleaning_count ?? null) : null,
+            amount: ['hood', 'curtain'].includes(form.type) ? (form.amount ?? null) : null,
+            disinfection_area: form.type === 'disinfect' ? (form.disinfection_area ?? null) : null,
+            disinfection_content: form.type === 'disinfect' ? (form.disinfection_content || null) : null,
+            status: form.status, remark: form.remark || null,
+        };
         if (dialog.isEdit) {
             await envCleaningApi.update(dialog.editId, payload);
             ElMessage.success('已保存');
@@ -289,6 +357,7 @@ onMounted(async () => {
     const opt = await envCleaningApi.options();
     types.value = opt.data.types || [];
     statuses.value = opt.data.statuses || [];
+    disinfectionContents.value = opt.data.disinfection_contents || [];
     // 房源楼层供油烟机清洗下拉用；失败不影响主流程
     try {
         const roomOpt = await roomApi.options();
