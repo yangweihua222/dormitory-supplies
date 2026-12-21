@@ -124,20 +124,17 @@
             <div class="summary-upload-main">可多选照片，或<em>点击选择照片</em></div>
             <div class="summary-upload-tip">支持 JPG / PNG / WebP，单张不超过 10MB，最多 20 张</div>
           </el-upload>
-          <div v-if="summaryForm.existing_photos?.length" class="summary-photo-list">
-            <div v-for="p in summaryForm.existing_photos" :key="p.id" class="summary-photo-item">
-              <img :src="photoUrl(summaryForm.id, p.id)" :alt="p.original_name" class="summary-photo-existing" @click="previewPhoto(summaryForm.id, p.id)" />
-              <span :title="p.original_name">{{ p.original_name }}</span>
-              <el-button link type="danger" @click="summaryForm.existing_photos = summaryForm.existing_photos.filter(x => x.id !== p.id)">移除</el-button>
+          <div v-if="summaryForm.existing_photos?.length || summaryForm.photos.length" class="summary-photo-grid">
+            <div v-for="p in summaryForm.existing_photos" :key="'saved-' + p.id" class="summary-photo-tile">
+              <img :src="photoUrl(summaryForm.id, p.id)" :alt="p.original_name" :title="p.original_name" @click="previewPhoto(summaryForm.id, p.id)" />
+              <el-button link type="danger" :title="'移除 ' + p.original_name" @click="summaryForm.existing_photos = summaryForm.existing_photos.filter(x => x.id !== p.id)">移除</el-button>
+            </div>
+            <div v-for="(p, index) in summaryForm.photos" :key="'new-' + index" class="summary-photo-tile">
+              <img :src="localPhotoUrl(p)" :alt="p.name" :title="p.name" @click="previewLocalPhoto(p)" />
+              <el-button link type="danger" :title="'移除 ' + p.name" @click="summaryForm.photos.splice(index, 1)">移除</el-button>
             </div>
           </div>
-          <div v-if="summaryForm.photos.length" class="summary-local-photos">
-            <div v-for="(p, index) in summaryForm.photos" :key="p.name + p.size + index" class="summary-photo-item">
-              <img :src="localPhotoUrl(p)" :alt="p.name" class="summary-photo-existing" @click="previewLocalPhoto(p)" />
-              <span :title="p.name">{{ p.name }}</span>
-              <el-button link type="danger" @click="summaryForm.photos.splice(index, 1)">移除</el-button>
-            </div>
-          </div>
+          <div v-if="summaryForm.existing_photos?.length || summaryForm.photos.length" class="summary-photo-count">共 {{ summaryForm.existing_photos.length + summaryForm.photos.length }} 张，点击图片可预览</div>
         </el-form-item>
         <el-form-item label="总结文件">
           <el-upload class="summary-uploader" drag :auto-upload="false" :show-file-list="false" accept=".pdf,.doc,.docx" :on-change="onFile">
@@ -229,8 +226,7 @@ function onPhotos(uploadFile) {
   if (!file) return;
   if (!/\.(jpe?g|png|webp)$/i.test(file.name)) return ElMessage.warning('照片仅支持 JPG / PNG / WebP');
   if (file.size > 10 * 1024 * 1024) return ElMessage.warning('单张照片不能超过 10MB');
-  if (summaryForm.photos.length >= 20) return ElMessage.warning('最多上传 20 张照片');
-  if (summaryForm.photos.some(p => p.name === file.name && p.size === file.size)) return;
+  if (summaryForm.existing_photos.length + summaryForm.photos.length >= 20) return ElMessage.warning('一条总结最多上传 20 张照片');
   summaryForm.photos.push(file);
 }
 async function saveSummary() {
@@ -323,11 +319,11 @@ onMounted(loadAll);
 .summary-photo-thumb { width: 52px; height: 52px; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 5px; background: #f6f8fa; cursor: zoom-in; }
 .summary-photo-thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform .2s; }
 .summary-photo-thumb:hover img { transform: scale(1.08); }
-.summary-photo-list, .summary-local-photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
-.summary-photo-item { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px; border: 1px solid var(--border-light); border-radius: 5px; background: #fff; font-size: 12px; }
-.summary-photo-item > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.summary-photo-item .el-button { flex-shrink: 0; }
-.summary-photo-existing { width: 38px; height: 38px; flex-shrink: 0; object-fit: cover; border-radius: 4px; cursor: zoom-in; }
+.summary-photo-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 12px; max-height: 190px; overflow-y: auto; padding: 2px; }
+.summary-photo-tile { position: relative; min-width: 0; aspect-ratio: 1; overflow: hidden; border: 1px solid var(--border-light); border-radius: 6px; background: #f6f8fa; }
+.summary-photo-tile img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; }
+.summary-photo-tile .el-button { position: absolute; right: 0; bottom: 0; padding: 2px 6px; background: rgba(255, 255, 255, .92); border-radius: 6px 0 0 0; font-size: 11px; }
+.summary-photo-count { margin-top: 6px; color: var(--text-muted); font-size: 12px; }
 .recent-title { font-weight: 600; font-size: 13px; margin: 16px 0 6px; padding-top: 12px; border-top: 1px solid var(--border-light); }
 .recent-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }
 .recent-row:last-child { border-bottom: 0; padding-bottom: 0; }
