@@ -93,6 +93,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/visitor-records', [VisitorRecordController::class, 'index'])->middleware('menu:visitor');
     Route::get('/visitor-records/export', [VisitorRecordController::class, 'export'])->middleware('menu:visitor');
     Route::post('/visitor-records/ocr', [VisitorRecordController::class, 'ocr'])->middleware('menu:visitor');
+    Route::post('/visitor-records/upload', [VisitorRecordController::class, 'upload'])->middleware('menu:visitor');
+    Route::get('/visitor-records/image', [VisitorRecordController::class, 'image'])->middleware('menu:visitor');
     Route::post('/visitor-records', [VisitorRecordController::class, 'store'])->middleware('menu:visitor');
     Route::put('/visitor-records/{visitorRecord}', [VisitorRecordController::class, 'update'])->middleware('menu:visitor');
     Route::delete('/visitor-records/{visitorRecord}', [VisitorRecordController::class, 'destroy'])->middleware('menu:visitor');

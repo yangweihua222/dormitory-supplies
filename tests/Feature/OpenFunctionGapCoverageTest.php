@@ -95,6 +95,7 @@ class OpenFunctionGapCoverageTest extends TestCase
             'visit_date' => '2026-12-09',
             'visit_time' => '09:00',
             'visitor_name' => '张三',
+            'id_card_photo' => 'test_photo_placeholder.jpg',
             'id_number' => '110101199001011234',
             'phone' => '13800000001',
             'purpose' => '业务洽谈',
@@ -118,6 +119,7 @@ class OpenFunctionGapCoverageTest extends TestCase
             'visit_date' => '2026-12-08',
             'visit_time' => '10:00',
             'visitor_name' => '李四',
+            'id_card_photo' => 'test_photo_placeholder.jpg',
             'id_number' => '110101199202022345',
         ])->assertOk()->assertJsonPath('code', 0)->assertJsonPath('data.visitor_name', '李四');
 

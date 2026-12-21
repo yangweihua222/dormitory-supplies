@@ -98,6 +98,57 @@ class DutyRecordsTest extends TestCase
         Http::assertSent(fn ($request) => $request->hasHeader('X-API-Key', 'test-key'));
     }
 
+    public function test_visitor_upload_saves_photo_and_requires_it_on_create(): void
+    {
+        Storage::fake('local');
+        config()->set('services.ocr.url', 'http://ocr.test');
+        config()->set('services.ocr.key', 'test-key');
+        Http::fake([
+            'ocr.test/ocr*' => Http::response([
+                'text' => "姓名:张三  公民身份号码:110101199001011234",
+                'words' => [],
+            ]),
+        ]);
+
+        $user = $this->grantMenus(User::factory()->create(), 'visitor');
+
+        $upload = $this->actingAs($user)->post('/api/visitor-records/upload', [
+            'file' => UploadedFile::fake()->image('id-card.png'),
+        ])->assertOk()->assertJsonPath('code', 0)
+            ->assertJsonPath('data.visitor_name', '张三')
+            ->assertJsonPath('data.id_number', '110101199001011234');
+        $photoName = $upload->json('data.name');
+        Storage::disk('local')->assertExists("visitor_id_card/{$photoName}");
+        $this->actingAs($user)->getJson('/api/visitor-records/image?name='.$photoName)->assertOk();
+
+        $base = [
+            'visit_date' => '2026-12-22', 'visit_time' => '09:00',
+            'visitor_name' => '张三', 'id_number' => '110101199001011234',
+        ];
+        $this->actingAs($user)->postJson('/api/visitor-records', $base)->assertStatus(422);
+        $created = $this->actingAs($user)->postJson('/api/visitor-records', $base + ['id_card_photo' => $photoName])
+            ->assertOk()->assertJsonPath('code', 0)->json('data.id');
+        $this->assertSame($photoName, VisitorRecord::find($created)->id_card_photo);
+
+        $this->actingAs($user)->deleteJson("/api/visitor-records/{$created}")->assertOk();
+        Storage::disk('local')->assertMissing("visitor_id_card/{$photoName}");
+    }
+
+    public function test_visitor_update_photo_is_optional(): void
+    {
+        Storage::fake('local');
+        $user = $this->grantMenus(User::factory()->create(), 'visitor');
+        $record = VisitorRecord::create([
+            'visit_date' => '2026-12-22', 'visit_time' => '09:00', 'visitor_name' => '老记录',
+            'id_card_photo' => null, 'created_by' => $user->id,
+        ]);
+
+        $this->actingAs($user)->putJson("/api/visitor-records/{$record->id}", [
+            'visit_date' => '2026-12-22', 'visit_time' => '10:00', 'visitor_name' => '老记录改',
+            'id_number' => '110101199001011234',
+        ])->assertOk()->assertJsonPath('code', 0)->assertJsonPath('data.visitor_name', '老记录改');
+    }
+
     public function test_new_menus_require_permission(): void
     {
         $user = User::factory()->create();

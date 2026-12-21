@@ -19,6 +19,7 @@ class VisitorTodoTest extends TestCase
     {
         return array_merge([
             'visit_date' => '2026-12-20', 'visit_time' => '09:00', 'visitor_name' => '王访客',
+            'id_card_photo' => 'test_photo_placeholder.jpg',
             'id_number' => '110101199001011234', 'phone' => '13800138000', 'purpose' => '洽谈',
         ], $override);
     }

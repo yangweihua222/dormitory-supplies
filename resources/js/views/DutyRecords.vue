@@ -27,6 +27,12 @@
           <el-table-column prop="visit_date" label="日期" width="120" />
           <el-table-column prop="visit_time" label="时间" width="90" />
           <el-table-column prop="visitor_name" label="来访客姓名" min-width="120" />
+          <el-table-column label="身份证照片" width="100">
+            <template #default="{ row }">
+              <el-image v-if="row.id_card_photo" :src="visitorPhotoUrl(row.id_card_photo)" :preview-src-list="[visitorPhotoUrl(row.id_card_photo)]" fit="cover" class="record-thumb" preview-teleported hide-on-click-modal />
+              <span v-else>—</span>
+            </template>
+          </el-table-column>
           <el-table-column prop="id_number" label="证件号码" min-width="170" />
           <el-table-column prop="phone" label="联系电话" min-width="140" />
           <el-table-column prop="purpose" label="来访事由" min-width="200" show-overflow-tooltip />
@@ -71,13 +77,16 @@
           </el-form-item>
           <template v-if="mode === 'visitor'">
             <el-form-item label="时间" prop="visit_time"><el-time-picker v-model="form.visit_time" format="HH:mm" value-format="HH:mm" placeholder="选择时间" style="width:100%" /></el-form-item>
-            <el-form-item label="来访客姓名" prop="visitor_name"><el-input v-model.trim="form.visitor_name" placeholder="请输入姓名" maxlength="50" /></el-form-item>
-            <el-form-item label="证件识别" style="grid-column: 1 / -1">
-              <el-upload ref="ocrUploadRef" :auto-upload="false" :show-file-list="false" accept=".jpg,.jpeg,.png,image/jpeg,image/png" :on-change="onIdCardChange" :disabled="ocrLoading">
-                <el-button type="primary" plain :loading="ocrLoading"><QtIcon name="search" :size="13" />&nbsp;上传证件识别</el-button>
-              </el-upload>
-              <div class="muted" style="font-size:12px">自动填入姓名和证件号码，识别后请核对</div>
+            <el-form-item label="身份证照片" prop="id_card_photo" style="grid-column: 1 / -1">
+              <div class="idcard-upload">
+                <el-image v-if="idCardPreview" :src="idCardPreview" :preview-src-list="[idCardPreview]" fit="cover" class="idcard-thumb" preview-teleported hide-on-click-modal />
+                <el-upload ref="ocrUploadRef" :auto-upload="false" :show-file-list="false" accept=".jpg,.jpeg,.png,image/jpeg,image/png" :on-change="onIdCardChange" :disabled="ocrLoading">
+                  <el-button type="primary" plain :loading="ocrLoading"><QtIcon name="search" :size="13" />&nbsp;{{ idCardPreview ? '重新上传' : '上传身份证照片' }}</el-button>
+                </el-upload>
+                <div class="muted" style="font-size:12px">上传后自动识别并填入姓名和证件号码，请核对</div>
+              </div>
             </el-form-item>
+            <el-form-item label="来访客姓名" prop="visitor_name"><el-input v-model.trim="form.visitor_name" placeholder="请输入姓名" maxlength="50" /></el-form-item>
             <el-form-item label="证件号码" prop="id_number"><el-input v-model.trim="form.id_number" placeholder="请输入证件号码" maxlength="30" /></el-form-item>
             <el-form-item label="联系电话"><el-input v-model.trim="form.phone" placeholder="请输入联系电话" maxlength="30" /></el-form-item>
             <el-form-item label="离开时间"><el-time-picker v-model="form.leave_time" format="HH:mm" value-format="HH:mm" placeholder="手动填写（未完成超时后自动置 22:00）" style="width:100%" /></el-form-item>
@@ -138,14 +147,17 @@ const nowTimeStr = () => {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 const emptyForm = () => props.mode === 'visitor'
-  ? { visit_date: nowDateStr(), visit_time: nowTimeStr(), visitor_name: '', id_number: '', phone: '', purpose: '', leave_time: '', status: 'pending' }
+  ? { visit_date: nowDateStr(), visit_time: nowTimeStr(), visitor_name: '', id_card_photo: '', id_number: '', phone: '', purpose: '', leave_time: '', status: 'pending' }
   : { record_date: nowDateStr(), type: '', description: '', is_reported: false, handling: '', images: [] };
 const form = reactive(emptyForm());
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
 const formRef = ref(), imageList = ref([]), ocrUploadRef = ref(), ocrLoading = ref(false);
+const idCardPreview = ref('');
+const visitorPhotoUrl = (name) => visitorRecordApi.imageUrl(name);
 const rules = computed(() => props.mode === 'visitor' ? {
   visit_date: [{ required: true, message: '请选择日期', trigger: 'change' }],
   visit_time: [{ required: true, message: '请选择时间', trigger: 'change' }],
+  ...(dialog.isEdit ? {} : { id_card_photo: [{ required: true, message: '请上传身份证照片', trigger: 'change' }] }),
   visitor_name: [{ required: true, message: '请输入来访客姓名', trigger: 'blur' }],
   id_number: [{ required: true, message: '请输入证件号码', trigger: 'blur' }],
 } : {
@@ -173,12 +185,13 @@ async function onExport() {
     document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url); ElMessage.success('导出成功');
   } catch { ElMessage.error('导出失败，请重试'); }
 }
-function openCreate() { Object.assign(form, emptyForm()); imageList.value = []; dialog.editId = null; dialog.isEdit = false; dialog.visible = true; }
+function openCreate() { Object.assign(form, emptyForm()); imageList.value = []; idCardPreview.value = ''; dialog.editId = null; dialog.isEdit = false; dialog.visible = true; }
 function openEdit(row) {
   Object.assign(form, props.mode === 'visitor' ? {
-    visit_date: row.visit_date, visit_time: row.visit_time, visitor_name: row.visitor_name, id_number: row.id_number, phone: row.phone, purpose: row.purpose, leave_time: row.leave_time, status: row.status,
+    visit_date: row.visit_date, visit_time: row.visit_time, visitor_name: row.visitor_name, id_card_photo: row.id_card_photo || '', id_number: row.id_number, phone: row.phone, purpose: row.purpose, leave_time: row.leave_time, status: row.status,
   } : { record_date: row.record_date, type: row.type, description: row.description, is_reported: row.is_reported, handling: row.handling, images: [...(row.images || [])] });
   imageList.value = (row.images || []).map((url) => ({ name: url.split('name=')[1], url }));
+  idCardPreview.value = props.mode === 'visitor' && row.id_card_photo ? visitorPhotoUrl(row.id_card_photo) : '';
   dialog.editId = row.id; dialog.isEdit = true; dialog.visible = true;
 }
 async function onIdCardChange(uploadFile) {
@@ -189,14 +202,16 @@ async function onIdCardChange(uploadFile) {
   if (file.size > 5 * 1024 * 1024) return ElMessage.error('图片不能超过 5MB');
   ocrLoading.value = true;
   try {
-    const res = await visitorRecordApi.ocr(file);
-    if (res.code !== 0) return ElMessage.warning(res.message || '识别失败，请手动填写');
+    const res = await visitorRecordApi.upload(file);
+    if (res.code !== 0) return ElMessage.warning(res.message || '上传失败，请重试');
+    form.id_card_photo = res.data.name;
+    idCardPreview.value = visitorPhotoUrl(res.data.name);
     if (res.data.visitor_name) form.visitor_name = res.data.visitor_name;
     if (res.data.id_number) form.id_number = res.data.id_number;
-    if (!res.data.visitor_name && !res.data.id_number) ElMessage.warning('未识别到姓名和证件号码，请手动填写');
+    if (!res.data.visitor_name && !res.data.id_number) ElMessage.warning('照片已上传，未识别到姓名和证件号码，请手动填写');
     else ElMessage.success('识别完成，请核对姓名和证件号码');
   } catch {
-    ElMessage.error('识别失败，请稍后重试或手动填写');
+    ElMessage.error('上传失败，请稍后重试');
   } finally {
     ocrLoading.value = false;
   }
@@ -233,4 +248,6 @@ watch(() => props.mode, init);
 
 <style scoped>
 .record-thumb { width: 52px; height: 52px; margin-right: 6px; border-radius: 4px; }
+.idcard-upload { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.idcard-thumb { width: 120px; height: 76px; border-radius: 6px; border: 1px solid #e4e7ed; }
 </style>

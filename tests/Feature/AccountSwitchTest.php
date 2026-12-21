@@ -255,7 +255,8 @@ class AccountSwitchTest extends TestCase
             $this->loginAs($employeeNo);
             $payload = [
                 'visit_date' => '2026-12-10', 'visit_time' => '10:30',
-                'visitor_name' => '切换验收-'.$employeeNo, 'id_number' => '11010119900101'.$employeeNo,
+                'visitor_name' => '切换验收-'.$employeeNo, 'id_card_photo' => 'test_photo_placeholder.jpg',
+                'id_number' => '11010119900101'.$employeeNo,
                 'purpose' => '账号写入验收',
             ];
 

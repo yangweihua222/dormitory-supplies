@@ -14,7 +14,7 @@ class VisitorRecord extends Model
     public const STATUS_COMPLETED = 'completed';
 
     protected $fillable = [
-        'visit_date', 'visit_time', 'visitor_name', 'id_number', 'phone',
+        'visit_date', 'visit_time', 'visitor_name', 'id_card_photo', 'id_number', 'phone',
         'purpose', 'leave_time', 'remark', 'created_by', 'status', 'leave_time_locked',
     ];
 

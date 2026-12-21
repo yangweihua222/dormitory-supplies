@@ -15,6 +15,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 
 class VisitorRecordController extends Controller
 {
@@ -62,13 +63,79 @@ class VisitorRecordController extends Controller
             'file' => ['required', 'file', 'mimes:jpg,jpeg,png', 'max:5120'],
         ]);
 
-        $key = (string) config('services.ocr.key');
-        if ($key === '') {
+        /** @var UploadedFile $file */
+        $file = $data['file'];
+        if ((string) config('services.ocr.key') === '') {
             return $this->fail(1003, 'OCR 服务未配置，请联系管理员');
         }
 
+        $text = $this->callOcrService($file);
+        if ($text === null) {
+            return $this->fail(1003, 'OCR 识别失败，请稍后重试或手动填写');
+        }
+
+        [$name, $idNumber] = $this->parseIdCardText($text);
+
+        return $this->ok([
+            'visitor_name' => $name,
+            'id_number' => $idNumber,
+            'text' => $text,
+        ], '识别完成，请核对识别结果');
+    }
+
+    /**
+     * POST /api/visitor-records/upload —— 上传身份证照片并留档，顺带识别姓名/证件号。
+     * 与 ocr 共用识别逻辑；识别失败不影响照片保存，姓名证件号留空由前端手动填。
+     */
+    public function upload(Request $request): JsonResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:jpg,jpeg,png', 'max:5120'],
+        ], [
+            'file.mimes' => '仅支持 jpg / png 格式', 'file.max' => '单张图片不能超过 5MB',
+        ]);
+
         /** @var UploadedFile $file */
-        $file = $data['file'];
+        $file = $request->file('file');
+        $path = $file->store('visitor_id_card', 'local');
+        $name = basename($path);
+
+        $visitorName = '';
+        $idNumber = '';
+        if ((string) config('services.ocr.key') !== '') {
+            $text = $this->callOcrService($file);
+            if ($text !== null) {
+                [$visitorName, $idNumber] = $this->parseIdCardText($text);
+            }
+        }
+
+        return $this->ok([
+            'name' => $name,
+            'url' => "/api/visitor-records/image?name={$name}",
+            'visitor_name' => $visitorName,
+            'id_number' => $idNumber,
+        ], '上传成功');
+    }
+
+    /** GET /api/visitor-records/image?name=xxx —— 读取已留档的身份证照片。 */
+    public function image(Request $request)
+    {
+        $name = (string) $request->input('name', '');
+        if (! preg_match('/^[A-Za-z0-9_\-]{10,80}\.(jpg|jpeg|png)$/', $name)) {
+            abort(404);
+        }
+        $disk = Storage::disk('local');
+        if (! $disk->exists("visitor_id_card/{$name}")) {
+            abort(404);
+        }
+
+        return response()->file($disk->path("visitor_id_card/{$name}"), ['Cache-Control' => 'private, max-age=86400']);
+    }
+
+    /** 调 OCR 服务取识别文本；未配置或调用失败返回 null。 */
+    private function callOcrService(UploadedFile $file): ?string
+    {
+        $key = (string) config('services.ocr.key');
         $url = rtrim((string) config('services.ocr.url'), '/').'/ocr?lang=chi_sim%2Beng';
 
         try {
@@ -79,26 +146,15 @@ class VisitorRecordController extends Controller
         } catch (\Throwable $e) {
             report($e);
 
-            return $this->fail(1003, 'OCR 服务暂时不可用，请稍后重试或手动填写');
+            return null;
         }
 
-        if (! $response->successful()) {
-            return $this->fail(1003, 'OCR 识别失败，请稍后重试或手动填写');
-        }
-
-        $text = trim((string) $response->json('text', ''));
-        [$name, $idNumber] = $this->parseIdCardText($text);
-
-        return $this->ok([
-            'visitor_name' => $name,
-            'id_number' => $idNumber,
-            'text' => $text,
-        ], '识别完成，请核对识别结果');
+        return $response->successful() ? trim((string) $response->json('text', '')) : null;
     }
 
     public function store(Request $request): JsonResponse
     {
-        $data = $request->validate($this->rules());
+        $data = $request->validate($this->rules(true));
         $data['created_by'] = $request->user()->id;
         $data['status'] = VisitorRecord::STATUS_PENDING;
 
@@ -110,8 +166,15 @@ class VisitorRecordController extends Controller
 
     public function update(Request $request, VisitorRecord $visitorRecord): JsonResponse
     {
-        $data = $request->validate($this->rules());
+        $data = $request->validate($this->rules(false));
         $status = $data['status'] ?? VisitorRecord::STATUS_PENDING;
+
+        // 换照片时清理旧文件（编辑为选填，空值保留原照片不动）
+        $oldPhoto = $visitorRecord->id_card_photo;
+        $newPhoto = $data['id_card_photo'] ?? null;
+        if ($oldPhoto && $newPhoto && $oldPhoto !== $newPhoto) {
+            Storage::disk('local')->delete("visitor_id_card/{$oldPhoto}");
+        }
 
         // 离开时间走统一裁决；status 不进 fill，避免写入后幂等判断提前拦截
         $visitorRecord->fill($data);
@@ -132,6 +195,9 @@ class VisitorRecordController extends Controller
             ->where('source_type', VisitorRecord::class)
             ->where('source_id', $visitorRecord->id)
             ->delete();
+        if ($visitorRecord->id_card_photo) {
+            Storage::disk('local')->delete("visitor_id_card/{$visitorRecord->id_card_photo}");
+        }
         $visitorRecord->delete();
 
         return $this->ok(null, '已删除');
@@ -217,12 +283,15 @@ class VisitorRecordController extends Controller
         return [$name, $idNumber];
     }
 
-    private function rules(): array
+    private function rules(bool $requirePhoto = false): array
     {
         return [
             'visit_date' => ['required', 'date'],
             'visit_time' => ['required', 'date_format:H:i'],
             'visitor_name' => ['required', 'string', 'max:50'],
+            'id_card_photo' => $requirePhoto
+                ? ['required', 'string', 'max:255']
+                : ['nullable', 'string', 'max:255'],
             'id_number' => ['required', 'string', 'max:30'],
             'phone' => ['nullable', 'string', 'max:30'],
             'purpose' => ['nullable', 'string', 'max:500'],
