@@ -227,6 +227,46 @@ class PersonalCenterTest extends TestCase
             ->assertJsonPath('data.period_start', now()->toDateString())->assertJsonPath('data.period_end', now()->toDateString());
     }
 
+    public function test_summary_photos_multi_upload_shared_optional_type_and_private_preview(): void
+    {
+        Storage::fake('local');
+        $me = $this->staffUser();
+        $other = $this->staffUser();
+        $up = $this->actingAs($me)->postJson('/api/me/summaries/photos/upload', [
+            'files' => [
+                UploadedFile::fake()->image('工作1.jpg'),
+                UploadedFile::fake()->image('工作2.jpg'),
+            ],
+        ])->assertJsonPath('code', 0);
+        $this->assertCount(2, $up->json('data'));
+        $photoIds = collect($up->json('data'))->pluck('id')->all();
+        $this->assertDatabaseCount('attachments', 2);
+        $id = $this->actingAs($me)->postJson('/api/me/summaries', [
+            'title' => '照片总结', 'photo_type' => 'work', 'photo_attachment_ids' => $photoIds,
+        ])->assertJsonPath('code', 0)->assertJsonPath('data.photo_type_label', '工作照片')
+            ->assertJsonCount(2, 'data.photos')->json('data.id');
+
+        $this->actingAs($other)->get("/api/me/summaries/{$id}/photos/{$photoIds[0]}/preview")->assertStatus(403);
+        $this->actingAs($me)->get("/api/me/summaries/{$id}/photos/{$photoIds[0]}/preview")->assertOk()
+            ->assertHeader('content-type', 'image/jpeg');
+
+        // 整组统一改类型，并移除一张照片
+        $this->actingAs($me)->putJson("/api/me/summaries/{$id}", [
+            'title' => '照片总结', 'photo_type' => 'training', 'photo_attachment_ids' => [$photoIds[1]],
+        ])->assertJsonPath('code', 0)->assertJsonPath('data.photo_type_label', '培训照片')->assertJsonCount(1, 'data.photos');
+        $this->assertDatabaseMissing('attachments', ['id' => $photoIds[0]]);
+
+        // 类型选填，可清空；总结文件仍独立保留
+        $file = UploadedFile::fake()->createWithContent('总结.pdf', '%PDF-1.4 test');
+        $attachmentId = $this->actingAs($me)->postJson('/api/me/summaries/upload', ['file' => $file])->json('data.id');
+        $this->actingAs($me)->putJson("/api/me/summaries/{$id}", [
+            'title' => '照片总结', 'photo_type' => null, 'attachment_id' => $attachmentId,
+        ])->assertJsonPath('code', 0)->assertJsonPath('data.photo_type', null)->assertJsonCount(1, 'data.photos');
+        $this->actingAs($me)->deleteJson("/api/me/summaries/{$id}")->assertJsonPath('code', 0);
+        $this->assertDatabaseMissing('attachments', ['id' => $photoIds[1]]);
+        $this->assertDatabaseMissing('attachments', ['id' => $attachmentId]);
+    }
+
     public function test_notice_requires_menu_permission_and_marks_read_per_user(): void
     {
         $outsider = $this->grantMenus($this->staffUser(), 'dashboard');

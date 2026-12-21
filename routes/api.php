@@ -321,6 +321,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/me/summaries', [SummaryController::class, 'index']);
     Route::post('/me/summaries', [SummaryController::class, 'store']);
     Route::post('/me/summaries/upload', [SummaryController::class, 'upload']);
+    Route::post('/me/summaries/photos/upload', [SummaryController::class, 'uploadPhotos']);
+    Route::get('/me/summaries/{id}/photos/{attachmentId}/preview', [SummaryController::class, 'previewPhoto']);
     Route::put('/me/summaries/{id}', [SummaryController::class, 'update']);
     Route::delete('/me/summaries/{id}', [SummaryController::class, 'destroy']);
     Route::get('/me/summaries/{id}/download', [SummaryController::class, 'download']);

@@ -72,8 +72,13 @@
         <div class="pc-title"><QtIcon name="list" :size="16" /> 个人总结 <el-button size="small" type="primary" plain @click="openSummary()">上传</el-button></div>
         <div v-for="s in summaries.slice(0, 3)" :key="s.id" class="summary-row">
           <div class="summary-name"><QtIcon name="list" :size="15" /><span :title="s.title">{{ s.title }}</span></div>
-          <div class="summary-file"><span>{{ s.attachment?.original_name || '未上传文件' }}</span>
-            <span><a class="qt-link" @click="fileAction(s, false)">预览/下载</a><a class="qt-link" @click="openSummary(s)">编辑</a><a class="qt-link danger" @click="removeSummary(s)">删除</a></span>
+          <div class="summary-file"><span>{{ s.attachment?.original_name || '未上传总结文件' }}</span>
+            <span><a v-if="s.attachment_id" class="qt-link" @click="fileAction(s, false)">预览/下载</a><a class="qt-link" @click="openSummary(s)">编辑</a><a class="qt-link danger" @click="removeSummary(s)">删除</a></span>
+          </div>
+          <div v-if="s.photos?.length" class="summary-photos">
+            <el-tag size="small" type="info">{{ s.photo_type_label || '未分类' }}</el-tag>
+            <span>{{ s.photos.length }} 张照片</span>
+            <a v-for="p in s.photos" :key="p.id" class="qt-link" @click="previewPhoto(s.id, p.id)">{{ p.original_name }}</a>
           </div>
         </div>
         <div v-if="!summaries.length" class="muted pc-empty">暂无个人总结</div>
@@ -101,7 +106,7 @@
       <div v-for="m in memos" :key="m.id" class="memo-row"><div class="memo-title"><el-tag v-if="m.is_pinned" size="small" type="warning">置顶</el-tag><b>{{ m.title }}</b><span class="memo-content" :title="m.content"> — {{ m.content }}</span></div><div class="memo-foot"><span class="muted">{{ m.updated_at }}</span><span><a class="qt-link" @click="openMemoDetail(m); memoDialog = false">详情</a><a class="qt-link" @click="openMemo(m); memoDialog = false">编辑</a><a class="qt-link danger" @click="removeMemo(m)">删除</a></span></div></div>
     </el-dialog>
 
-    <el-dialog v-model="summaryForm.visible" :title="summaryForm.id ? '编辑个人总结' : '上传个人总结'" width="520px" :close-on-click-modal="false">
+    <el-dialog v-model="summaryForm.visible" :title="summaryForm.id ? '编辑个人总结' : '上传个人总结'" width="640px" :close-on-click-modal="false">
       <el-form ref="summaryRef" :model="summaryForm" :rules="summaryRules" label-position="top">
         <el-form-item label="标题" prop="title"><el-input v-model.trim="summaryForm.title" maxlength="100" show-word-limit placeholder="请输入总结标题" /></el-form-item>
         <el-form-item label="总结文件">
@@ -112,12 +117,31 @@
             <div v-if="summaryForm.file_name" class="summary-upload-selected">已选择：{{ summaryForm.file_name }}</div>
           </el-upload>
         </el-form-item>
+        <el-form-item label="照片类型">
+          <el-select v-model="summaryForm.photo_type" clearable placeholder="选填，整组照片统一类型" style="width:100%">
+            <el-option v-for="t in photoTypes" :key="t.value" :label="t.label" :value="t.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="照片">
+          <el-upload class="summary-uploader" drag multiple :auto-upload="false" :show-file-list="false" accept=".jpg,.jpeg,.png,.webp" :on-change="onPhotos">
+            <div class="summary-upload-icon"><QtIcon name="list" :size="30" /></div>
+            <div class="summary-upload-main">可多选照片，或<em>点击选择照片</em></div>
+            <div class="summary-upload-tip">支持 JPG / PNG / WebP，单张不超过 10MB，最多 20 张</div>
+          </el-upload>
+          <div v-if="summaryForm.existing_photos?.length" class="summary-photo-list">
+            <div v-for="p in summaryForm.existing_photos" :key="p.id" class="summary-photo-item">
+              <a class="qt-link" @click="previewPhoto(summaryForm.id, p.id)">{{ p.original_name }}</a>
+              <el-button link type="danger" @click="summaryForm.existing_photos = summaryForm.existing_photos.filter(x => x.id !== p.id)">移除</el-button>
+            </div>
+          </div>
+          <div v-if="summaryForm.photos.length" class="summary-upload-selected">已选择 {{ summaryForm.photos.length }} 张新照片</div>
+        </el-form-item>
       </el-form>
       <template #footer><el-button @click="summaryForm.visible = false">取消</el-button><el-button type="primary" :loading="saving" @click="saveSummary">{{ summaryForm.id ? '保存' : '上传' }}</el-button></template>
     </el-dialog>
 
     <el-dialog v-model="summaryDialog" title="全部个人总结" width="760px">
-      <el-table :data="summaries" style="width:100%"><el-table-column label="标题" min-width="180"><template #default="{row}">{{ row.title }}</template></el-table-column><el-table-column label="文件" min-width="160"><template #default="{row}">{{ row.attachment?.original_name }}</template></el-table-column><el-table-column label="操作" width="190" fixed="right"><template #default="{row}"><div class="row-actions"><a class="qt-link" @click="fileAction(row, false)">下载</a><a class="qt-link" @click="openSummary(row); summaryDialog=false">编辑</a><a class="qt-link danger" @click="removeSummary(row)">删除</a></div></template></el-table-column></el-table>
+      <el-table :data="summaries" style="width:100%"><el-table-column label="标题" min-width="180"><template #default="{row}">{{ row.title }}</template></el-table-column><el-table-column label="总结文件" min-width="160"><template #default="{row}">{{ row.attachment?.original_name || '—' }}</template></el-table-column><el-table-column label="照片类型" min-width="110"><template #default="{row}">{{ row.photo_type_label || '—' }}</template></el-table-column><el-table-column label="照片" min-width="80"><template #default="{row}">{{ row.photos?.length || 0 }} 张</template></el-table-column><el-table-column label="操作" width="190" fixed="right"><template #default="{row}"><div class="row-actions"><a class="qt-link" @click="fileAction(row, false)">下载</a><a class="qt-link" @click="openSummary(row); summaryDialog=false">编辑</a><a class="qt-link danger" @click="removeSummary(row)">删除</a></div></template></el-table-column></el-table>
     </el-dialog>
 
   </section>
@@ -137,7 +161,12 @@ const emptyMemo = () => ({ id: null, title: '', content: '', is_pinned: false })
 const memoForm = reactive({ visible: false, ...emptyMemo() });
 const memoRef = ref(), summaryRef = ref();
 const memoRules = { title: [{ required: true, message: '请输入标题', trigger: 'blur' }], content: [{ required: true, message: '请输入内容', trigger: 'blur' }] };
-const emptySummary = () => ({ id: null, title: '', file: null, file_name: '' });
+const photoTypes = [
+  { value: 'work', label: '工作照片' },
+  { value: 'meeting', label: '参会照片' },
+  { value: 'training', label: '培训照片' },
+];
+const emptySummary = () => ({ id: null, title: '', file: null, file_name: '', photo_type: '', photos: [], existing_photos: [], original_photo_ids: [] });
 const summaryForm = reactive({ visible: false, ...emptySummary() });
 const summaryRules = { title: [{ required: true, message: '请输入标题', trigger: 'blur' }] };
 
@@ -155,7 +184,7 @@ async function saveMemo() {
   try { const res = memoForm.id ? await http.put(`/me/memos/${memoForm.id}`, memoForm) : await http.post('/me/memos', memoForm); if (res.code === 0) { ElMessage.success('已保存'); memoForm.visible = false; await loadAll(); } } finally { saving.value = false; }
 }
 async function removeMemo(m) { if (!await ElMessageBox.confirm(`确定删除备忘录“${m.title}”？`, '提示', { type: 'warning' }).then(() => true).catch(() => false)) return; const res = await http.delete(`/me/memos/${m.id}`); if (res.code === 0) { ElMessage.success('已删除'); await loadAll(); } }
-function openSummary(s = null) { Object.assign(summaryForm, emptySummary(), s ? { ...s, file: null, file_name: '' } : {}, { visible: true }); }
+function openSummary(s = null) { Object.assign(summaryForm, emptySummary(), s ? { ...s, file: null, file_name: '', photos: [], existing_photos: s.photos || [], original_photo_ids: (s.photos || []).map(p => p.id) } : {}, { visible: true }); }
 function onFile(uploadFile) {
   const file = uploadFile?.raw;
   if (!file) return;
@@ -164,14 +193,37 @@ function onFile(uploadFile) {
   summaryForm.file = file;
   summaryForm.file_name = file.name;
 }
+function onPhotos(uploadFile) {
+  const file = uploadFile?.raw;
+  if (!file) return;
+  if (!/\.(jpe?g|png|webp)$/i.test(file.name)) return ElMessage.warning('照片仅支持 JPG / PNG / WebP');
+  if (file.size > 10 * 1024 * 1024) return ElMessage.warning('单张照片不能超过 10MB');
+  if (summaryForm.photos.length >= 20) return ElMessage.warning('最多上传 20 张照片');
+  if (summaryForm.photos.some(p => p.name === file.name && p.size === file.size)) return;
+  summaryForm.photos.push(file);
+}
 async function saveSummary() {
   if (!await summaryRef.value?.validate().catch(() => false)) return;
-  if (!summaryForm.id && !summaryForm.file) return ElMessage.warning('请选择总结文件');
+  if (!summaryForm.id && !summaryForm.file && !summaryForm.photos.length) return ElMessage.warning('请选择总结文件或照片');
   saving.value = true;
   try {
     let attachmentId = null;
     if (summaryForm.file) { const fd = new FormData(); fd.append('file', summaryForm.file); const up = await http.post('/me/summaries/upload', fd); if (up.code !== 0) return; attachmentId = up.data.id; }
-    const payload = { title: summaryForm.title, ...(attachmentId ? { attachment_id: attachmentId } : {}) };
+    let photoIds = summaryForm.existing_photos.map(p => p.id);
+    if (summaryForm.photos.length) {
+      const fd = new FormData();
+      summaryForm.photos.forEach(file => fd.append('files[]', file));
+      const up = await http.post('/me/summaries/photos/upload', fd);
+      if (up.code !== 0) return;
+      photoIds = [...photoIds, ...(up.data || []).map(p => p.id)];
+    }
+    const photosChanged = !summaryForm.id || summaryForm.photos.length > 0
+      || [...photoIds].sort().join(',') !== [...summaryForm.original_photo_ids].sort().join(',');
+    const payload = {
+      title: summaryForm.title, photo_type: summaryForm.photo_type || null,
+      ...(attachmentId ? { attachment_id: attachmentId } : {}),
+      ...(photosChanged ? { photo_attachment_ids: photoIds } : {}),
+    };
     const res = summaryForm.id ? await http.put(`/me/summaries/${summaryForm.id}`, payload) : await http.post('/me/summaries', payload);
     if (res.code === 0) { ElMessage.success('已保存'); summaryForm.visible = false; await loadAll(); }
   } finally { saving.value = false; }
@@ -184,6 +236,12 @@ async function fileAction(s, download) {
   const url = URL.createObjectURL(res);
   if (!download && isPdf) { window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 60000); return; }
   const a = document.createElement('a'); a.href = url; a.download = s.attachment?.original_name || s.title; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function previewPhoto(summaryId, attachmentId) {
+  const blob = await http.get(`/me/summaries/${summaryId}/photos/${attachmentId}/preview`, { responseType: 'blob' });
+  const url = URL.createObjectURL(blob);
+  window.open(url, '_blank');
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 /** 柱状图高度：以本组最大值为满格，最小值给 4px 保证 0 也能看到柱底 */
 function barH(v, max) { return Math.max(4, Math.round((Number(v) || 0) / (max || 1) * 100)) + '%'; }
@@ -209,18 +267,22 @@ onMounted(loadAll);
 .pc-title .el-button { margin-left: auto; }
 /* 五项工作数字 + 柱状图 */
 .pc-subtitle { font-size: 12px; font-weight: 600; color: var(--text-main); margin: 4px 0 8px; }
-.work-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.work-stat { display: flex; flex-direction: column; align-items: center; gap: 3px; background: #f6f8fa; border-radius: 4px; padding: 8px 2px; }
-.work-stat span { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
-.work-stat b { font-size: 18px; line-height: 1.2; color: var(--text-main); }
+.work-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.work-stat { display: flex; flex-direction: column; align-items: center; gap: 5px; background: #f6f8fa; border-radius: 4px; padding: 13px 3px; }
+.work-stat span { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.work-stat b { font-size: 25px; line-height: 1.2; color: var(--text-main); }
 .work-stat b i { font-size: 11px; font-style: normal; font-weight: 400; color: var(--text-muted); margin-left: 1px; }
 /* 柱状图（复用 Work.vue 手写 CSS 思路，无需图表库） */
-.work-bars { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; height: 118px; }
+.work-bars { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; height: 150px; margin-top: 6px; }
 .work-bar-col, .attendance-bar-col { display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .work-bar-track, .attendance-bar-track { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
 .work-bar, .attendance-bar { width: 60%; max-width: 30px; min-height: 4px; border-radius: 3px 3px 0 0; background: var(--primary); transition: height .3s; }
-.work-bar-val, .attendance-bar-val { font-size: 13px; color: var(--text-main); line-height: 1.4; }
-.work-bar-label, .attendance-bar-label { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.work-bar-val, .attendance-bar-val { font-size: 15px; color: var(--text-main); line-height: 1.4; }
+.work-bar-label, .attendance-bar-label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.summary-photos { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 7px; font-size: 12px; color: var(--text-muted); }
+.summary-photo-list { display: grid; gap: 6px; margin-top: 10px; }
+.summary-photo-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 10px; background: #f6f8fa; border-radius: 4px; font-size: 12px; }
+.summary-photo-item .qt-link { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent-title { font-weight: 600; font-size: 13px; margin: 16px 0 6px; padding-top: 12px; border-top: 1px solid var(--border-light); }
 .recent-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }
 .recent-row:last-child { border-bottom: 0; padding-bottom: 0; }

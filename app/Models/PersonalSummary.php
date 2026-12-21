@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\SummaryPeriod;
+use App\Enums\SummaryPhotoType;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,12 +21,14 @@ class PersonalSummary extends Model
         'period_end',
         'description',
         'attachment_id',
+        'photo_type',
     ];
 
     protected $casts = [
         'period_type' => SummaryPeriod::class,
         'period_start' => 'date',
         'period_end' => 'date',
+        'photo_type' => SummaryPhotoType::class,
     ];
 
     public function user(): BelongsTo

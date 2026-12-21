@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\SummaryPeriod;
+use App\Enums\SummaryPhotoType;
 use App\Http\Controllers\Controller;
 use App\Models\Attachment;
 use App\Models\PersonalSummary;
@@ -11,6 +12,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
@@ -25,7 +28,7 @@ class SummaryController extends Controller
         if (! Schema::hasTable('personal_summaries')) {
             return $this->ok(['list' => [], 'total' => 0, 'page' => 1, 'pageSize' => 10]);
         }
-        $paginator = PersonalSummary::with('attachment')
+        $paginator = PersonalSummary::with(['attachment', 'attachments'])
             ->where('user_id', $request->user()->id)
             ->orderByDesc('period_end')
             ->orderByDesc('id')
@@ -34,6 +37,27 @@ class SummaryController extends Controller
         $paginator->setCollection($paginator->getCollection()->map(fn (PersonalSummary $s) => $this->toRow($s)));
 
         return $this->page($paginator);
+    }
+
+    /** POST /api/me/summaries/photos/upload —— 一次上传多张照片，整组类型在保存总结时选择 */
+    public function uploadPhotos(Request $request): JsonResponse
+    {
+        $request->validate([
+            'files' => ['required', 'array', 'min:1', 'max:20'],
+            'files.*' => ['file', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+        ], [
+            'files.required' => '请选择照片',
+            'files.*.mimes' => '照片仅支持 jpg / jpeg / png / webp 格式',
+            'files.*.max' => '单张照片不能超过 10MB',
+        ]);
+
+        $photos = [];
+        foreach ($request->file('files') as $file) {
+            $attachment = $this->storeFile($file, $request->user()->id, true);
+            $photos[] = ['id' => $attachment->id, 'original_name' => $attachment->original_name, 'size' => $attachment->size];
+        }
+
+        return $this->ok($photos, '照片上传成功');
     }
 
     /** POST /api/me/summaries/upload —— 先传附件，返回附件 id */
@@ -79,6 +103,7 @@ class SummaryController extends Controller
                 'period_end' => $data['period_end'],
                 'description' => $data['description'] ?? null,
                 'attachment_id' => null,
+                'photo_type' => $data['photo_type'] ?? null,
             ]);
 
             if ($request->hasFile('file')) {
@@ -86,11 +111,12 @@ class SummaryController extends Controller
             } elseif ($pending) {
                 $this->attachExisting($summary, $pending);
             }
+            $this->syncPhotos($summary, $data['photo_attachment_ids'] ?? [], $user->id, true);
 
             return $summary;
         });
 
-        return $this->ok($this->toRow($summary->load('attachment')), '已创建');
+        return $this->ok($this->toRow($summary->load('attachment')->load('attachments')), '已创建');
     }
 
     /** PUT /api/me/summaries/{id} —— 换新附件时清理旧附件记录与文件 */
@@ -106,7 +132,7 @@ class SummaryController extends Controller
             'period_type' => $summary->period_type?->value ?? SummaryPeriod::CUSTOM,
             'period_start' => $summary->period_start?->format('Y-m-d') ?? now()->toDateString(),
             'period_end' => $summary->period_end?->format('Y-m-d') ?? now()->toDateString(),
-        ], array_filter($data, fn ($value) => $value !== null));
+        ], array_filter($data, fn ($value, $key) => $value !== null || $key === 'photo_type', ARRAY_FILTER_USE_BOTH));
         $user = $request->user();
 
         $pending = null;
@@ -125,6 +151,7 @@ class SummaryController extends Controller
                 'period_start' => $data['period_start'],
                 'period_end' => $data['period_end'],
                 'description' => $data['description'] ?? null,
+                'photo_type' => array_key_exists('photo_type', $data) ? $data['photo_type'] : $summary->photo_type,
             ])->save();
 
             if ($request->hasFile('file')) {
@@ -136,9 +163,10 @@ class SummaryController extends Controller
                 $this->attachExisting($summary, $pending);
                 $this->deleteAttachment($old);
             }
+            $this->syncPhotos($summary, $data['photo_attachment_ids'] ?? null, $user->id, false);
         });
 
-        return $this->ok($this->toRow($summary->refresh()->load('attachment')), '已保存');
+        return $this->ok($this->toRow($summary->refresh()->load('attachment')->load('attachments')), '已保存');
     }
 
     /** DELETE /api/me/summaries/{id} */
@@ -169,6 +197,25 @@ class SummaryController extends Controller
         return $this->serve($request, $id, false);
     }
 
+    /** GET /api/me/summaries/{id}/photos/{attachmentId}/preview —— 本人总结照片 inline */
+    public function previewPhoto(Request $request, int $id, int $attachmentId)
+    {
+        $summary = $this->own($request, $id);
+        $photo = $summary?->attachments()->where('id', $attachmentId)->first();
+        if (! $photo) {
+            return $this->fail(1002, '无权限', 403);
+        }
+        if (! $photo->path || ! Storage::disk('local')->exists($photo->path)) {
+            return $this->fail(3001, '照片不存在', 404);
+        }
+
+        return response()->file(Storage::disk('local')->path($photo->path), [
+            'Content-Type' => $this->imageMime($photo->original_name),
+            'Content-Disposition' => "inline; filename*=UTF-8''".rawurlencode($photo->original_name),
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
     /** GET /api/me/summaries/{id}/preview —— PDF inline，doc/docx 只能 attachment */
     public function preview(Request $request, int $id)
     {
@@ -186,6 +233,9 @@ class SummaryController extends Controller
             'period_end' => ['sometimes', 'date', 'after_or_equal:period_start'],
             'description' => ['nullable', 'string', 'max:2000'],
             'attachment_id' => ['nullable', 'integer'],
+            'photo_type' => ['nullable', Rule::in(array_column(SummaryPhotoType::cases(), 'value'))],
+            'photo_attachment_ids' => ['sometimes', 'array', 'max:20'],
+            'photo_attachment_ids.*' => ['integer'],
             'file' => ['nullable', 'file', 'mimes:pdf,doc,docx', 'max:10240'],
         ], [
             'title.required' => '请输入标题',
@@ -230,9 +280,9 @@ class SummaryController extends Controller
     }
 
     /** 文件落 Storage local/personal_summary/ 并建附件记录（related_id=0 表示待挂接） */
-    private function storeFile(UploadedFile $file, int $userId): Attachment
+    private function storeFile(UploadedFile $file, int $userId, bool $photo = false): Attachment
     {
-        $path = $file->store('personal_summary', 'local');
+        $path = $file->store($photo ? 'personal_summary/photos' : 'personal_summary', 'local');
 
         return Attachment::create([
             'related_type' => 'personal_summary',
@@ -242,6 +292,52 @@ class SummaryController extends Controller
             'size' => $file->getSize(),
             'uploader_id' => $userId,
         ]);
+    }
+
+    /** 同步照片：传 null 保持不变；传数组则全量替换，移除的照片记录和文件一起清理。 */
+    private function syncPhotos(PersonalSummary $summary, ?array $photoIds, int $userId, bool $create): void
+    {
+        if ($photoIds === null) {
+            return;
+        }
+        $ids = array_values(array_unique(array_map('intval', $photoIds)));
+        if ($create && ! $ids) {
+            return;
+        }
+        $existing = $summary->attachments()->where('id', '!=', (int) $summary->attachment_id)->get()->keyBy('id');
+        $kept = [];
+        foreach ($ids as $id) {
+            if (isset($kept[$id]) || $id === (int) $summary->attachment_id) {
+                continue;
+            }
+            $photo = $existing->get($id);
+            if ($photo) {
+                $kept[$id] = $photo;
+                continue;
+            }
+            $pending = $this->findUsableAttachment($id, $userId);
+            if (! $pending || ! preg_match('/\.(jpe?g|png|webp)$/i', $pending->original_name)) {
+                $this->deleteAttachment($pending);
+                throw ValidationException::withMessages(['photo_attachment_ids' => '照片不存在、格式不正确或无权使用']);
+            }
+            $pending->update(['related_id' => $summary->id]);
+            $kept[$id] = $pending;
+        }
+        foreach ($existing as $id => $photo) {
+            if (! isset($kept[$id])) {
+                $this->deleteAttachment($photo);
+            }
+        }
+    }
+
+    private function imageMime(string $name): string
+    {
+        return match (strtolower(pathinfo($name, PATHINFO_EXTENSION))) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            default => 'application/octet-stream',
+        };
     }
 
     private function attachFile(PersonalSummary $summary, UploadedFile $file, int $userId): void
@@ -313,6 +409,15 @@ class SummaryController extends Controller
             'period_end' => $summary->period_end?->format('Y-m-d'),
             'description' => $summary->description,
             'attachment_id' => $summary->attachment_id,
+            'photo_type' => $summary->photo_type?->value,
+            'photo_type_label' => $summary->photo_type?->label(),
+            'photos' => $summary->attachments
+                ->filter(fn ($item) => (int) $item->id !== (int) $summary->attachment_id)
+                ->values()->map(fn ($item) => [
+                    'id' => $item->id,
+                    'original_name' => $item->original_name,
+                    'size' => $item->size,
+                ])->all(),
             'attachment' => $attachment ? [
                 'id' => $attachment->id,
                 'original_name' => $attachment->original_name,
