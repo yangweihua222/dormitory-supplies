@@ -18,6 +18,8 @@ class VisitorRecord extends Model
         'purpose', 'leave_time', 'remark', 'created_by', 'status', 'leave_time_locked',
     ];
 
+    protected $hidden = ['remark'];
+
     protected $casts = [
         'visit_date' => 'date:Y-m-d',
         'leave_time_locked' => 'boolean',

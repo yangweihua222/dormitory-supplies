@@ -18,21 +18,31 @@ class DutyRecordsTest extends TestCase
     public function test_visitor_crud_filters_pagination_and_export(): void
     {
         $user = $this->grantMenus(User::factory()->create(), 'visitor');
-        $first = VisitorRecord::create(['visit_date' => '2026-12-09', 'visit_time' => '09:00', 'visitor_name' => '张三', 'created_by' => $user->id]);
+        $first = VisitorRecord::create(['visit_date' => '2026-12-09', 'visit_time' => '09:00', 'visitor_name' => '张三', 'remark' => '历史备注保留', 'created_by' => $user->id]);
         VisitorRecord::create(['visit_date' => '2026-12-08', 'visit_time' => '10:00', 'visitor_name' => '李四', 'created_by' => $user->id]);
 
         $this->actingAs($user)->getJson('/api/visitor-records?pageSize=1')->assertOk()
             ->assertJsonPath('data.total', 2)->assertJsonPath('data.list.0.visitor_name', '张三');
         $this->actingAs($user)->getJson('/api/visitor-records?date=2026-12-08&visitor_name=李')->assertOk()
             ->assertJsonPath('data.total', 1)->assertJsonPath('data.list.0.visitor_name', '李四');
-        $this->actingAs($user)->getJson('/api/visitor-records/export?date=2026-12-09')->assertOk()
+        $export = $this->actingAs($user)->get('/api/visitor-records/export?date=2026-12-09')->assertOk()
             ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $tmp = tempnam(sys_get_temp_dir(), 'visitor-export').'.xlsx';
+        file_put_contents($tmp, $export->getContent());
+        $headers = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmp)->getActiveSheet()->rangeToArray('A1:J1')[0];
+        unlink($tmp);
+        $this->assertContains('来访事由', $headers);
+        $this->assertNotContains('事由', $headers);
+        $this->assertNotContains('备注', $headers);
 
         $id = $first->id;
         $this->actingAs($user)->putJson("/api/visitor-records/{$id}", [
             'visit_date' => '2026-12-09', 'visit_time' => '09:30', 'visitor_name' => '张三改',
             'id_number' => '110101199001011234', 'phone' => '13800138000', 'purpose' => '访问', 'leave_time' => '10:30', 'remark' => '已离开',
-        ])->assertOk()->assertJsonPath('data.visitor_name', '张三改');
+        ])->assertOk()->assertJsonPath('data.visitor_name', '张三改')
+            ->assertJsonMissingPath('data.remark');
+        $this->assertSame('历史备注保留', $first->fresh()->remark);
+        $this->assertStringContainsString('来访事由：访问', \App\Models\Todo::where('source_id', $id)->value('content'));
         $this->actingAs($user)->deleteJson("/api/visitor-records/{$id}")->assertOk();
         $this->assertSoftDeleted('visitor_records', ['id' => $id]);
     }

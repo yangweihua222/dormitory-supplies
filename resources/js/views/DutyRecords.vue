@@ -29,10 +29,9 @@
           <el-table-column prop="visitor_name" label="来访客姓名" min-width="120" />
           <el-table-column prop="id_number" label="证件号码" min-width="170" />
           <el-table-column prop="phone" label="联系电话" min-width="140" />
-          <el-table-column prop="purpose" label="事由" min-width="200" show-overflow-tooltip />
+          <el-table-column prop="purpose" label="来访事由" min-width="200" show-overflow-tooltip />
           <el-table-column prop="leave_time" label="离开时间" width="110" />
           <el-table-column label="状态" width="95"><template #default="{ row }"><el-tag :type="row.status === 'completed' ? 'success' : 'warning'" disable-transitions>{{ row.status === 'completed' ? '已完成' : '未完成' }}</el-tag></template></el-table-column>
-          <el-table-column prop="remark" label="备注" min-width="180" show-overflow-tooltip />
         </template>
         <template v-else>
           <el-table-column prop="record_date" label="日期" width="120" />
@@ -90,8 +89,8 @@
             <el-form-item label="是否上报" prop="is_reported"><el-radio-group v-model="form.is_reported"><el-radio :value="true">是</el-radio><el-radio :value="false">否</el-radio></el-radio-group></el-form-item>
           </template>
         </div>
-        <el-form-item v-if="mode === 'visitor'" label="事由" prop="purpose">
-          <el-input v-model.trim="form.purpose" type="textarea" :rows="3" maxlength="500" placeholder="请输入事由" />
+        <el-form-item v-if="mode === 'visitor'" label="来访事由" prop="purpose">
+          <el-input v-model.trim="form.purpose" type="textarea" :rows="3" maxlength="500" placeholder="请输入来访事由" />
         </el-form-item>
         <el-form-item v-else label="事件描述" prop="description">
           <el-input v-model.trim="form.description" type="textarea" :rows="3" maxlength="1000" placeholder="请输入事件描述" />
@@ -101,9 +100,6 @@
             <QtIcon name="plus" :size="18" />
           </el-upload>
           <div class="muted" style="font-size:12px">支持 jpg / png，单张不超过 5MB，最多 9 张</div>
-        </el-form-item>
-        <el-form-item v-if="mode === 'visitor'" label="备注" prop="remark">
-          <el-input v-model.trim="form.remark" type="textarea" :rows="3" maxlength="500" placeholder="请输入备注" />
         </el-form-item>
         <el-form-item v-else label="处置情况" prop="handling">
           <el-input v-model.trim="form.handling" type="textarea" :rows="3" maxlength="1000" placeholder="请输入处置情况" />
@@ -136,7 +132,7 @@ const nowTimeStr = () => {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 const emptyForm = () => props.mode === 'visitor'
-  ? { visit_date: nowDateStr(), visit_time: nowTimeStr(), visitor_name: '', id_number: '', phone: '', purpose: '', leave_time: '', status: 'pending', remark: '' }
+  ? { visit_date: nowDateStr(), visit_time: nowTimeStr(), visitor_name: '', id_number: '', phone: '', purpose: '', leave_time: '', status: 'pending' }
   : { record_date: '', type: '', description: '', is_reported: false, handling: '', images: [] };
 const form = reactive(emptyForm());
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
@@ -174,7 +170,7 @@ async function onExport() {
 function openCreate() { Object.assign(form, emptyForm()); imageList.value = []; dialog.editId = null; dialog.isEdit = false; dialog.visible = true; }
 function openEdit(row) {
   Object.assign(form, props.mode === 'visitor' ? {
-    visit_date: row.visit_date, visit_time: row.visit_time, visitor_name: row.visitor_name, id_number: row.id_number, phone: row.phone, purpose: row.purpose, leave_time: row.leave_time, status: row.status, remark: row.remark,
+    visit_date: row.visit_date, visit_time: row.visit_time, visitor_name: row.visitor_name, id_number: row.id_number, phone: row.phone, purpose: row.purpose, leave_time: row.leave_time, status: row.status,
   } : { record_date: row.record_date, type: row.type, description: row.description, is_reported: row.is_reported, handling: row.handling, images: [...(row.images || [])] });
   imageList.value = (row.images || []).map((url) => ({ name: url.split('name=')[1], url }));
   dialog.editId = row.id; dialog.isEdit = true; dialog.visible = true;

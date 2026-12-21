@@ -45,10 +45,10 @@ class VisitorRecordController extends Controller
         $rows = $query->orderByDesc('visit_date')->orderByDesc('visit_time')->orderByDesc('id')->get()
             ->map(fn ($r) => [
                 $r->visit_date?->format('Y-m-d'), $r->visit_time, $r->visitor_name, $r->id_number,
-                $r->phone, $r->purpose, $r->leave_time, $r->status_label, $r->remark,
+                $r->phone, $r->purpose, $r->leave_time, $r->status_label,
             ])->all();
 
-        return $this->xlsxDownload('人员来访导出', ['日期', '时间', '来访客姓名', '证件号码', '联系电话', '事由', '离开时间', '状态', '备注'], $rows);
+        return $this->xlsxDownload('人员来访导出', ['日期', '时间', '来访客姓名', '证件号码', '联系电话', '来访事由', '离开时间', '状态'], $rows);
     }
 
     public function store(Request $request): JsonResponse
@@ -109,7 +109,7 @@ class VisitorRecordController extends Controller
                     'type' => TodoType::VISITOR,
                     'title' => sprintf('人员来访待离开：%s', $record->visitor_name),
                     'content' => sprintf(
-                        '来访客：%s%s证件号码：%s%s联系电话：%s%s事由：%s%s来访时间：%s %s%s请确认来访客是否已离开，并标记完成。',
+                        '来访客：%s%s证件号码：%s%s联系电话：%s%s来访事由：%s%s来访时间：%s %s%s请确认来访客是否已离开，并标记完成。',
                         $record->visitor_name ?: '—', PHP_EOL,
                         $record->id_number ?: '—', PHP_EOL,
                         $record->phone ?: '—', PHP_EOL,
@@ -122,6 +122,16 @@ class VisitorRecordController extends Controller
                     'created_by' => $record->created_by ?? $operator->id,
                 ]);
             }
+            $todo->title = sprintf('人员来访待离开：%s', $record->visitor_name);
+            $todo->content = sprintf(
+                '来访客：%s%s证件号码：%s%s联系电话：%s%s来访事由：%s%s来访时间：%s %s%s请确认来访客是否已离开，并标记完成。',
+                $record->visitor_name ?: '—', PHP_EOL,
+                $record->id_number ?: '—', PHP_EOL,
+                $record->phone ?: '—', PHP_EOL,
+                $record->purpose ?: '—', PHP_EOL,
+                $record->visit_date?->format('Y-m-d') ?? '—', $record->visit_time, PHP_EOL
+            );
+            $todo->save();
             $ownerId = $record->created_by ?? $operator->id;
             if ($ownerId) {
                 TodoAssignee::where('todo_id', $todo->id)->delete();
@@ -145,7 +155,6 @@ class VisitorRecordController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'purpose' => ['nullable', 'string', 'max:500'],
             'leave_time' => ['nullable', 'date_format:H:i'],
-            'remark' => ['nullable', 'string', 'max:500'],
             'status' => ['nullable', 'in:pending,completed'],
         ];
     }
