@@ -95,8 +95,13 @@
             <el-date-picker v-model="form.report_date" type="date" value-format="YYYY-MM-DD"
               placeholder="请选择" style="width:100%" :disabled="lockOthers" />
           </el-form-item>
-          <el-form-item label="报修地点" prop="location">
-            <el-input v-model.trim="form.location" placeholder="手动填入，如：A栋301室" :disabled="lockOthers" />
+          <el-form-item label="报修地点" prop="location_type">
+            <el-select v-model="form.location_type" placeholder="请选择" style="width:100%" :disabled="lockOthers">
+              <el-option v-for="item in locationTypes" :key="item" :label="item" :value="item" />
+            </el-select>
+          </el-form-item>
+          <el-form-item v-if="form.location_type === '房间号'" label="具体房间号" prop="room_no">
+            <el-input v-model.trim="form.room_no" placeholder="如：A栋301室" :disabled="lockOthers" />
           </el-form-item>
           <el-form-item label="报修类别" prop="category">
             <el-select v-model="form.category" placeholder="请选择" style="width:100%"
@@ -220,8 +225,9 @@ function search() { load(1); }
 
 const formRef = ref();
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
+const locationTypes = ['房间号', '公共区域', '办公区', '设施'];
 const form = reactive({
-    report_date: '', location: '', category: '', sub_category: '', description: '',
+    report_date: '', location_type: '', room_no: '', category: '', sub_category: '', description: '',
     repair_date: '', appoint_period: 'am', is_agree_proxy: true, contact: '',
     is_reported_platform: false, follower_id: null, repair_status: 'pending',
 });
@@ -230,7 +236,8 @@ const subOptions = computed(() => (subMap.value[form.category] || []));
 
 const rules = {
     report_date: [{ required: true, message: '请选择报修日期', trigger: 'change' }],
-    location: [{ required: true, message: '请填写报修地点', trigger: 'blur' }],
+    location_type: [{ required: true, message: '请选择报修地点', trigger: 'change' }],
+    room_no: [{ required: true, message: '请填写具体房间号', trigger: 'blur' }],
     category: [{ required: true, message: '请选择报修类别', trigger: 'change' }],
     sub_category: [{ required: true, message: '请选择报修项目', trigger: 'change' }],
     description: [{ required: true, message: '请填写问题描述', trigger: 'blur' }],
@@ -252,7 +259,7 @@ function openCreate() {
     dialog.isEdit = false;
     dialog.editId = null;
     Object.assign(form, {
-        report_date: today(), location: '', category: categories.value[0]?.value || '',
+        report_date: today(), location_type: '', room_no: '', category: categories.value[0]?.value || '',
         sub_category: '', description: '', repair_date: '', appoint_period: 'am',
         is_agree_proxy: true, contact: '', is_reported_platform: false,
         follower_id: defaultFollowerId.value, repair_status: 'pending',
@@ -264,9 +271,15 @@ function openCreate() {
 function openEdit(row) {
     dialog.isEdit = true;
     dialog.editId = row.id;
+    const location = row.location || '';
+    const matchedType = locationTypes.find(type => location === type || location.startsWith(`${type}：`));
+    const roomNo = matchedType === '房间号' && location.startsWith('房间号：')
+        ? location.slice('房间号：'.length)
+        : (!matchedType ? location : '');
     Object.assign(form, {
         report_date: row.report_date,
-        location: row.location,
+        location_type: matchedType || '房间号',
+        room_no: roomNo,
         category: row.category,
         sub_category: row.sub_category,
         description: row.description || '',
@@ -289,7 +302,9 @@ async function onSave() {
         ? { repair_status: form.repair_status }
         : {
             report_date: form.report_date,
-            location: form.location,
+            location: form.location_type === '房间号'
+                ? `房间号：${form.room_no.trim()}`
+                : form.location_type,
             category: form.category,
             sub_category: form.sub_category,
             description: form.description,
