@@ -6,7 +6,7 @@
       <div class="rsd-head-left">
         <span class="rsd-title">房间 {{ bedsInfo.room_no }}</span>
         <el-tag size="small" type="info">{{ bedsInfo.occupied }} / {{ bedsInfo.beds }} 已住</el-tag>
-        <el-button v-if="!checkDialog.isEdit" size="small" type="primary" @click="openHistory">历史检查</el-button>
+        <el-button v-if="!checkDialog.isEdit" size="small" type="primary" @click="openHistory">当次未整改记录</el-button>
         <el-button v-else size="small" @click="cancelEdit"><QtIcon name="back" :size="13" />&nbsp;返回</el-button>
       </div>
     </template>
@@ -96,7 +96,7 @@
         destroy-on-close append-to-body class="rsd-history-dialog rsd-layer-dialog">
         <template #header>
           <div class="rsd-head-left">
-            <span class="rsd-title">历史检查</span>
+            <span class="rsd-title">当次未整改记录</span>
             <el-button size="small" @click="closeHistory"><QtIcon name="back" :size="13" />&nbsp;返回</el-button>
           </div>
         </template>

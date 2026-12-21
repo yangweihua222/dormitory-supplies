@@ -96,12 +96,12 @@
               placeholder="请选择" style="width:100%" :disabled="lockOthers" />
           </el-form-item>
           <el-form-item label="报修地点" prop="location_type">
-            <el-select v-model="form.location_type" placeholder="请选择" style="width:100%" :disabled="lockOthers">
-              <el-option v-for="item in locationTypes" :key="item" :label="item" :value="item" />
-            </el-select>
-          </el-form-item>
-          <el-form-item v-if="form.location_type === '房间号'" label="具体房间号" prop="room_no">
-            <el-input v-model.trim="form.room_no" placeholder="如：A栋301室" :disabled="lockOthers" />
+            <div class="location-fields">
+              <el-select v-model="form.location_type" placeholder="请选择" style="width:45%" :disabled="lockOthers">
+                <el-option v-for="item in locationTypes" :key="item" :label="item" :value="item" />
+              </el-select>
+              <el-input v-if="form.location_type === '房间号'" v-model.trim="form.room_no" placeholder="如：A栋301室" style="width:55%" :disabled="lockOthers" />
+            </div>
           </el-form-item>
           <el-form-item label="报修类别" prop="category">
             <el-select v-model="form.category" placeholder="请选择" style="width:100%"
@@ -236,8 +236,13 @@ const subOptions = computed(() => (subMap.value[form.category] || []));
 
 const rules = {
     report_date: [{ required: true, message: '请选择报修日期', trigger: 'change' }],
-    location_type: [{ required: true, message: '请选择报修地点', trigger: 'change' }],
-    room_no: [{ required: true, message: '请填写具体房间号', trigger: 'blur' }],
+    location_type: [
+        { required: true, message: '请选择报修地点', trigger: 'change' },
+        { validator: (_rule, value, callback) => {
+            if (value === '房间号' && !form.room_no.trim()) callback(new Error('请填写具体房间号'));
+            else callback();
+        }, trigger: 'blur' },
+    ],
     category: [{ required: true, message: '请选择报修类别', trigger: 'change' }],
     sub_category: [{ required: true, message: '请选择报修项目', trigger: 'change' }],
     description: [{ required: true, message: '请填写问题描述', trigger: 'blur' }],
@@ -397,6 +402,11 @@ onMounted(async () => {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 0 16px;
+}
+.location-fields {
+    display: flex;
+    gap: 8px;
+    width: 100%;
 }
 .row-actions {
     display: flex;
