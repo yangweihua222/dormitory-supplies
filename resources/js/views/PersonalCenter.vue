@@ -76,9 +76,12 @@
             <span><a v-if="s.attachment_id" class="qt-link" @click="fileAction(s, false)">预览/下载</a><a class="qt-link" @click="openSummary(s)">编辑</a><a class="qt-link danger" @click="removeSummary(s)">删除</a></span>
           </div>
           <div v-if="s.photos?.length" class="summary-photos">
-            <el-tag size="small" type="info">{{ s.photo_type_label || '未分类' }}</el-tag>
-            <span>{{ s.photos.length }} 张照片</span>
-            <a v-for="p in s.photos" :key="p.id" class="qt-link" @click="previewPhoto(s.id, p.id)">{{ p.original_name }}</a>
+            <div class="summary-photo-meta"><el-tag size="small" type="info">{{ s.photo_type_label || '未分类' }}</el-tag><span>{{ s.photos.length }} 张照片</span></div>
+            <div class="summary-photo-thumbs">
+              <button v-for="p in s.photos" :key="p.id" type="button" class="summary-photo-thumb" :title="p.original_name" @click="previewPhoto(s.id, p.id)">
+                <img :src="photoUrl(s.id, p.id)" :alt="p.original_name" loading="lazy" />
+              </button>
+            </div>
           </div>
         </div>
         <div v-if="!summaries.length" class="muted pc-empty">暂无个人总结</div>
@@ -108,15 +111,6 @@
 
     <el-dialog v-model="summaryForm.visible" :title="summaryForm.id ? '编辑个人总结' : '上传个人总结'" width="640px" :close-on-click-modal="false">
       <el-form ref="summaryRef" :model="summaryForm" :rules="summaryRules" label-position="top">
-        <el-form-item label="标题" prop="title"><el-input v-model.trim="summaryForm.title" maxlength="100" show-word-limit placeholder="请输入总结标题" /></el-form-item>
-        <el-form-item label="总结文件">
-          <el-upload class="summary-uploader" drag :auto-upload="false" :show-file-list="false" accept=".pdf,.doc,.docx" :on-change="onFile">
-            <div class="summary-upload-icon"><QtIcon name="list" :size="30" /></div>
-            <div class="summary-upload-main">将文件拖到此处，或<em>点击上传</em></div>
-            <div class="summary-upload-tip">支持 PDF / Word，单个文件不超过 10MB</div>
-            <div v-if="summaryForm.file_name" class="summary-upload-selected">已选择：{{ summaryForm.file_name }}</div>
-          </el-upload>
-        </el-form-item>
         <el-form-item label="照片类型">
           <el-select v-model="summaryForm.photo_type" clearable placeholder="选填，整组照片统一类型" style="width:100%">
             <el-option v-for="t in photoTypes" :key="t.value" :label="t.label" :value="t.value" />
@@ -130,11 +124,27 @@
           </el-upload>
           <div v-if="summaryForm.existing_photos?.length" class="summary-photo-list">
             <div v-for="p in summaryForm.existing_photos" :key="p.id" class="summary-photo-item">
-              <a class="qt-link" @click="previewPhoto(summaryForm.id, p.id)">{{ p.original_name }}</a>
+              <img :src="photoUrl(summaryForm.id, p.id)" :alt="p.original_name" class="summary-photo-existing" @click="previewPhoto(summaryForm.id, p.id)" />
+              <span :title="p.original_name">{{ p.original_name }}</span>
               <el-button link type="danger" @click="summaryForm.existing_photos = summaryForm.existing_photos.filter(x => x.id !== p.id)">移除</el-button>
             </div>
           </div>
-          <div v-if="summaryForm.photos.length" class="summary-upload-selected">已选择 {{ summaryForm.photos.length }} 张新照片</div>
+          <div v-if="summaryForm.photos.length" class="summary-local-photos">
+            <div v-for="(p, index) in summaryForm.photos" :key="p.name + p.size + index" class="summary-photo-item">
+              <img :src="localPhotoUrl(p)" :alt="p.name" class="summary-photo-existing" @click="previewLocalPhoto(p)" />
+              <span :title="p.name">{{ p.name }}</span>
+              <el-button link type="danger" @click="summaryForm.photos.splice(index, 1)">移除</el-button>
+            </div>
+          </div>
+        </el-form-item>
+        <el-form-item label="标题" prop="title"><el-input v-model.trim="summaryForm.title" maxlength="100" show-word-limit placeholder="请输入总结标题" /></el-form-item>
+        <el-form-item label="总结文件">
+          <el-upload class="summary-uploader" drag :auto-upload="false" :show-file-list="false" accept=".pdf,.doc,.docx" :on-change="onFile">
+            <div class="summary-upload-icon"><QtIcon name="list" :size="30" /></div>
+            <div class="summary-upload-main">将文件拖到此处，或<em>点击上传</em></div>
+            <div class="summary-upload-tip">支持 PDF / Word，单个文件不超过 10MB</div>
+            <div v-if="summaryForm.file_name" class="summary-upload-selected">已选择：{{ summaryForm.file_name }}</div>
+          </el-upload>
         </el-form-item>
       </el-form>
       <template #footer><el-button @click="summaryForm.visible = false">取消</el-button><el-button type="primary" :loading="saving" @click="saveSummary">{{ summaryForm.id ? '保存' : '上传' }}</el-button></template>
@@ -237,6 +247,13 @@ async function fileAction(s, download) {
   if (!download && isPdf) { window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 60000); return; }
   const a = document.createElement('a'); a.href = url; a.download = s.attachment?.original_name || s.title; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+function photoUrl(summaryId, attachmentId) { return `/api/me/summaries/${summaryId}/photos/${attachmentId}/preview`; }
+const localPhotoUrls = new WeakMap();
+function localPhotoUrl(file) {
+  if (!localPhotoUrls.has(file)) localPhotoUrls.set(file, URL.createObjectURL(file));
+  return localPhotoUrls.get(file);
+}
+function previewLocalPhoto(file) { window.open(localPhotoUrl(file), '_blank'); }
 async function previewPhoto(summaryId, attachmentId) {
   const blob = await http.get(`/me/summaries/${summaryId}/photos/${attachmentId}/preview`, { responseType: 'blob' });
   const url = URL.createObjectURL(blob);
@@ -260,7 +277,7 @@ onMounted(loadAll);
 <style scoped>
 .personal-center { display: flex; flex-direction: column; gap: 16px; padding: 14px 20px 20px; height: 100%; min-height: 0; }
 /* 两行平分可用高度填满视口，避免下方大片空白；minmax 保底 220px，内容多时随父容器滚动 */
-.pc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(220px, 1fr)); gap: 16px; align-items: stretch; flex: 1; min-height: 0; }
+.pc-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(2, minmax(220px, 1fr)); gap: 16px; align-items: stretch; flex: 1; min-height: 0; }
 .pc-card { min-width: 0; padding: 20px; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, .04); }
 .pc-work { grid-row: span 2; display: flex; flex-direction: column; }
 .pc-title { display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 600; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border-light); }
@@ -279,10 +296,17 @@ onMounted(loadAll);
 .work-bar, .attendance-bar { width: 60%; max-width: 30px; min-height: 4px; border-radius: 3px 3px 0 0; background: var(--primary); transition: height .3s; }
 .work-bar-val, .attendance-bar-val { font-size: 15px; color: var(--text-main); line-height: 1.4; }
 .work-bar-label, .attendance-bar-label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
-.summary-photos { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 7px; font-size: 12px; color: var(--text-muted); }
-.summary-photo-list { display: grid; gap: 6px; margin-top: 10px; }
-.summary-photo-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 10px; background: #f6f8fa; border-radius: 4px; font-size: 12px; }
-.summary-photo-item .qt-link { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.summary-photos { margin-top: 9px; }
+.summary-photo-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; font-size: 12px; color: var(--text-muted); }
+.summary-photo-thumbs { display: flex; flex-wrap: wrap; gap: 7px; }
+.summary-photo-thumb { width: 52px; height: 52px; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 5px; background: #f6f8fa; cursor: zoom-in; }
+.summary-photo-thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform .2s; }
+.summary-photo-thumb:hover img { transform: scale(1.08); }
+.summary-photo-list, .summary-local-photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.summary-photo-item { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px; border: 1px solid var(--border-light); border-radius: 5px; background: #fff; font-size: 12px; }
+.summary-photo-item > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.summary-photo-item .el-button { flex-shrink: 0; }
+.summary-photo-existing { width: 38px; height: 38px; flex-shrink: 0; object-fit: cover; border-radius: 4px; cursor: zoom-in; }
 .recent-title { font-weight: 600; font-size: 13px; margin: 16px 0 6px; padding-top: 12px; border-top: 1px solid var(--border-light); }
 .recent-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border-light); font-size: 12px; }
 .recent-row:last-child { border-bottom: 0; padding-bottom: 0; }
@@ -312,7 +336,7 @@ onMounted(loadAll);
 .memo-detail-time { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--border-light); font-size: 12px; }
 .summary-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .summary-file { margin-top: 6px; }
-.summary-file > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.summary-file > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
 .attendance-rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .attendance-rate { display: flex; flex-direction: column; gap: 2px; background: #eef4ff; border-radius: 4px; padding: 10px 12px; min-width: 0; }
 .attendance-rate.is-warning { background: #fdf6ec; }
