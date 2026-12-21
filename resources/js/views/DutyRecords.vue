@@ -62,12 +62,6 @@
 
     <el-dialog v-model="dialog.visible" :title="`${dialog.isEdit ? '编辑' : '新增'}${title}`" width="720px" :close-on-click-modal="false" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
-        <el-form-item v-if="mode === 'visitor'" label="证件识别">
-          <el-upload ref="ocrUploadRef" :auto-upload="false" :show-file-list="false" accept=".jpg,.jpeg,.png,image/jpeg,image/png" :on-change="onIdCardChange" :disabled="ocrLoading">
-            <el-button type="primary" plain :loading="ocrLoading"><QtIcon name="search" :size="13" />&nbsp;上传证件识别</el-button>
-          </el-upload>
-          <div class="muted" style="font-size:12px">自动填入姓名和证件号码，识别后请核对</div>
-        </el-form-item>
         <div class="form-grid-2">
           <el-form-item v-if="mode === 'visitor'" label="日期" prop="visit_date">
             <el-date-picker v-model="form.visit_date" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width:100%" />
@@ -78,6 +72,12 @@
           <template v-if="mode === 'visitor'">
             <el-form-item label="时间" prop="visit_time"><el-time-picker v-model="form.visit_time" format="HH:mm" value-format="HH:mm" placeholder="选择时间" style="width:100%" /></el-form-item>
             <el-form-item label="来访客姓名" prop="visitor_name"><el-input v-model.trim="form.visitor_name" placeholder="请输入姓名" maxlength="50" /></el-form-item>
+            <el-form-item label="证件识别" style="grid-column: 1 / -1">
+              <el-upload ref="ocrUploadRef" :auto-upload="false" :show-file-list="false" accept=".jpg,.jpeg,.png,image/jpeg,image/png" :on-change="onIdCardChange" :disabled="ocrLoading">
+                <el-button type="primary" plain :loading="ocrLoading"><QtIcon name="search" :size="13" />&nbsp;上传证件识别</el-button>
+              </el-upload>
+              <div class="muted" style="font-size:12px">自动填入姓名和证件号码，识别后请核对</div>
+            </el-form-item>
             <el-form-item label="证件号码" prop="id_number"><el-input v-model.trim="form.id_number" placeholder="请输入证件号码" maxlength="30" /></el-form-item>
             <el-form-item label="联系电话"><el-input v-model.trim="form.phone" placeholder="请输入联系电话" maxlength="30" /></el-form-item>
             <el-form-item label="离开时间"><el-time-picker v-model="form.leave_time" format="HH:mm" value-format="HH:mm" placeholder="手动填写（未完成超时后自动置 22:00）" style="width:100%" /></el-form-item>
