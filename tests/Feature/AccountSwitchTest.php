@@ -24,7 +24,8 @@ class AccountSwitchTest extends TestCase
 
     private const ALL_MENU_KEYS = [
         'dashboard', 'user', 'attendance', 'shift', 'schedule', 'dutylog', 'dutyrecord',
-        'leave', 'leavebalance', 'room', 'accommodation', 'card', 'repair', 'safety',
+        'leave', 'leavebalance', 'room', 'accommodation', 'card', 'repair', 'follow-work',
+        'repair-follow', 'facility-maintenance', 'safety',
         'volunteer', 'training', 'public-order', 'work',
         'assess', 'assess-appeal', 'peer-review', 'visitor', 'work-record',
         'notice', 'notice-publish',
@@ -183,12 +184,12 @@ class AccountSwitchTest extends TestCase
         }
     }
 
-    /** 同一会话内连续切换账号：身份、维修字段权限、数据范围都随登录人变化 */
+    /** 同一会话内连续切换账号：身份、维修字段权限随登录人变化；排班按当前口径全员可见 */
     public function test_switch_account_mid_session_updates_identity_and_scope(): void
     {
         $shift = Shift::factory()->create(['name' => '早班']);
         $users = User::whereIn('employee_no', ['1002', '1005', '1006'])->get()->keyBy('employee_no');
-        // 本用例验证数据范围，临时授予两名员工排班菜单（真实库快照里他们没有该菜单）
+        // 临时授予两名员工排班菜单，验证切换账号后排班全员可见（真实库快照里他们没有该菜单）
         $this->grantMenus($users['1005'], 'schedule');
         $this->grantMenus($users['1006'], 'schedule');
         foreach (['1005', '1006'] as $no) {
@@ -202,13 +203,13 @@ class AccountSwitchTest extends TestCase
         $this->loginAs('1005');
         $this->getJson('/api/me')->assertJsonPath('data.employee_no', '1005')
             ->assertJsonPath('data.can_edit_repair_status', false);
-        $this->getJson($range)->assertOk()->assertJsonPath('data.total', 1);
+        $this->getJson($range)->assertOk()->assertJsonPath('data.total', 2);
 
         // 不登出，直接切换到另一个账号
         $this->loginAs('1006');
         $this->getJson('/api/me')->assertJsonPath('data.employee_no', '1006')
             ->assertJsonPath('data.identity', 'staff');
-        $this->getJson($range)->assertOk()->assertJsonPath('data.total', 1);
+        $this->getJson($range)->assertOk()->assertJsonPath('data.total', 2);
 
         // 主管看全部
         $this->loginAs('1002');
