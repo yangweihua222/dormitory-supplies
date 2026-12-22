@@ -79,9 +79,27 @@
             <el-form-item label="时间" prop="visit_time"><el-time-picker v-model="form.visit_time" format="HH:mm" value-format="HH:mm" placeholder="选择时间" style="width:100%" /></el-form-item>
             <el-form-item label="身份证照片" prop="id_card_photo" style="grid-column: 1 / -1">
               <div class="idcard-upload">
-                <el-image v-if="idCardPreview" :src="idCardPreview" :preview-src-list="[idCardPreview]" fit="cover" class="idcard-thumb" preview-teleported hide-on-click-modal />
+                <el-image v-if="idCardPreview" :src="idCardPreview" :preview-src-list="[idCardPreview]" fit="contain" class="idcard-thumb" preview-teleported hide-on-click-modal />
                 <el-upload ref="ocrUploadRef" :auto-upload="false" :show-file-list="false" accept=".jpg,.jpeg,.png,image/jpeg,image/png" :on-change="onIdCardChange" :disabled="ocrLoading">
-                  <el-button type="primary" plain :loading="ocrLoading"><QtIcon name="search" :size="13" />&nbsp;{{ idCardPreview ? '重新上传' : '上传身份证照片' }}</el-button>
+                  <div v-if="!idCardPreview" class="idcard-box">
+                    <svg width="132" height="50" viewBox="0 0 132 50" aria-hidden="true">
+                      <rect x="0.5" y="0.5" width="63" height="49" rx="5" fill="#F1EFE8" stroke="#B4B2A9" />
+                      <rect x="7" y="9" width="18" height="26" rx="2" fill="#D3D1C7" />
+                      <rect x="30" y="11" width="24" height="4" rx="2" fill="#B4B2A9" />
+                      <rect x="30" y="21" width="28" height="3" rx="1.5" fill="#D3D1C7" />
+                      <rect x="30" y="28" width="26" height="3" rx="1.5" fill="#D3D1C7" />
+                      <rect x="30" y="35" width="20" height="3" rx="1.5" fill="#D3D1C7" />
+                      <rect x="68.5" y="0.5" width="63" height="49" rx="5" fill="#F1EFE8" stroke="#B4B2A9" />
+                      <circle cx="100" cy="18" r="8" fill="#D3D1C7" />
+                      <rect x="75" y="34" width="48" height="3" rx="1.5" fill="#B4B2A9" />
+                      <rect x="80" y="40" width="38" height="3" rx="1.5" fill="#D3D1C7" />
+                    </svg>
+                    <div class="idcard-tip">
+                      <div>{{ ocrLoading ? '识别中…' : '点击上传身份证照片' }}</div>
+                      <div class="idcard-subtip">JPG / PNG · 5MB 内</div>
+                    </div>
+                  </div>
+                  <el-button v-else type="primary" plain :loading="ocrLoading">重新上传</el-button>
                 </el-upload>
                 <div class="muted" style="font-size:12px">上传后自动识别并填入姓名和证件号码，请核对</div>
               </div>
@@ -249,5 +267,9 @@ watch(() => props.mode, init);
 <style scoped>
 .record-thumb { width: 52px; height: 52px; margin-right: 6px; border-radius: 4px; }
 .idcard-upload { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.idcard-thumb { width: 120px; height: 76px; border-radius: 6px; border: 1px solid #e4e7ed; }
+.idcard-thumb { width: 160px; height: 102px; border-radius: 6px; border: 1px solid #e4e7ed; background: #fafafa; }
+.idcard-box { display: flex; align-items: center; gap: 12px; width: 300px; height: 102px; padding: 0 16px; box-sizing: border-box; border: 1px dashed #c0c4cc; border-radius: 8px; background: #fafafa; cursor: pointer; transition: border-color .2s, background .2s; }
+.idcard-box:hover { border-color: #409eff; background: #f5f9ff; }
+.idcard-tip { font-size: 13px; color: #606266; line-height: 1.5; }
+.idcard-subtip { font-size: 12px; color: #909399; margin-top: 4px; }
 </style>
