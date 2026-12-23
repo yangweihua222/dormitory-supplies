@@ -226,3 +226,12 @@ body {
   margin-top: 10px;
 }
 .qt-muted { color: var(--text-muted); font-size: 13px; }
+
+/* ========== 弹窗居中避开左侧固定侧栏 ==========
+   Element Plus 弹窗挂在 body 下按整个视口居中，而侧栏在弹窗打开时被提到最上层，
+   窄屏下弹窗左缘会被侧栏压住（如 900px 弹窗在 1280 视口左缘 190px < 侧栏 220px）。
+   将弹窗水平居中区间限制到侧栏右侧，并限制最大宽度不溢出右缘。 */
+:root { --qt-sidebar-w: 220px; }
+:root:has(.qt-sidebar.collapsed) { --qt-sidebar-w: 64px; }
+.el-overlay-dialog { left: var(--qt-sidebar-w); }
+.el-dialog { max-width: calc(100vw - var(--qt-sidebar-w) - 32px); }

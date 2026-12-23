@@ -156,7 +156,7 @@ class OpenFunctionGapCoverageTest extends TestCase
         $this->assertSame(2, VisitorRecord::withTrashed()->count());
     }
 
-    // 2. 工作记录下拉选项
+    // 2. 工作日志下拉选项
     public function test_work_record_options_lists_all_types_and_requires_menu(): void
     {
         $user = $this->grantMenus(User::factory()->create(), 'work-record');

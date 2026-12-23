@@ -125,7 +125,12 @@ class DutyRecordsTest extends TestCase
             'visit_date' => '2026-12-22', 'visit_time' => '09:00',
             'visitor_name' => '张三', 'id_number' => '110101199001011234',
         ];
-        $this->actingAs($user)->postJson('/api/visitor-records', $base)->assertStatus(422);
+        // 身份证照片为选填：不传照片也能新增
+        $createdWithoutPhoto = $this->actingAs($user)->postJson('/api/visitor-records', $base)
+            ->assertOk()->assertJsonPath('code', 0)->json('data.id');
+        $this->assertNull(VisitorRecord::find($createdWithoutPhoto)->id_card_photo);
+        $this->actingAs($user)->deleteJson("/api/visitor-records/{$createdWithoutPhoto}")->assertOk();
+
         $created = $this->actingAs($user)->postJson('/api/visitor-records', $base + ['id_card_photo' => $photoName])
             ->assertOk()->assertJsonPath('code', 0)->json('data.id');
         $this->assertSame($photoName, VisitorRecord::find($created)->id_card_photo);

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class AuthTest extends TestCase
@@ -74,5 +75,74 @@ class AuthTest extends TestCase
         $res->assertOk()
             ->assertJsonPath('data.employee_no', '1003')
             ->assertJsonMissing(['password']);
+    }
+
+    public function test_change_password_requires_authentication(): void
+    {
+        $this->postJson('/api/me/password', [
+            'current_password' => 'secret-123',
+            'new_password' => 'new-secret-456',
+            'new_password_confirmation' => 'new-secret-456',
+        ])->assertStatus(401)->assertJsonPath('code', 1001);
+    }
+
+    public function test_change_password_rejects_wrong_current_password(): void
+    {
+        $user = User::factory()->create(['password' => 'secret-123']);
+
+        $this->actingAs($user)->postJson('/api/me/password', [
+            'current_password' => 'wrong-password',
+            'new_password' => 'new-secret-456',
+            'new_password_confirmation' => 'new-secret-456',
+        ])->assertStatus(422)
+            ->assertJsonPath('code', 2001)
+            ->assertJsonPath('message', '原密码不正确');
+    }
+
+    public function test_change_password_rejects_same_or_unconfirmed_password(): void
+    {
+        $user = User::factory()->create(['password' => 'secret-123']);
+
+        $this->actingAs($user)->postJson('/api/me/password', [
+            'current_password' => 'secret-123',
+            'new_password' => 'secret-123',
+            'new_password_confirmation' => 'secret-123',
+        ])->assertStatus(422)
+            ->assertJsonPath('code', 2001)
+            ->assertJsonPath('message', '新密码不能与原密码相同');
+
+        $this->actingAs($user)->postJson('/api/me/password', [
+            'current_password' => 'secret-123',
+            'new_password' => 'new-secret-456',
+            'new_password_confirmation' => 'mismatch',
+        ])->assertStatus(422)
+            ->assertJsonPath('code', 2001)
+            ->assertJsonPath('message', '两次输入的新密码不一致');
+    }
+
+    public function test_change_password_success_keeps_logged_in_and_rotates_csrf(): void
+    {
+        $user = User::factory()->create(['employee_no' => '1004', 'password' => 'secret-123']);
+
+        $res = $this->actingAs($user)->postJson('/api/me/password', [
+            'current_password' => 'secret-123',
+            'new_password' => 'new-secret-456',
+            'new_password_confirmation' => 'new-secret-456',
+        ]);
+
+        $res->assertOk()
+            ->assertJsonPath('code', 0)
+            ->assertJsonPath('message', '密码修改成功')
+            ->assertJsonStructure(['data' => ['csrf_token']]);
+
+        // 保持登录：会话仍有效，且新密码生效、旧密码失效
+        $this->getJson('/api/me')->assertOk()->assertJsonPath('code', 0);
+        $this->assertTrue(Hash::check('new-secret-456', $user->fresh()->password));
+        $this->assertFalse(Hash::check('secret-123', $user->fresh()->password));
+
+        $this->postJson('/api/login', ['employee_no' => '1004', 'password' => 'secret-123'])
+            ->assertStatus(422)->assertJsonPath('code', 1004);
+        $this->postJson('/api/login', ['employee_no' => '1004', 'password' => 'new-secret-456'])
+            ->assertOk()->assertJsonPath('code', 0);
     }
 }

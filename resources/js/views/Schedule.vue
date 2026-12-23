@@ -55,9 +55,11 @@
         <div class="cal-grid">
           <!-- 1 号前的空位：纯空白格，不显示任何日期与数据 -->
           <div v-for="n in leadingBlanks" :key="'blank-' + n" class="cal-day cal-blank"></div>
-          <div v-for="day in calendarDays" :key="day.date" class="cal-day" :class="{ 'is-today': day.isToday }">
+          <div v-for="day in calendarDays" :key="day.date" class="cal-day"
+            :class="{ 'is-today': day.isToday, 'is-past': day.isPast, 'is-selected': day.isSelected }">
             <div class="cal-strip" :class="day.dayOfWeek === 0 ? 'is-sun' : (day.dayOfWeek === 6 ? 'is-sat' : 'is-week')">
               <span class="cal-daynum" @click="openDayDetail(day)">{{ String(day.dayOfMonth).padStart(2, '0') }}</span>
+              <span v-if="day.isToday" class="cal-today-mark">今</span>
               <span class="cal-strip-right">
                 <span v-if="day.cells.length" class="cal-total" @click="openDayDetail(day)" title="当天排班总人数">共 {{ day.cells.length }} 人</span>
                 <span v-if="!isStaff" class="cal-add" @click="openCreate(day.date)" title="当天新增排班">+</span>
@@ -209,13 +211,16 @@ const calendarDays = computed(() => {
             (!query.user_id || c.user_id === query.user_id) &&
             (!query.shift_id || c.shift_id === query.shift_id)
         );
+        const isToday = dayjs(dateStr).isSame(dayjs(), 'day');
         result.push({
             date: dateStr,
             dayOfMonth: d,
             dayOfWeek: dayjs(dateStr).day(),
             weekday: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][dayjs(dateStr).day()],
             isWeekend: [0, 6].includes(dayjs(dateStr).day()),
-            isToday: dayjs(dateStr).isSame(dayjs(), 'day'),
+            isToday,
+            isPast: dayjs(dateStr).isBefore(dayjs(), 'day'),
+            isSelected: isToday, // 当前日期默认选中
             cells,
         });
     }
@@ -584,9 +589,50 @@ onMounted(() => {
     border: 1px dashed #dbe7f2;
 }
 
-.cal-day.is-today {
+/* 今天：默认选中态 */
+.cal-day.is-today,
+.cal-day.is-selected {
     border-color: #2e75b6;
-    box-shadow: 0 0 0 2px rgba(46, 117, 182, .18);
+    box-shadow: 0 0 0 2px rgba(46, 117, 182, .25);
+}
+
+/* 已过去的日期整体置灰，仍可点开查看历史排班 */
+.cal-day.is-past {
+    background: #f7f8fa;
+    border-color: #e4e7ed;
+}
+.cal-day.is-past .cal-strip,
+.cal-day.is-past .cal-strip.is-sat,
+.cal-day.is-past .cal-strip.is-sun {
+    background: #c4cad3;
+}
+.cal-day.is-past .cal-body {
+    background-image: none;
+    background: #f7f8fa;
+    opacity: .55;
+}
+.cal-day.is-past .cal-cell {
+    background: #eef0f3;
+}
+.cal-day.is-past .cal-cell:hover {
+    background: #e4e7ec;
+}
+.cal-day.is-past .cal-total,
+.cal-day.is-past .cal-add {
+    color: #f4f6f8;
+}
+
+/* 今日标记 */
+.cal-today-mark {
+    margin-right: auto;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 16px;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .92);
+    color: #2e75b6;
 }
 
 /* 日期彩条：工作日蓝 / 周六橙 / 周日橙红 */

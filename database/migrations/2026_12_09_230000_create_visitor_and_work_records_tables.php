@@ -42,7 +42,7 @@ return new class extends Migration
         $ids = [];
         foreach ([
             ['key' => 'visitor', 'label' => '人员来访', 'icon' => 'users', 'sort' => 6],
-            ['key' => 'work-record', 'label' => '工作记录', 'icon' => 'list', 'sort' => 7],
+            ['key' => 'work-record', 'label' => '工作日志', 'icon' => 'list', 'sort' => 7],
         ] as $menu) {
             $existing = DB::table('menus')->where('key', $menu['key'])->first();
             if ($existing) {

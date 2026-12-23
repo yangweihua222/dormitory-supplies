@@ -25,7 +25,7 @@
       <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
       <el-button @click="onExport"><QtIcon name="download" :size="13" />&nbsp;导出</el-button>
       <el-button @click="onExportToday"><QtIcon name="download" :size="13" />&nbsp;当日报修汇总记录</el-button>
-      <el-button type="primary" style="margin-left:auto;" :disabled="isFollower" @click="openCreate">
+      <el-button type="primary" style="margin-left:auto;" @click="openCreate">
         <QtIcon name="plus" :size="13" />&nbsp;新增报修
       </el-button>
     </div>
@@ -67,7 +67,7 @@
           <template #default="{ row }">
             <div class="row-actions">
               <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-              <a class="qt-link" :class="{ danger: !isFollower, muted: isFollower }" @click="onDelete(row)">
+              <a class="qt-link danger" @click="onDelete(row)">
                 <QtIcon name="trash" :size="13" /> 删除
               </a>
             </div>
@@ -91,26 +91,26 @@
 
       <el-form ref="formRef" class="repair-form" :model="form" :rules="rules" label-width="110px" label-position="left">
         <div class="form-grid-2 form-grid-top">
-          <el-form-item label="报修日期" prop="report_date" :class="{ 'is-locked': lockOthers }">
+          <el-form-item label="报修日期" prop="report_date">
             <el-date-picker v-model="form.report_date" type="date" value-format="YYYY-MM-DD"
-              placeholder="请选择" style="width:100%" :disabled="lockOthers" />
+              placeholder="请选择" style="width:100%" />
           </el-form-item>
           <el-form-item label="报修地点" prop="location_type">
             <div class="location-fields">
-              <el-select v-model="form.location_type" placeholder="请选择" style="width:120px;flex-shrink:0" :disabled="lockOthers">
+              <el-select v-model="form.location_type" placeholder="请选择" style="width:120px;flex-shrink:0">
                 <el-option v-for="item in locationTypes" :key="item" :label="item" :value="item" />
               </el-select>
-              <el-input v-if="form.location_type === '房间号'" v-model.trim="form.room_no" placeholder="如：A栋301室" style="flex:1;min-width:0" :disabled="lockOthers" />
+              <el-input v-if="form.location_type === '房间号'" v-model.trim="form.room_no" placeholder="如：A栋301室" style="flex:1;min-width:0" />
             </div>
           </el-form-item>
           <el-form-item label="报修类别" prop="category">
             <el-select v-model="form.category" placeholder="请选择" style="width:100%"
-              :disabled="lockOthers" @change="onCategoryChange">
+              @change="onCategoryChange">
               <el-option v-for="c in categories" :key="c.value" :label="c.label" :value="c.value" />
             </el-select>
           </el-form-item>
           <el-form-item label="报修项目" prop="sub_category">
-            <el-select v-model="form.sub_category" placeholder="请选择" style="width:100%" :disabled="lockOthers">
+            <el-select v-model="form.sub_category" placeholder="请选择" style="width:100%">
               <el-option v-for="s in subOptions" :key="s" :label="s" :value="s" />
             </el-select>
           </el-form-item>
@@ -118,36 +118,36 @@
 
         <el-form-item label="问题描述" prop="description">
           <el-input v-model.trim="form.description" type="textarea" :rows="2"
-            placeholder="请详细描述报修问题" :disabled="lockOthers" />
+            placeholder="请详细描述报修问题" />
         </el-form-item>
 
         <div class="form-grid-2">
           <el-form-item label="维修日期" prop="repair_date">
             <el-date-picker v-model="form.repair_date" type="date" value-format="YYYY-MM-DD"
-              placeholder="请选择" style="width:100%" :disabled="lockOthers" />
+              placeholder="请选择" style="width:100%" />
           </el-form-item>
           <el-form-item label="预约时间" prop="appoint_period">
-            <el-radio-group v-model="form.appoint_period" :disabled="lockOthers">
+            <el-radio-group v-model="form.appoint_period">
               <el-radio v-for="p in periods" :key="p.value" :value="p.value">{{ p.label }}</el-radio>
             </el-radio-group>
           </el-form-item>
           <el-form-item label="是否同意代修" prop="is_agree_proxy">
-            <el-radio-group v-model="form.is_agree_proxy" :disabled="lockOthers">
+            <el-radio-group v-model="form.is_agree_proxy">
               <el-radio :value="true">同意</el-radio>
               <el-radio :value="false">不同意</el-radio>
             </el-radio-group>
           </el-form-item>
           <el-form-item label="报修人联系方式" prop="contact">
-            <el-input v-model.trim="form.contact" placeholder="请输入手机号" :disabled="lockOthers" />
+            <el-input v-model.trim="form.contact" placeholder="请输入手机号" />
           </el-form-item>
           <el-form-item label="是否上报平台" prop="is_reported_platform">
-            <el-radio-group v-model="form.is_reported_platform" :disabled="lockOthers">
+            <el-radio-group v-model="form.is_reported_platform">
               <el-radio :value="true">是</el-radio>
               <el-radio :value="false">否</el-radio>
             </el-radio-group>
           </el-form-item>
           <el-form-item label="跟修人" prop="follower_id">
-            <el-select v-model="form.follower_id" placeholder="请选择" clearable style="width:100%" :disabled="lockOthers">
+            <el-select v-model="form.follower_id" placeholder="请选择" clearable style="width:100%">
               <el-option v-for="u in followers" :key="u.id" :label="u.name" :value="u.id" />
             </el-select>
           </el-form-item>
@@ -157,7 +157,7 @@
           <el-select v-model="form.repair_status" placeholder="请选择" style="width:200px" :disabled="!canEditStatus">
             <el-option v-for="s in statuses" :key="s.value" :label="s.label" :value="s.value" />
           </el-select>
-          <span v-if="!canEditStatus" class="field-tip">无权限修改（仅管理员 / 维修负责人可改）</span>
+          <span v-if="!canEditStatus" class="field-tip">仅管理员与跟修人可改（跟修人选为自己即可编辑）</span>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -194,17 +194,16 @@ const recipientsText = computed(() => {
     return Array.from(new Set([...recipients.value, follower].filter(Boolean))).join('、') || '维修负责人';
 });
 
-/** 维修负责人：只能改「维修情况」，其余字段锁定，无新增/删除权限 */
-const isFollower = ref(false);
 /** 「跟修人」默认值：维修负责人（需求 §6） */
 const defaultFollowerId = ref(null);
-/** 能否修改「维修情况」 */
-const canEditStatus = ref(true);
-/** 维修负责人时锁定其余字段 */
-const lockOthers = computed(() => isFollower.value);
+/** 能否修改「维修情况」：管理员始终可改；其余人仅当表单当前跟修人是自己时可改（含把跟修人改成自己） */
+const canEditStatus = computed(() => {
+    if (auth.isAdmin) return true;
+    return !!form.follower_id && !!auth.user?.id
+        && Number(form.follower_id) === Number(auth.user.id);
+});
 const restrictTip = computed(() => {
-    if (isFollower.value) return '当前账号为维修负责人：仅可修改「维修情况」，其余字段不可编辑。';
-    if (!canEditStatus.value) return '当前账号无权限修改「维修情况」（仅管理员 / 维修负责人可改），其余字段可正常编辑。';
+    if (!canEditStatus.value) return '「维修情况」仅管理员与跟修人可修改：把「跟修人」选为自己即可编辑，其余字段可正常编辑。';
     return '';
 });
 
@@ -260,7 +259,6 @@ function today() {
 }
 
 function openCreate() {
-    if (isFollower.value) return;
     dialog.isEdit = false;
     dialog.editId = null;
     Object.assign(form, {
@@ -302,25 +300,23 @@ function openEdit(row) {
 async function onSave() {
     await formRef.value.validate();
 
-    // 维修负责人只提交「维修情况」；无权限者不提交该字段
-    const payload = isFollower.value
-        ? { repair_status: form.repair_status }
-        : {
-            report_date: form.report_date,
-            location: form.location_type === '房间号'
-                ? `房间号：${form.room_no.trim()}`
-                : form.location_type,
-            category: form.category,
-            sub_category: form.sub_category,
-            description: form.description,
-            repair_date: form.repair_date || null,
-            appoint_period: form.appoint_period,
-            is_agree_proxy: form.is_agree_proxy,
-            contact: form.contact,
-            is_reported_platform: form.is_reported_platform,
-            follower_id: form.follower_id ?? null,
-            ...(canEditStatus.value ? { repair_status: form.repair_status } : {}),
-        };
+    // 仅管理员与该条跟修人可提交「维修情况」；其余人照常提交其余字段
+    const payload = {
+        report_date: form.report_date,
+        location: form.location_type === '房间号'
+            ? `房间号：${form.room_no.trim()}`
+            : form.location_type,
+        category: form.category,
+        sub_category: form.sub_category,
+        description: form.description,
+        repair_date: form.repair_date || null,
+        appoint_period: form.appoint_period,
+        is_agree_proxy: form.is_agree_proxy,
+        contact: form.contact,
+        is_reported_platform: form.is_reported_platform,
+        follower_id: form.follower_id ?? null,
+        ...(canEditStatus.value ? { repair_status: form.repair_status } : {}),
+    };
 
     dialog.saving = true;
     try {
@@ -347,10 +343,6 @@ async function onSave() {
 }
 
 async function onDelete(row) {
-    if (isFollower.value) {
-        ElMessage.warning('当前账号无删除权限（仅可修改维修情况）');
-        return;
-    }
     await ElMessageBox.confirm(`确定删除「${row.location}」的报修记录吗？`, '提示', { type: 'warning' });
     await repairApi.destroy(row.id);
     ElMessage.success('已删除');
@@ -391,8 +383,6 @@ onMounted(async () => {
     followers.value = opt.data.followers || [];
     recipients.value = opt.data.repair_recipients || [];
     defaultFollowerId.value = opt.data.default_follower_id ?? null;
-    canEditStatus.value = !!opt.data.can_edit_repair_status;
-    isFollower.value = !!opt.data.is_repair_follower;
     load();
 });
 </script>

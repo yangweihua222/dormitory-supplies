@@ -63,6 +63,9 @@
             </div>
             <template #dropdown>
               <el-dropdown-menu>
+                <el-dropdown-item command="change-password">
+                  <QtIcon name="key" :size="13" />&nbsp;修改密码
+                </el-dropdown-item>
                 <el-dropdown-item command="logout">
                   <QtIcon name="back" :size="13" />&nbsp;退出登录
                 </el-dropdown-item>
@@ -76,13 +79,36 @@
         <router-view :key="viewKey" />
       </main>
     </div>
+
+    <el-dialog v-model="pwdDialog.visible" title="修改密码" width="420px"
+      :close-on-click-modal="false" destroy-on-close>
+      <el-form ref="pwdFormRef" :model="pwdForm" :rules="pwdRules" label-width="90px">
+        <el-form-item label="原密码" prop="current_password">
+          <el-input v-model.trim="pwdForm.current_password" type="password" show-password
+            placeholder="请输入原密码" autocomplete="current-password" />
+        </el-form-item>
+        <el-form-item label="新密码" prop="new_password">
+          <el-input v-model.trim="pwdForm.new_password" type="password" show-password
+            placeholder="6-64 位" autocomplete="new-password" />
+        </el-form-item>
+        <el-form-item label="确认新密码" prop="new_password_confirmation">
+          <el-input v-model.trim="pwdForm.new_password_confirmation" type="password" show-password
+            placeholder="请再次输入新密码" autocomplete="new-password" @keyup.enter="submitPassword" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="pwdDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="pwdDialog.saving" @click="submitPassword">确定修改</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessageBox } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import http, { setCsrfToken } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { MENU_TREE, isMenuDisabled } from '../config/menus';
 import { menuPath } from '../router';
@@ -156,7 +182,55 @@ const pageTitle = computed(() => {
     return all.find((m) => m.key === key)?.label || '模块';
 });
 
+/** 修改密码弹窗：校验原密码、新密码两次一致，成功后保持登录并同步轮换后的 CSRF token */
+const pwdDialog = reactive({ visible: false, saving: false });
+const pwdFormRef = ref(null);
+const pwdForm = reactive({
+    current_password: '',
+    new_password: '',
+    new_password_confirmation: '',
+});
+const pwdRules = {
+    current_password: [{ required: true, message: '请输入原密码', trigger: 'blur' }],
+    new_password: [
+        { required: true, message: '请输入新密码', trigger: 'blur' },
+        { min: 6, max: 64, message: '新密码需 6-64 位', trigger: 'blur' },
+    ],
+    new_password_confirmation: [
+        { required: true, message: '请再次输入新密码', trigger: 'blur' },
+        {
+            validator: (_rule, value, callback) => {
+                if (value !== pwdForm.new_password) callback(new Error('两次输入的新密码不一致'));
+                else callback();
+            },
+            trigger: 'blur',
+        },
+    ],
+};
+
+function openPasswordDialog() {
+    Object.assign(pwdForm, { current_password: '', new_password: '', new_password_confirmation: '' });
+    pwdDialog.visible = true;
+}
+
+async function submitPassword() {
+    if (! await pwdFormRef.value?.validate().catch(() => false)) return;
+    pwdDialog.saving = true;
+    try {
+        const res = await http.post('/me/password', { ...pwdForm });
+        setCsrfToken(res?.data?.csrf_token);
+        ElMessage.success(res?.message || '密码修改成功');
+        pwdDialog.visible = false;
+    } finally {
+        pwdDialog.saving = false;
+    }
+}
+
 async function handleCommand(cmd) {
+    if (cmd === 'change-password') {
+        openPasswordDialog();
+        return;
+    }
     if (cmd !== 'logout') return;
     await ElMessageBox.confirm('确定退出登录吗？', '提示', { type: 'warning' });
     try {

@@ -154,7 +154,7 @@ class VisitorRecordController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $data = $request->validate($this->rules(true));
+        $data = $request->validate($this->rules());
         $data['created_by'] = $request->user()->id;
         $data['status'] = VisitorRecord::STATUS_PENDING;
 
@@ -166,7 +166,7 @@ class VisitorRecordController extends Controller
 
     public function update(Request $request, VisitorRecord $visitorRecord): JsonResponse
     {
-        $data = $request->validate($this->rules(false));
+        $data = $request->validate($this->rules());
         $status = $data['status'] ?? VisitorRecord::STATUS_PENDING;
 
         // 换照片时清理旧文件（编辑为选填，空值保留原照片不动）
@@ -283,15 +283,13 @@ class VisitorRecordController extends Controller
         return [$name, $idNumber];
     }
 
-    private function rules(bool $requirePhoto = false): array
+    private function rules(): array
     {
         return [
             'visit_date' => ['required', 'date'],
             'visit_time' => ['required', 'date_format:H:i'],
             'visitor_name' => ['required', 'string', 'max:50'],
-            'id_card_photo' => $requirePhoto
-                ? ['required', 'string', 'max:255']
-                : ['nullable', 'string', 'max:255'],
+            'id_card_photo' => ['nullable', 'string', 'max:255'],
             'id_number' => ['required', 'string', 'max:30'],
             'phone' => ['nullable', 'string', 'max:30'],
             'purpose' => ['nullable', 'string', 'max:500'],

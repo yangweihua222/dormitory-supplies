@@ -76,8 +76,8 @@ class RepairController extends Controller
                 ->all(),
             // 「跟修人」默认值：维修负责人（需求 §6 / 原型 forms.js L637）
             'default_follower_id' => User::whereIn('username', User::REPAIR_FOLLOWERS)->value('id'),
-            'can_edit_repair_status' => $user->canEditRepairStatus(),
-            'is_repair_follower' => $user->isRepairFollower(),
+            // 字段级权限按单判定：前端用 is_admin + 当前行 follower_id 与本人 id 比较
+            'can_edit_repair_status' => $user->isAdmin(),
         ]);
     }
 
@@ -85,14 +85,10 @@ class RepairController extends Controller
     public function store(Request $request): JsonResponse
     {
         $user = $request->user();
-        if ($user->isRepairFollower()) {
-            return $this->fail(1002, '当前账号无新增报修权限（仅可修改维修情况）');
-        }
-
         $data = $request->validate($this->rules(), $this->messages());
 
-        // 非管理员、非维修负责人提交的「维修情况」一律忽略
-        if (! $user->canEditRepairStatus()) {
+        // 新增时按所选跟修人判定：管理员或跟修人本人可指定维修情况，其余一律待处理
+        if (! $user->canEditRepairStatusForFollower($data['follower_id'] ?? null)) {
             unset($data['repair_status']);
         }
 
@@ -118,12 +114,20 @@ class RepairController extends Controller
     {
         $user = $request->user();
 
-        // 维修负责人：只能改「维修情况」
-        if ($user->isRepairFollower()) {
+        // 仅提交「维修情况」的部分更新：按该条现有跟修人判定（未改跟修人）
+        $only = array_keys($request->except(['_method', '_token']));
+        if ($only === ['repair_status']) {
+            if (! $user->canEditRepairStatus($repair)) {
+                return $this->fail(1002, '仅管理员与该条跟修人可修改维修情况');
+            }
             $data = $request->validate(['repair_status' => ['required', 'in:pending,processing,done']]);
         } else {
             $data = $request->validate($this->rules(), $this->messages());
-            if (! $user->canEditRepairStatus()) {
+            // 按「本次提交的跟修人」判定：编辑时把跟修人改成自己即可同时改维修情况
+            $effectiveFollower = array_key_exists('follower_id', $data)
+                ? $data['follower_id']
+                : $repair->follower_id;
+            if (! $user->canEditRepairStatusForFollower($effectiveFollower)) {
                 unset($data['repair_status']);
             }
         }
@@ -145,10 +149,6 @@ class RepairController extends Controller
     /** DELETE /api/repairs/{repair} 删除 */
     public function destroy(Request $request, Repair $repair): JsonResponse
     {
-        if ($request->user()->isRepairFollower()) {
-            return $this->fail(1002, '当前账号无删除权限（仅可修改维修情况）');
-        }
-
         DB::transaction(function () use ($repair) {
             // 撤销该报修的全部维修待办（含已完成的，避免留下悬空待办）
             Todo::where('type', TodoType::REPAIR)
@@ -344,7 +344,7 @@ class RepairController extends Controller
         return [
             'report_date' => ['required', 'date'],
             'location' => ['required', 'string', 'max:100'],
-            'category' => ['required', 'in:water,wood,electric,ac,other'],
+            'category' => ['required', 'in:'.implode(',', array_column(RepairCategory::options(), 'value'))],
             'sub_category' => ['required', 'string', 'max:50'],
             'description' => ['required', 'string', 'max:1000'],
             'repair_date' => ['nullable', 'date'],

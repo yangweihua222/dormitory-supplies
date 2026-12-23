@@ -22,7 +22,7 @@ const routes = [
             { path: 'shift', name: 'shift', component: () => import('../views/Shift.vue'), meta: { menu: 'shift', title: '班次管理' } },
             { path: 'schedule', name: 'schedule', component: () => import('../views/Schedule.vue'), meta: { menu: 'schedule', title: '值班日历' } },
             { path: 'visitor', name: 'visitor', component: () => import('../views/DutyRecords.vue'), props: { mode: 'visitor' }, meta: { menu: 'visitor', title: '人员来访' } },
-            { path: 'work-record', name: 'work-record', component: () => import('../views/DutyRecords.vue'), props: { mode: 'work' }, meta: { menu: 'work-record', title: '工作记录' } },
+            { path: 'work-record', name: 'work-record', component: () => import('../views/DutyRecords.vue'), props: { mode: 'work' }, meta: { menu: 'work-record', title: '工作日志' } },
             // 值班日历（原排班日历）已合并进排班管理，旧地址重定向过去（兼容历史书签）
             { path: 'calendar', redirect: '/schedule' },
             { path: 'leave', name: 'leave', component: () => import('../views/Leave.vue'), meta: { menu: 'leave', title: '请假列表' } },

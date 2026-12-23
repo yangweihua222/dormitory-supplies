@@ -24,10 +24,16 @@ enum RepairCategory: string
         };
     }
 
+    /** 可选报修大类（不含「其他」；保留 OTHER case 仅供历史记录解析展示） */
+    public static function selectableCases(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $c) => $c !== self::OTHER));
+    }
+
     /** @return array<array{value:string,label:string}> */
     public static function options(): array
     {
-        return array_map(fn (self $c) => ['value' => $c->value, 'label' => $c->label()], self::cases());
+        return array_map(fn (self $c) => ['value' => $c->value, 'label' => $c->label()], self::selectableCases());
     }
 
     /** 大类 → 子类（报修项目），与原型 data.js repairCats 完全一致 */

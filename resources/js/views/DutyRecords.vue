@@ -77,7 +77,7 @@
           </el-form-item>
           <template v-if="mode === 'visitor'">
             <el-form-item label="时间" prop="visit_time"><el-time-picker v-model="form.visit_time" format="HH:mm" value-format="HH:mm" placeholder="选择时间" style="width:100%" /></el-form-item>
-            <el-form-item label="身份证照片" prop="id_card_photo" style="grid-column: 1 / -1">
+            <el-form-item label="身份证照片（选填）" style="grid-column: 1 / -1">
               <div class="idcard-upload">
                 <el-image v-if="idCardPreview" :src="idCardPreview" :preview-src-list="[idCardPreview]" fit="contain" class="idcard-thumb" preview-teleported hide-on-click-modal />
                 <el-upload ref="ocrUploadRef" :auto-upload="false" :show-file-list="false" accept=".jpg,.jpeg,.png,image/jpeg,image/png" :on-change="onIdCardChange" :disabled="ocrLoading">
@@ -101,7 +101,7 @@
                   </div>
                   <el-button v-else type="primary" plain :loading="ocrLoading">重新上传</el-button>
                 </el-upload>
-                <div class="muted" style="font-size:12px">上传后自动识别并填入姓名和证件号码，请核对</div>
+                <div class="muted" style="font-size:12px">选填；上传后自动识别并填入姓名和证件号码，请核对</div>
               </div>
             </el-form-item>
             <el-form-item label="来访客姓名" prop="visitor_name"><el-input v-model.trim="form.visitor_name" placeholder="请输入姓名" maxlength="50" /></el-form-item>
@@ -134,9 +134,6 @@
           </el-upload>
           <div class="muted" style="font-size:12px">支持 jpg / png，单张不超过 5MB，最多 9 张</div>
         </el-form-item>
-        <el-form-item v-else label="处置情况" prop="handling">
-          <el-input v-model.trim="form.handling" type="textarea" :rows="3" maxlength="1000" placeholder="请输入处置情况" />
-        </el-form-item>
       </el-form>
       <template #footer><el-button @click="dialog.visible = false">取 消</el-button><el-button type="primary" :loading="dialog.saving" @click="onSave">保 存</el-button></template>
     </el-dialog>
@@ -151,7 +148,7 @@ import { visitorRecordApi } from '../api/visitorRecord';
 import { workRecordApi } from '../api/workRecord';
 
 const props = defineProps({ mode: { type: String, required: true } });
-const title = computed(() => props.mode === 'visitor' ? '人员来访' : '工作记录');
+const title = computed(() => props.mode === 'visitor' ? '人员来访' : '工作日志');
 // /visitor 与 /work-record 共用本组件，路由切换会复用实例，api 必须随 mode 响应式变化
 const api = computed(() => props.mode === 'visitor' ? visitorRecordApi : workRecordApi);
 const rows = ref([]), total = ref(0), loading = ref(false), types = ref([]);
@@ -175,7 +172,6 @@ const visitorPhotoUrl = (name) => visitorRecordApi.imageUrl(name);
 const rules = computed(() => props.mode === 'visitor' ? {
   visit_date: [{ required: true, message: '请选择日期', trigger: 'change' }],
   visit_time: [{ required: true, message: '请选择时间', trigger: 'change' }],
-  ...(dialog.isEdit ? {} : { id_card_photo: [{ required: true, message: '请上传身份证照片', trigger: 'change' }] }),
   visitor_name: [{ required: true, message: '请输入来访客姓名', trigger: 'blur' }],
   id_number: [{ required: true, message: '请输入证件号码', trigger: 'blur' }],
 } : {

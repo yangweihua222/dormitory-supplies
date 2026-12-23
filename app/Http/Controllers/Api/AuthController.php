@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ChangePasswordRequest;
 use App\Http\Requests\LoginRequest;
 use App\Models\Menu;
 use App\Services\MenuBadgeService;
@@ -61,9 +62,8 @@ class AuthController extends Controller
             'identity_label' => $user->identity->label(),
             'is_admin' => $user->isAdmin(),
             'is_super' => $user->isSuperAdmin(),
-            // 报修模块字段级权限（需求 §6：维修情况仅管理员与维修负责人可改）
-            'can_edit_repair_status' => $user->canEditRepairStatus(),
-            'is_repair_follower' => $user->isRepairFollower(),
+            // 报修「维修情况」按单判定：管理员可改全部单，跟修人可改自己是跟修人的单
+            'can_edit_repair_status' => $user->isAdmin(),
             // 侧边栏菜单数字角标：住宿办理/房卡借售/设施报修未完成待办数（登录后全局可见）
             'pending_counts' => MenuBadgeService::counts($user),
             'menus' => $menus->map(fn ($m) => [
@@ -73,5 +73,19 @@ class AuthController extends Controller
                 'sort' => $m->sort,
             ])->sortBy('sort')->values(),
         ]);
+    }
+
+    /** POST /api/me/password 本人修改密码：校验原密码，保持登录，轮换会话并刷新 CSRF token */
+    public function changePassword(ChangePasswordRequest $request)
+    {
+        $user = $request->user();
+        // User 模型 password 使用 'hashed' cast，赋值即自动 bcrypt
+        $user->password = $request->input('new_password');
+        $user->save();
+
+        // 密码变更后轮换会话 ID 与 CSRF token，但不登出，保持当前登录态
+        $request->session()->regenerate();
+
+        return $this->ok(['csrf_token' => csrf_token()], '密码修改成功');
     }
 }

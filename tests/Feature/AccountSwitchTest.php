@@ -217,11 +217,11 @@ class AccountSwitchTest extends TestCase
             ->assertJsonPath('data.identity', 'supervisor');
         $this->getJson($range)->assertOk()->assertJsonPath('data.total', 2);
 
-        // 维修负责人字段权限随账号切换
+        // 维修情况按单判定：普通账号 no longer 带账号级维修负责人标志
         $this->loginAs('1003');
         $this->getJson('/api/me')->assertJsonPath('data.employee_no', '1003')
-            ->assertJsonPath('data.is_repair_follower', true)
-            ->assertJsonPath('data.can_edit_repair_status', true);
+            ->assertJsonPath('data.can_edit_repair_status', false)
+            ->assertJsonMissingPath('data.is_repair_follower');
 
         // 切回超管
         $this->loginAs('admin');

@@ -91,21 +91,29 @@ class User extends Authenticatable
     }
 
     /**
-     * 报修「维修情况」的可改人员名单（需求 §6 / 原型 forms.js 权限限制）。
-     * 这些人是维修负责人：只能改「维修情况」，其余字段锁定，且不能新增报修。
+     * 默认跟修人 / 维修待办固定接收人名单（需求 §6）。
+     * 仅用于默认预填跟修人与待办通知，不再作为「维修情况」字段的权限依据。
      */
     public const REPAIR_FOLLOWERS = ['徐长东'];
 
-    /** 能否修改报修的「维修情况」：管理员 + 维修负责人 */
-    public function canEditRepairStatus(): bool
+    /**
+     * 能否修改某条报修的「维修情况」：管理员（任意单）或该条报修的跟修人本人。
+     * 按单判定，不按账号名单判定。
+     */
+    public function canEditRepairStatus(?\App\Models\Repair $repair = null): bool
     {
-        return $this->isAdmin() || in_array($this->username, self::REPAIR_FOLLOWERS, true);
+        return $this->canEditRepairStatusForFollower($repair?->follower_id);
     }
 
-    /** 是否维修负责人（锁定除「维修情况」外的字段、无新增报修权限） */
-    public function isRepairFollower(): bool
+    /** 按跟修人 id 判定：管理员任意单可改，其余人仅当跟修人是自己时可改 */
+    public function canEditRepairStatusForFollower(int|string|null $followerId): bool
     {
-        return ! $this->isAdmin() && in_array($this->username, self::REPAIR_FOLLOWERS, true);
+        if ($this->isAdmin()) {
+            return true;
+        }
+
+        return $followerId !== null && $this->id !== null
+            && (int) $followerId === (int) $this->id;
     }
 
     /**

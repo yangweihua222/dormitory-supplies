@@ -88,7 +88,7 @@ class PersonalCenterTest extends TestCase
         $me = $this->staffUser();
         $other = $this->staffUser();
 
-        // 工作记录：我 2 条、他人 1 条
+        // 工作日志：我 2 条、他人 1 条
         \App\Models\WorkRecord::create(['record_date' => today(), 'type' => 'other', 'description' => '我的记录1', 'created_by' => $me->id]);
         \App\Models\WorkRecord::create(['record_date' => today(), 'type' => 'other', 'description' => '我的记录2', 'created_by' => $me->id]);
         \App\Models\WorkRecord::create(['record_date' => today(), 'type' => 'other', 'description' => '他人记录', 'created_by' => $other->id]);
@@ -121,7 +121,7 @@ class PersonalCenterTest extends TestCase
         $response = $this->actingAs($me)->getJson('/api/me/center')->assertOk();
         $stats = collect($response->json('data.work.statistics'))->keyBy('key');
         $this->assertSame([2, 3, 1, 1, 0], $stats->pluck('count')->all());
-        $this->assertSame('工作记录', $stats['work-record']['label']);
+        $this->assertSame('工作日志', $stats['work-record']['label']);
         $this->assertSame('失物招领', $stats['lost-found']['label']);
         $response->assertJsonPath('data.attendance.normal', 1)
             ->assertJsonPath('data.attendance.late', 1)
@@ -312,5 +312,50 @@ class PersonalCenterTest extends TestCase
             ->assertJsonCount(1, 'data.notices')
             ->assertJsonPath('data.notices.0.title', '已发布A');
 
+    }
+
+    public function test_work_notes_admin_sees_edits_deletes_all_and_staff_only_self(): void
+    {
+        $admin = $this->adminUser();
+        $me = $this->staffUser();
+        $other = $this->staffUser();
+
+        $mine = PersonalSummary::create([
+            'user_id' => $me->id, 'title' => '我的点滴', 'period_type' => 'custom',
+            'period_start' => '2026-12-01', 'period_end' => '2026-12-01',
+        ]);
+        $theirs = PersonalSummary::create([
+            'user_id' => $other->id, 'title' => '他人的点滴', 'period_type' => 'custom',
+            'period_start' => '2026-12-02', 'period_end' => '2026-12-02',
+        ]);
+
+        // 普通用户只看自己，传 user_id 参数无效，且不能改删他人
+        $this->actingAs($me)->getJson('/api/me/summaries')
+            ->assertJsonPath('code', 0)->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.list.0.id', $mine->id);
+        $this->actingAs($me)->getJson("/api/me/summaries?user_id={$other->id}")
+            ->assertJsonPath('data.total', 1)->assertJsonPath('data.list.0.id', $mine->id);
+        $this->actingAs($me)->putJson("/api/me/summaries/{$theirs->id}", ['title' => '篡改'])
+            ->assertJsonPath('code', 1002);
+        $this->actingAs($me)->deleteJson("/api/me/summaries/{$theirs->id}")
+            ->assertJsonPath('code', 1002);
+
+        // 管理员看全部人、按时间倒序、带所属人姓名
+        $this->actingAs($admin)->getJson('/api/me/summaries')
+            ->assertJsonPath('code', 0)->assertJsonPath('data.total', 2)
+            ->assertJsonCount(2, 'data.list')
+            ->assertJsonPath('data.list.0.id', $theirs->id)
+            ->assertJsonPath('data.list.0.user_name', $other->username)
+            ->assertJsonPath('data.list.1.user_name', $me->username);
+
+        // 管理员可编辑、删除他人的工作点滴，但归属 user_id 不变
+        $this->actingAs($admin)->putJson("/api/me/summaries/{$theirs->id}", ['title' => '管理员修订'])
+            ->assertJsonPath('code', 0)->assertJsonPath('data.title', '管理员修订');
+        $this->assertDatabaseHas('personal_summaries', [
+            'id' => $theirs->id, 'user_id' => $other->id, 'title' => '管理员修订',
+        ]);
+        $this->actingAs($admin)->deleteJson("/api/me/summaries/{$theirs->id}")
+            ->assertJsonPath('code', 0);
+        $this->assertDatabaseMissing('personal_summaries', ['id' => $theirs->id]);
     }
 }

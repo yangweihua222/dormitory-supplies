@@ -42,7 +42,7 @@ class WorkRecordController extends Controller
             $r->attachments->pluck('original_name')->implode('、'), $r->is_reported ? '是' : '否', $r->handling,
         ])->all();
 
-        return $this->xlsxDownload('工作记录导出', ['日期', '类型', '事件描述', '图片', '是否上报', '处置情况'], $rows);
+        return $this->xlsxDownload('工作日志导出', ['日期', '类型', '事件描述', '图片', '是否上报', '处置情况'], $rows);
     }
 
     public function store(Request $request): JsonResponse

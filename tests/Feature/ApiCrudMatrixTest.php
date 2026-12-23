@@ -278,9 +278,9 @@ class ApiCrudMatrixTest extends TestCase
         $this->assertStringContainsString('spreadsheetml', $r->headers->get('content-type'));
     }
 
-    // ---------- 身份差异：维修负责人不能新增报修、只能改维修情况 ----------
+    // ---------- 字段权限：维修情况按该条跟修人判定，管理员任意单可改 ----------
 
-    public function test_repair_follower_identity_permissions(): void
+    public function test_repair_status_permission_by_follower(): void
     {
         $admin = $this->adminUser();
         $follower = User::factory()->create(['username' => '徐长东', 'identity' => Identity::Supervisor]);
@@ -293,23 +293,51 @@ class ApiCrudMatrixTest extends TestCase
             'sub_category' => '漏水', 'description' => '漏水', 'appoint_period' => 'am',
             'is_agree_proxy' => false, 'contact' => '13800000000', 'is_reported_platform' => false,
         ];
-        // 徐长东不能新增
-        $this->actingAs($follower)->postJson('/api/repairs', $base)->assertJsonPath('code', 1002);
-        // 普通员工可新增
-        $r = $this->actingAs($other)->postJson('/api/repairs', $base);
+        // 普通员工可新增，跟修人指定为徐长东
+        $r = $this->actingAs($other)->postJson('/api/repairs', $base + ['follower_id' => $follower->id]);
         $r->assertOk()->assertJsonPath('code', 0);
         $id = $r->json('data.id');
-        // 徐长东能改维修情况
+
+        // 徐长东是该条跟修人：仅提交维修情况可改
         $this->actingAs($follower)->putJson("/api/repairs/{$id}", ['repair_status' => 'done'])
             ->assertOk()->assertJsonPath('data.repair_status', 'done');
-        // 徐长东不能改其他字段
+        // 徐长东也不再受账号级锁定，可改其余字段、可新增、可删除
         $this->actingAs($follower)->putJson("/api/repairs/{$id}", array_merge($base, ['location' => '999']))
-            ->assertStatus(422);
-        // 徐长东不能删除
-        $this->actingAs($follower)->deleteJson("/api/repairs/{$id}")->assertJsonPath('code', 1002);
-        // options 暴露权限标志
+            ->assertOk()->assertJsonPath('data.location', '999');
+        $this->actingAs($follower)->postJson('/api/repairs', $base)->assertOk()->assertJsonPath('code', 0);
+
+        // 换一条跟修人为小王的单，徐长东无权改其维修情况
+        $r2 = $this->actingAs($other)->postJson('/api/repairs', $base + ['follower_id' => $other->id]);
+        $id2 = $r2->json('data.id');
+        $this->actingAs($follower)->putJson("/api/repairs/{$id2}", ['repair_status' => 'done'])
+            ->assertJsonPath('code', 1002);
+        // 但全字段编辑时忽略维修情况，其余字段照常可改
+        $this->actingAs($follower)->putJson("/api/repairs/{$id2}", array_merge($base, [
+            'location' => '888', 'repair_status' => 'done',
+        ]))->assertOk()->assertJsonPath('data.location', '888')
+            ->assertJsonPath('data.repair_status', 'pending');
+
+        // 小王是 id2 的跟修人，可以改该条维修情况
+        $this->actingAs($other)->putJson("/api/repairs/{$id2}", ['repair_status' => 'done'])
+            ->assertOk()->assertJsonPath('data.repair_status', 'done');
+
+        // 编辑时把跟修人改成自己，可同时改维修情况（先重置状态便于验证）
+        $this->actingAs($admin)->putJson("/api/repairs/{$id2}", ['repair_status' => 'pending'])
+            ->assertOk()->assertJsonPath('data.repair_status', 'pending');
+        $this->actingAs($follower)->putJson("/api/repairs/{$id2}", array_merge($base, [
+            'follower_id' => $follower->id, 'repair_status' => 'processing',
+        ]))->assertOk()->assertJsonPath('data.follower_id', $follower->id)
+            ->assertJsonPath('data.repair_status', 'processing');
+
+        // 管理员任意单可改
+        $this->actingAs($admin)->putJson("/api/repairs/{$id2}", ['repair_status' => 'processing'])
+            ->assertOk()->assertJsonPath('data.repair_status', 'processing');
+
+        // 非管理员 options 不再带账号级维修负责人标志
         $opt = $this->actingAs($follower)->getJson('/api/repairs/options');
-        $opt->assertJsonPath('data.is_repair_follower', true);
-        $opt->assertJsonPath('data.can_edit_repair_status', true);
+        $opt->assertOk()->assertJsonPath('data.can_edit_repair_status', false)
+            ->assertJsonMissingPath('data.is_repair_follower');
+        $this->actingAs($admin)->getJson('/api/repairs/options')
+            ->assertJsonPath('data.can_edit_repair_status', true);
     }
 }

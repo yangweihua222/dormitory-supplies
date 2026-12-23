@@ -1,8 +1,28 @@
 <template>
   <div class="qt-page">
-    <!-- 签到打卡 + 待办事项 + 通知公告 -->
+    <!-- 左列（未来一周排班 + 收小的签到打卡 + 通知公告）｜中列待办事项｜右列当日工作汇总 -->
     <div class="dashboard-row" :class="{ 'is-loading': !loaded }">
-      <!-- 签到打卡 -->
+      <div class="dashboard-col">
+      <!-- 未来一周排班（从个人中心移入） -->
+      <div class="qt-card week-card">
+        <div class="card-title-row">
+          <span class="card-title"><QtIcon name="calendar" :size="16" /> 未来一周排班</span>
+        </div>
+        <div class="week-calendar">
+          <div v-for="(d, index) in weekSchedules" :key="d.date" class="week-day" :class="{ 'is-today': index === 0 }">
+            <div class="week-day-head"><b>{{ d.date.slice(5) }}</b><span>{{ d.weekday }}</span></div>
+            <div class="week-day-body">
+              <div v-for="s in d.schedules" :key="s.id" class="week-shift-item" :class="{ 'is-leave': s.on_leave }">
+                <el-tag :type="s.on_leave ? 'info' : 'success'" size="small">{{ s.on_leave ? '请假' : s.shift_name }}</el-tag>
+                <span class="week-shift-time">{{ s.shift_time }}</span>
+              </div>
+              <span v-if="!d.schedules.length" class="week-rest">休息</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 签到打卡（收小） -->
       <div class="qt-card sign-card">
         <div class="card-title-row">
           <span class="card-title"><QtIcon name="clock" :size="16" /> 签到打卡</span>
@@ -62,7 +82,27 @@
         </div>
       </div>
 
-      <!-- 待办事项 -->
+      <!-- 通知公告（签到打卡下方） -->
+      <div class="qt-card notice-card">
+        <div class="card-title-row">
+          <span class="card-title"><QtIcon name="bell" :size="16" /> 通知公告</span>
+          <el-button link type="primary" size="small" @click="goNotices">查看全部</el-button>
+        </div>
+        <div class="notice-list">
+          <div v-for="n in notices" :key="n.id" class="notice-summary-row" @click="openNotice(n)">
+            <el-tag v-if="n.is_pinned" size="small" type="warning">置顶</el-tag>
+            <div class="notice-summary-main">
+              <span class="qt-link notice-summary-title">{{ n.title }}</span><span v-if="n.content_summary" class="notice-summary-content" :title="n.content_summary"> — {{ n.content_summary }}</span>
+            </div>
+            <span v-if="!n.is_read" class="notice-unread-dot" title="未读" />
+            <span class="muted notice-summary-date">{{ n.published_at?.slice(0, 10) }}</span>
+          </div>
+          <div v-if="!notices.length" class="muted notice-empty">暂无通知公告</div>
+        </div>
+      </div>
+      </div>
+
+      <!-- 待办事项（中列不动） -->
       <div class="qt-card todo-card">
         <div class="card-title-row">
           <span class="card-title"><QtIcon name="list" :size="16" /> 待办事项</span>
@@ -117,7 +157,7 @@
           <div class="pg-list">
             <el-button size="small" :disabled="todos.page <= 1" @click="changePage(todos.page - 1)">‹ 上一页</el-button>
             <el-button
-              v-for="p in todos.pages" :key="p"
+              v-for="p in visibleTodoPages" :key="p"
               size="small" :type="todos.page === p ? 'primary' : ''"
               @click="changePage(p)"
             >{{ p }}</el-button>
@@ -127,24 +167,22 @@
         </div>
       </div>
 
-      <!-- 通知公告 -->
-      <div class="qt-card notice-card">
+      <!-- 当日工作汇总（右列：本人、当日、按时间倒序，直接展示汇总数据） -->
+      <div class="qt-card today-card">
         <div class="card-title-row">
-          <span class="card-title"><QtIcon name="bell" :size="16" /> 通知公告</span>
-          <el-button link type="primary" size="small" @click="goNotices">查看全部</el-button>
+          <span class="card-title"><QtIcon name="chart" :size="16" /> 当日工作汇总</span>
+          <span class="card-date muted">{{ dashboard.date }} {{ dashboard.weekday }}</span>
         </div>
-        <div class="notice-list">
-          <div v-for="n in notices" :key="n.id" class="notice-summary-row">
-            <el-tag v-if="n.is_pinned" size="small" type="warning">置顶</el-tag>
-            <div class="notice-summary-main">
-              <a class="qt-link notice-summary-title" @click="openNotice(n)">{{ n.title }}</a><span v-if="n.content_summary" class="notice-summary-content" :title="n.content_summary"> — {{ n.content_summary }}</span>
-            </div>
-            <span v-if="!n.is_read" class="notice-unread-dot" title="未读" />
-            <span class="muted notice-summary-date">{{ n.published_at?.slice(0, 10) }}</span>
+        <div class="today-list">
+          <div v-for="(a, i) in todayActivity" :key="i" class="today-row">
+            <span class="recent-dot" />
+            <span class="today-row-title" :title="a.title">{{ a.title }}</span>
+            <span class="muted today-row-time">{{ a.occurred_at?.slice(11) }}</span>
           </div>
-          <div v-if="!notices.length" class="muted notice-empty">暂无通知公告</div>
+          <div v-if="!todayActivity.length" class="muted notice-empty">今日暂无办理记录</div>
         </div>
       </div>
+
     </div>
 
     <el-dialog v-model="noticeVisible" title="公告详情" width="760px" destroy-on-close class="nt-detail-dialog">
@@ -260,8 +298,21 @@ const dashboard = ref({
 
 const todos = computed(() => dashboard.value.todos || { list: [], pending: 0, done: 0, total: 0, rate: 0, month_handover: 0, page: 1, pages: 1, size: 10 });
 
+/** 待办分页最多显示 5 个页码，当前页居中滑动，避免窄中列下页码过多把「下一页」挤出卡片 */
+const visibleTodoPages = computed(() => {
+    const total = Number(todos.value.pages) || 1;
+    const cur = Number(todos.value.page) || 1;
+    const max = 5;
+    if (total <= max) return Array.from({ length: total }, (_, i) => i + 1);
+    let start = Math.max(1, cur - Math.floor(max / 2));
+    start = Math.min(start, total - max + 1);
+    return Array.from({ length: max }, (_, i) => start + i);
+});
+
 const currentTime = ref('');
 const notices = ref([]);
+const weekSchedules = ref([]);
+const todayActivity = ref([]);
 const noticeVisible = ref(false);
 const currentNotice = ref({});
 const nowTs = ref(0);
@@ -354,7 +405,11 @@ async function loadDashboard(size) {
 async function loadNotices() {
     try {
         const res = await http.get('/me/center');
-        if (res.code === 0) notices.value = res.data.notices || [];
+        if (res.code === 0) {
+            notices.value = res.data.notices || [];
+            weekSchedules.value = res.data.week_schedules || [];
+            todayActivity.value = res.data.today_activity || [];
+        }
     } catch (e) {
         // error handled by interceptor
     }
@@ -574,15 +629,22 @@ onUnmounted(() => {
     padding-right: 2px;
 }
 
-/* 左右两卡 */
+/* 三列：左列纵向堆叠（排班+收小签到+公告），中列待办，右列当日汇总 */
 .dashboard-row {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
-    /* 撑满工作台剩余高度，避免下方出现大片空白；仍保留最小高度容纳 3 条待办与分页 */
     flex: 1;
     min-height: 360px;
 }
+.dashboard-col {
+    display: flex; flex-direction: column; gap: 12px;
+    min-height: 0; min-width: 0;
+    overflow-y: auto; scrollbar-width: thin;
+}
+.dashboard-col > .qt-card { flex: none; }
+/* 通知公告：大屏伸展铺满，矮屏保底 220px 不收缩，左列自身滚动，避免标题被挤裁 */
+.dashboard-col > .notice-card { flex: 1 0 220px; min-height: 220px; }
 .qt-card {
     background: #fff; border: 1px solid var(--border); border-radius: 6px;
     padding: 14px 16px 16px;
@@ -591,6 +653,26 @@ onUnmounted(() => {
     min-width: 0;
     flex: 1;
 }
+.card-title-row { flex-shrink: 0; }
+
+/* 未来一周排班（自个人中心搬入，按列宽压缩） */
+.week-calendar {
+    display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+    border: 1px solid var(--border-light); border-radius: 5px; overflow: hidden;
+}
+.week-day { min-width: 0; border-right: 1px solid var(--border-light); }
+.week-day:last-child { border-right: 0; }
+.week-day-head { padding: 6px 1px; text-align: center; background: #f6f8fa; border-bottom: 1px solid var(--border-light); }
+.week-day-head b { display: block; font-size: 11px; line-height: 1.4; }
+.week-day-head span { display: block; margin-top: 2px; font-size: 10px; color: var(--text-muted); }
+.week-day.is-today .week-day-head { background: var(--primary-bg); color: var(--primary); }
+.week-day.is-today .week-day-head span { color: var(--primary); }
+.week-day-body { min-height: 62px; padding: 5px 2px; }
+.week-shift-item { margin-bottom: 5px; text-align: center; }
+.week-shift-item:last-child { margin-bottom: 0; }
+.week-shift-item .el-tag { max-width: 100%; height: auto; min-height: 18px; padding: 1px 3px; line-height: 1.2; white-space: normal; font-size: 10px; }
+.week-shift-time { display: block; margin-top: 3px; font-size: 10px; line-height: 1.2; color: var(--text-muted); word-break: break-all; }
+.week-rest { display: block; text-align: center; font-size: 11px; color: var(--text-muted); padding-top: 18px; }
 .card-title-row {
     display: flex; align-items: center; justify-content: space-between;
     margin-bottom: 14px;
@@ -602,19 +684,22 @@ onUnmounted(() => {
 }
 .card-date { font-size: 13px; }
 
-/* 签到卡：标题贴顶与待办卡对齐，中部内容垂直居中利用空间，避免标题被下拉显得突兀 */
+/* 签到卡：收小，紧凑排布，把高度让给上方排班与下方公告 */
 .sign-card {
     justify-content: flex-start;
+    padding: 12px 16px 12px;
 }
+.sign-card .card-title-row { margin-bottom: 8px; }
 .sign-body {
     display: flex; align-items: center; justify-content: center;
-    gap: 20px;
+    gap: 16px;
     min-height: 0;
-    padding: 2px 0;
-    flex: 1;
+    padding: 0;
+    flex: none;
+    margin-bottom: 10px;
 }
 .sign-ring {
-    width: 92px; height: 92px; border-radius: 50%;
+    width: 68px; height: 68px; border-radius: 50%;
     background: linear-gradient(135deg, #67c23a 0%, #5daf34 100%);
     display: flex; align-items: center; justify-content: center;
     box-shadow: 0 8px 24px rgba(103, 194, 58, 0.32);
@@ -629,52 +714,63 @@ onUnmounted(() => {
 .sign-ring.is-in {
     background: linear-gradient(135deg, #67c23a 0%, #5daf34 100%);
 }
-.ring-time { font-size: 20px; font-weight: 700; letter-spacing: 0; }
+.ring-time { font-size: 15px; font-weight: 700; letter-spacing: 0; }
 
 .duty-panel {
-    display: flex; flex-direction: column; gap: 10px;
+    display: flex; flex-direction: column; gap: 6px;
     min-width: 80px;
 }
-.duty-label { font-size: 13px; }
-.duty-row { display: flex; align-items: flex-start; gap: 8px; }
-.duty-shift { font-size: 12px; white-space: nowrap; line-height: 28px; }
-.duty-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.duty-label { font-size: 12px; }
+.duty-row { display: flex; align-items: flex-start; gap: 6px; }
+.duty-shift { font-size: 11px; white-space: nowrap; line-height: 24px; }
+.duty-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .duty-tag {
     display: inline-flex; align-items: center; justify-content: center;
-    height: 28px; padding: 0 14px;
-    border-radius: 14px;
+    height: 24px; padding: 0 10px;
+    border-radius: 12px;
     background: #ecf5ff; color: var(--primary);
-    font-size: 13px;
+    font-size: 12px;
 }
 
 .sign-meta {
     display: flex; align-items: flex-start; justify-content: center;
-    gap: 36px;
-    margin-bottom: 16px;
+    gap: 20px;
+    margin-bottom: 10px;
     flex-shrink: 0;
 }
 .meta-item { text-align: center; }
-.meta-label { font-size: 12px; margin-bottom: 6px; }
+.meta-label { font-size: 11px; margin-bottom: 3px; }
 .meta-value {
-    font-size: 14px; font-weight: 500; color: var(--text);
+    font-size: 13px; font-weight: 500; color: var(--text);
     white-space: nowrap;
 }
 .sign-actual {
-    display: flex; justify-content: center; gap: 32px;
-    font-size: 13px; color: var(--text-muted);
-    margin: -6px 0 10px; line-height: 1.5; flex-shrink: 0;
+    display: flex; justify-content: center; gap: 24px;
+    font-size: 12px; color: var(--text-muted);
+    margin: 0 0 8px; line-height: 1.5; flex-shrink: 0;
 }
 .sign-actual .actual-item b {
     color: var(--text); font-weight: 600; margin-left: 4px;
 }
 .sign-window-tip {
-    font-size: 12px; color: var(--text-muted); text-align: center;
-    margin: 0 0 8px; line-height: 1.5;
+    font-size: 11px; color: var(--text-muted); text-align: center;
+    margin: 0 0 6px; line-height: 1.4;
 }
 .sign-actions {
     display: flex; gap: 10px; justify-content: center;
     flex-shrink: 0;
 }
+
+/* 当日工作汇总（右列）：直接铺开当天汇总数据列表 */
+.today-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.today-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 0; border-bottom: 1px solid var(--border-light); font-size: 13px;
+}
+.today-row:last-child { border-bottom: 0; }
+.recent-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); flex-shrink: 0; }
+.today-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.today-row-time { flex-shrink: 0; font-size: 11px; }
 
 /* 通知公告卡 */
 .notice-list {
@@ -689,10 +785,15 @@ onUnmounted(() => {
     display: flex;
     align-items: flex-start;
     gap: 6px;
-    padding: 11px 0;
+    padding: 11px 8px;
+    margin: 0 -8px;
+    border-radius: 4px;
     border-bottom: 1px solid var(--border-light);
     font-size: 12px;
+    cursor: pointer;
+    transition: background-color .15s;
 }
+.notice-summary-row:hover { background: var(--primary-bg); }
 .notice-summary-main {
     flex: 1;
     min-width: 0;
@@ -843,15 +944,19 @@ onUnmounted(() => {
     font-size: 12px;
 }
 
-/* 分页 */
+/* 分页：窄中列下允许换行，统计文字不被挤压，按钮收紧间距避免溢出 */
 .pagination {
-    display: flex; align-items: center; justify-content: space-between;
+    display: flex; align-items: center; justify-content: center;
+    flex-wrap: wrap; gap: 6px 8px;
     margin-top: 12px;
     min-height: 32px;
     flex-shrink: 0;
 }
-.pg-list { display: flex; gap: 6px; }
-.pg-info { font-size: 12px; color: var(--text-muted); }
+.pg-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+/* 清除 el-button 默认左外边距（flex gap 已负责间距） */
+.pg-list .el-button + .el-button { margin-left: 0; }
+.pg-list .el-button { padding: 5px 8px; }
+.pg-info { font-size: 12px; color: var(--text-muted); flex-shrink: 0; white-space: nowrap; }
 
 /* 签退弹窗 */
 .signout-tip {

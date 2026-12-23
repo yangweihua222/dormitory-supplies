@@ -17,19 +17,22 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
-/** 个人工作总结（/me/summaries）：本人隔离 + 附件（pdf/doc/docx ≤10MB） */
+/** 工作点滴（/me/summaries）：本人隔离，管理员可查看/编辑/删除全部人 + 附件（pdf/doc/docx ≤10MB） */
 class SummaryController extends Controller
 {
     use ApiResponse;
 
-    /** GET /api/me/summaries —— 含附件 original_name / size */
+    /** GET /api/me/summaries —— 含附件 original_name / size；管理员看全部人，其余仅本人 */
     public function index(Request $request): JsonResponse
     {
         if (! Schema::hasTable('personal_summaries')) {
             return $this->ok(['list' => [], 'total' => 0, 'page' => 1, 'pageSize' => 10]);
         }
-        $paginator = PersonalSummary::with(['attachment', 'attachments'])
-            ->where('user_id', $request->user()->id)
+        $query = PersonalSummary::with(['user', 'attachment', 'attachments']);
+        if (! $request->user()->isAdmin()) {
+            $query->where('user_id', $request->user()->id);
+        }
+        $paginator = $query
             ->orderByDesc('period_end')
             ->orderByDesc('id')
             ->paginate((int) $request->input('pageSize', 10));
@@ -39,7 +42,7 @@ class SummaryController extends Controller
         return $this->page($paginator);
     }
 
-    /** POST /api/me/summaries/photos/upload —— 一次上传多张照片，整组类型在保存总结时选择 */
+    /** POST /api/me/summaries/photos/upload —— 一次上传多张照片，整组类型在保存工作点滴时选择 */
     public function uploadPhotos(Request $request): JsonResponse
     {
         $request->validate([
@@ -197,7 +200,7 @@ class SummaryController extends Controller
         return $this->serve($request, $id, false);
     }
 
-    /** GET /api/me/summaries/{id}/photos/{attachmentId}/preview —— 本人总结照片 inline */
+    /** GET /api/me/summaries/{id}/photos/{attachmentId}/preview —— 工作点滴照片 inline */
     public function previewPhoto(Request $request, int $id, int $attachmentId)
     {
         $summary = $this->own($request, $id);
@@ -262,12 +265,18 @@ class SummaryController extends Controller
         ], array_filter($data, fn ($value) => $value !== null));
     }
 
+    /** 管理员可操作全部人的工作点滴，其余身份仅限本人 */
     private function own(Request $request, int $id): ?PersonalSummary
     {
-        return PersonalSummary::where('id', $id)->where('user_id', $request->user()->id)->first();
+        $query = PersonalSummary::where('id', $id);
+        if (! $request->user()->isAdmin()) {
+            $query->where('user_id', $request->user()->id);
+        }
+
+        return $query->first();
     }
 
-    /** 校验待挂接的附件：必须是本人上传且尚未挂到其它总结 */
+    /** 校验待挂接的附件：必须是本人上传且尚未挂到其它工作点滴 */
     private function findUsableAttachment(int $attachmentId, int $userId): ?Attachment
     {
         return Attachment::where('id', $attachmentId)
@@ -402,6 +411,7 @@ class SummaryController extends Controller
         return [
             'id' => $summary->id,
             'user_id' => $summary->user_id,
+            'user_name' => $summary->user?->username,
             'title' => $summary->title,
             'period_type' => $summary->period_type?->value,
             'period_type_label' => $summary->period_type?->label(),

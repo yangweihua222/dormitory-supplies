@@ -94,6 +94,8 @@ class PersonalCenterController extends Controller
             $week[] = ['date' => $date->toDateString(), 'weekday' => $this->weekday($date), 'schedules' => $rows];
         }
 
+        $todayActivity = $this->todayActivity($user, $today);
+
         $balance = LeaveBalance::where('user_id', $user->id)->first();
         $latestNotices = Schema::hasTable('notices') ? Notice::with(['reads' => fn ($q) => $q->where('user_id', $user->id)])
             ->where('status', NoticeStatus::PUBLISHED)->orderByDesc('is_pinned')->orderByDesc('published_at')->orderByDesc('id')
@@ -121,7 +123,51 @@ class PersonalCenterController extends Controller
             'leave_balance' => $balance ? ['total_days' => $balance->total_days, 'remain_days' => $balance->remain_days] : null,
             'week_schedules' => $week,
             'notices' => $latestNotices,
+            'today_activity' => $todayActivity,
         ]);
+    }
+
+    /** 当日工作汇总：本人、当日、按发生时间倒序（供工作台右列展示，权限口径与 workload 一致） */
+    private function todayActivity(User $user, Carbon $today): array
+    {
+        $start = $today->copy()->startOfDay();
+        $end = $today->copy()->endOfDay();
+        $items = [];
+
+        if ($user->hasMenu('visitor')) {
+            foreach (\App\Models\VisitorRecord::where('created_by', $user->id)->whereBetween('created_at', [$start, $end])
+                ->orderByDesc('created_at')->limit(20)->get() as $row) {
+                $items[] = ['title' => '人员来访：'.$row->visitor_name, 'occurred_at' => $row->created_at?->format('Y-m-d H:i')];
+            }
+        }
+        if ($user->hasMenu('work-record')) {
+            foreach (\App\Models\WorkRecord::where('created_by', $user->id)->whereBetween('created_at', [$start, $end])
+                ->orderByDesc('created_at')->limit(20)->get() as $row) {
+                $items[] = ['title' => '工作日志：'.\Illuminate\Support\Str::limit($row->description ?: $row->record_date, 40), 'occurred_at' => $row->created_at?->format('Y-m-d H:i')];
+            }
+        }
+        if (Schema::hasTable('accommodation_events') && ($user->hasMenu('room') || $user->hasMenu('accommodation'))) {
+            $actions = ['arrange_checkin' => '安排入住', 'checkin_complete' => '入住办理', 'transfer' => '调宿', 'checkout' => '退宿', 'handover' => '交接'];
+            foreach (\App\Models\AccommodationEvent::with('accommodation')->where('operator_id', $user->id)
+                ->whereBetween('occurred_at', [$start, $end])->orderByDesc('occurred_at')->limit(20)->get() as $row) {
+                $items[] = ['title' => ($actions[$row->action] ?? '住宿办理').'：'.$row->student_name.' '.($row->room_no ?: ''), 'occurred_at' => $row->occurred_at?->format('Y-m-d H:i')];
+            }
+        }
+        if ($user->hasMenu('card')) {
+            foreach (\App\Models\RoomCard::where('created_by', $user->id)->whereBetween('created_at', [$start, $end])
+                ->orderByDesc('created_at')->limit(20)->get() as $row) {
+                $items[] = ['title' => '房卡'.($row->type === 'borrow' ? '借用' : '代售'), 'occurred_at' => $row->created_at?->format('Y-m-d H:i')];
+            }
+        }
+        if ($user->hasMenu('repair') && Schema::hasColumn('repairs', 'completed_at')) {
+            foreach (\App\Models\Repair::where('completed_by', $user->id)->whereBetween('completed_at', [$start, $end])
+                ->orderByDesc('completed_at')->limit(20)->get() as $row) {
+                $items[] = ['title' => '报修完成：'.$row->location, 'occurred_at' => $row->completed_at?->format('Y-m-d H:i')];
+            }
+        }
+        usort($items, fn ($a, $b) => ($b['occurred_at'] ?? '') <=> ($a['occurred_at'] ?? ''));
+
+        return array_slice($items, 0, 20);
     }
 
     /** 按本人拥有的菜单权限统计本月实际业务量，与待办生成与否无关。 */
@@ -144,9 +190,9 @@ class PersonalCenterController extends Controller
         if ($user->hasMenu('work-record')) {
             $base = \App\Models\WorkRecord::where('created_by', $user->id)
                 ->whereBetween('created_at', [$monthStart, $end]);
-            $modules[] = ['key' => 'work-record', 'label' => '工作记录', 'metrics' => [$metric('count', '本月记录', (clone $base)->count())]];
+            $modules[] = ['key' => 'work-record', 'label' => '工作日志', 'metrics' => [$metric('count', '本月记录', (clone $base)->count())]];
             foreach ((clone $base)->orderByDesc('created_at')->limit(5)->get() as $row) {
-                $recent[] = ['id' => 'work-'.$row->id, 'title' => '工作记录：'.\Illuminate\Support\Str::limit($row->description ?: $row->record_date, 40), 'occurred_at' => $row->created_at?->format('Y-m-d H:i')];
+                $recent[] = ['id' => 'work-'.$row->id, 'title' => '工作日志：'.\Illuminate\Support\Str::limit($row->description ?: $row->record_date, 40), 'occurred_at' => $row->created_at?->format('Y-m-d H:i')];
             }
         }
 
@@ -199,7 +245,7 @@ class PersonalCenterController extends Controller
 
         // 个人中心固定五项工作量（本月、仅本人）。口径独立于 hasMenu 权限，个人中心只统计本人实际做的事。
         $statistics = [
-            $metric('work-record', '工作记录', \App\Models\WorkRecord::where('created_by', $user->id)
+            $metric('work-record', '工作日志', \App\Models\WorkRecord::where('created_by', $user->id)
                 ->whereBetween('created_at', [$monthStart, $end])->count()),
             $metric('accommodation', '住宿办理', Schema::hasTable('accommodation_events')
                 ? \App\Models\AccommodationEvent::where('operator_id', $user->id)

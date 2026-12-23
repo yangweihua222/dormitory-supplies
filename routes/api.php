@@ -28,6 +28,7 @@ use App\Http\Controllers\Api\RoomController;
 use App\Http\Controllers\Api\SafetyCheckController;
 use App\Http\Controllers\Api\ScrapApplicationController;
 use App\Http\Controllers\Api\ScheduleController;
+use App\Http\Controllers\Api\SharedFileController;
 use App\Http\Controllers\Api\ShiftController;
 use App\Http\Controllers\Api\SummaryController;
 use App\Http\Controllers\Api\TodoController;
@@ -43,6 +44,7 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth');
 
 Route::middleware('auth')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
+    Route::post('/me/password', [AuthController::class, 'changePassword']);
 
     // 字典：前端下拉选项与后端同源（技术方案 §4.5）
     Route::get('/dicts', fn () => response()->json([
@@ -89,7 +91,7 @@ Route::middleware('auth')->group(function () {
     // 日历数据并入排班管理页，统一用「排班管理」权限
     Route::get('/schedules/calendar', [ScheduleController::class, 'calendar'])->middleware('menu:schedule');
 
-    // 值班管理：人员来访 / 工作记录（独立于已下线的值班日志）
+    // 值班管理：人员来访 / 工作日志（独立于已下线的值班日志）
     Route::get('/visitor-records', [VisitorRecordController::class, 'index'])->middleware('menu:visitor');
     Route::get('/visitor-records/export', [VisitorRecordController::class, 'export'])->middleware('menu:visitor');
     Route::post('/visitor-records/ocr', [VisitorRecordController::class, 'ocr'])->middleware('menu:visitor');
@@ -320,7 +322,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/me/memos/{id}', [MemoController::class, 'update']);
     Route::delete('/me/memos/{id}', [MemoController::class, 'destroy']);
 
-    // 个人工作总结（仅本人；附件走 /me/summaries/upload）
+    // 工作点滴（管理员看全部人并可编辑删除，其余仅本人；附件走 /me/summaries/upload）
     Route::get('/me/summaries', [SummaryController::class, 'index']);
     Route::post('/me/summaries', [SummaryController::class, 'store']);
     Route::post('/me/summaries/upload', [SummaryController::class, 'upload']);
@@ -330,6 +332,14 @@ Route::middleware('auth')->group(function () {
     Route::delete('/me/summaries/{id}', [SummaryController::class, 'destroy']);
     Route::get('/me/summaries/{id}/download', [SummaryController::class, 'download']);
     Route::get('/me/summaries/{id}/preview', [SummaryController::class, 'preview']);
+
+    // 共享空间：全员可见全部上传文件，编辑/删除限本人或管理员
+    Route::get('/shared-files', [SharedFileController::class, 'index']);
+    Route::post('/shared-files', [SharedFileController::class, 'store']);
+    Route::put('/shared-files/{id}', [SharedFileController::class, 'update']);
+    Route::delete('/shared-files/{id}', [SharedFileController::class, 'destroy']);
+    Route::get('/shared-files/{id}/preview', [SharedFileController::class, 'preview']);
+    Route::get('/shared-files/{id}/download', [SharedFileController::class, 'download']);
 
     // 公告通知：阅读与管理（含发布）统一用 menu:notice，超管恒可
     Route::get('/notices', [NoticeController::class, 'index'])->middleware('menu:notice');
