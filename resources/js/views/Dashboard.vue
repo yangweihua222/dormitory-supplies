@@ -117,22 +117,14 @@
             <div class="todo-stat-label">待完成</div>
           </div>
           <div class="todo-stat">
-            <div class="todo-stat-num">{{ todos.done || 0 }}</div>
-            <div class="todo-stat-label">已完成待办</div>
-          </div>
-          <div class="todo-stat">
             <div class="todo-stat-num">{{ todos.month_handover || 0 }}</div>
             <div class="todo-stat-label">当月交接</div>
-          </div>
-          <div class="todo-stat">
-            <div class="todo-stat-num c-rate">{{ todos.rate || 0 }}%</div>
-            <div class="todo-stat-label">完成率</div>
           </div>
         </div>
 
         <div ref="todoListRef" class="todo-list" :class="{ 'is-switching': todosLoading }">
           <div v-if="!todos.list?.length" class="muted empty-tips">暂无待办事项</div>
-          <div v-for="t in todos.list" :key="t.id" class="todo-row" :class="{ 'is-done': t.status !== 'pending' }">
+          <div v-for="t in todos.list" :key="t.id" class="todo-row">
             <div class="todo-main">
               <span class="todo-tag" :class="todoTagClass(t.type)">{{ t.type_label }}</span>
               <el-tooltip v-if="t.type === 'handover_overdue'" placement="top-start" :show-after="150"
@@ -147,8 +139,7 @@
             </div>
             <div class="todo-side">
               <span class="todo-assignee muted">{{ formatAssignees(t.assignees) }}</span>
-              <el-button v-if="t.status === 'pending'" type="success" size="small" @click="completeTodo(t.id)">完成</el-button>
-              <span v-else class="todo-state-done">已完成 {{ t.completed_at || '' }}</span>
+              <el-button type="success" size="small" @click="completeTodo(t.id)">完成</el-button>
             </div>
           </div>
         </div>
@@ -562,6 +553,8 @@ async function completeTodo(id) {
         if (res.code === 0) {
             ElMessage.success('完成成功');
             await loadTodos(todos.value.page || 1);
+            // 完成动作会进当日工作汇总，即时刷新 /me/center（today_activity），无需手动刷新页面
+            await loadNotices();
             // 角标已移到侧边栏导航，走全局刷新（不影响当前列表与分页）
             await auth.refreshPendingCounts();
         }
@@ -579,6 +572,8 @@ async function completeAll() {
         if (res.code === 0) {
             ElMessage.success('一键完成成功');
             await loadTodos(todos.value.page || 1);
+            // 同上：即时刷新当日工作汇总
+            await loadNotices();
             await auth.refreshPendingCounts();
         }
     } catch (e) {
@@ -880,7 +875,6 @@ onUnmounted(() => {
 }
 .todo-stat + .todo-stat { border-left: 1px solid var(--border); }
 .todo-stat-num { font-size: 22px; font-weight: 600; color: var(--text); line-height: 1.2; }
-.todo-stat-num.c-rate { color: var(--danger); }
 .todo-stat-label { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
 
 .todo-list {
@@ -904,7 +898,6 @@ onUnmounted(() => {
     background: #fafbfc;
     flex-shrink: 0;
 }
-.todo-row.is-done { background: #f4f4f5; border-color: #e9e9eb; }
 .todo-main {
     display: flex; align-items: center; gap: 10px;
     flex: 1; min-width: 0;
@@ -936,13 +929,6 @@ onUnmounted(() => {
     flex-shrink: 0;
 }
 .todo-assignee { font-size: 12px; white-space: nowrap; }
-.todo-state-done {
-    display: inline-flex; align-items: center;
-    height: 24px; padding: 0 10px;
-    background: #f4f4f5; color: #909399;
-    border: 1px solid #e9e9eb; border-radius: 3px;
-    font-size: 12px;
-}
 
 /* 分页：窄中列下允许换行，统计文字不被挤压，按钮收紧间距避免溢出 */
 .pagination {

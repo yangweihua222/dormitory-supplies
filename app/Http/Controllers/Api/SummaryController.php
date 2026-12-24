@@ -17,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
-/** 工作点滴（/me/summaries）：本人隔离，管理员可查看/编辑/删除全部人 + 附件（pdf/doc/docx ≤10MB） */
+/** 工作照片（/me/summaries）：本人隔离，管理员可查看/编辑/删除全部人 + 附件（pdf/doc/docx ≤10MB） */
 class SummaryController extends Controller
 {
     use ApiResponse;
@@ -42,7 +42,7 @@ class SummaryController extends Controller
         return $this->page($paginator);
     }
 
-    /** POST /api/me/summaries/photos/upload —— 一次上传多张照片，整组类型在保存工作点滴时选择 */
+    /** POST /api/me/summaries/photos/upload —— 一次上传多张照片，整组类型在保存工作照片时选择 */
     public function uploadPhotos(Request $request): JsonResponse
     {
         $request->validate([
@@ -200,7 +200,7 @@ class SummaryController extends Controller
         return $this->serve($request, $id, false);
     }
 
-    /** GET /api/me/summaries/{id}/photos/{attachmentId}/preview —— 工作点滴照片 inline */
+    /** GET /api/me/summaries/{id}/photos/{attachmentId}/preview —— 工作照片内照片 inline */
     public function previewPhoto(Request $request, int $id, int $attachmentId)
     {
         $summary = $this->own($request, $id);
@@ -265,7 +265,7 @@ class SummaryController extends Controller
         ], array_filter($data, fn ($value) => $value !== null));
     }
 
-    /** 管理员可操作全部人的工作点滴，其余身份仅限本人 */
+    /** 管理员可操作全部人的工作照片，其余身份仅限本人 */
     private function own(Request $request, int $id): ?PersonalSummary
     {
         $query = PersonalSummary::where('id', $id);
@@ -276,7 +276,7 @@ class SummaryController extends Controller
         return $query->first();
     }
 
-    /** 校验待挂接的附件：必须是本人上传且尚未挂到其它工作点滴 */
+    /** 校验待挂接的附件：必须是本人上传且尚未挂到其它工作照片 */
     private function findUsableAttachment(int $attachmentId, int $userId): ?Attachment
     {
         return Attachment::where('id', $attachmentId)

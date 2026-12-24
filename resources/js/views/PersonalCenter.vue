@@ -35,31 +35,29 @@
         <div class="leave-balance"><span>个人请销假</span><b>{{ center.leave_balance?.remain_days ?? 0 }} 天</b></div>
       </div>
 
-      <!-- 共享空间（原未来一周排班位置）：全员可见全部人上传的文件，编辑/删除限本人或管理员 -->
-      <div class="qt-card pc-card pc-shared">
-        <div class="pc-title"><QtIcon name="box" :size="16" /> 共享空间 <el-button size="small" type="primary" plain @click="openSharedUpload()">上传</el-button></div>
-        <div class="shared-list">
-          <div v-for="f in sharedFiles" :key="f.id" class="shared-row">
-            <div class="shared-head">
-              <span class="shared-type-tag" :class="'st-' + f.file_type">{{ f.file_type_label }}</span>
-              <span class="shared-name" :title="f.title">{{ f.title }}</span>
-            </div>
-            <div class="shared-foot">
-              <span class="shared-meta">{{ f.uploader_name || '—' }} · {{ f.created_at }}</span>
-              <span class="shared-actions">
-                <a class="qt-link" @click="previewShared(f)">预览</a>
-                <a class="qt-link" @click="downloadShared(f)">下载</a>
-                <template v-if="canManageShared(f)">
-                  <a class="qt-link" @click="openSharedEdit(f)">编辑</a>
-                  <a class="qt-link danger" @click="removeShared(f)">删除</a>
-                </template>
-              </span>
-            </div>
-          </div>
-          <div v-if="!sharedFiles.length" class="muted pc-empty">暂无共享文件</div>
+      <!-- 值班日历（原共享空间位置）：全员只读当月排班，点日期看当天值班详情 -->
+      <div class="qt-card pc-card pc-calendar">
+        <div class="pc-title">
+          <QtIcon name="calendar" :size="16" /> 值班日历
+          <span class="duty-nav">
+            <el-button link size="small" @click="shiftDutyMonth(-1)" title="上个月">‹</el-button>
+            <b>{{ dutyYear }}年{{ dutyMonth }}月</b>
+            <el-button link size="small" @click="shiftDutyMonth(1)" title="下个月">›</el-button>
+            <el-button link type="primary" size="small" @click="gotoDutyToday">今天</el-button>
+          </span>
         </div>
-        <div v-if="sharedFiles.length < sharedTotal" class="shared-more">
-          <el-button link type="primary" @click="loadShared(sharedPage + 1)">加载更多</el-button>
+        <div class="duty-weekbar">
+          <span v-for="w in dutyWeekHeads" :key="w">{{ w }}</span>
+        </div>
+        <div class="duty-grid">
+          <div v-for="(c, idx) in dutyCells" :key="idx" class="duty-cell"
+            :class="{ 'is-blank': !c.date, 'is-past': c.isPast, 'is-today': c.isToday, 'is-selected': c.isSelected, 'has-duty': c.cells?.length }"
+            @click="c.date && openDutyDay(c)">
+            <template v-if="c.date">
+              <span class="duty-num">{{ c.day }}<em v-if="c.isToday">今</em></span>
+              <span v-if="c.cells?.length" class="duty-count">{{ c.cells.length }}人</span>
+            </template>
+          </div>
         </div>
       </div>
 
@@ -74,7 +72,7 @@
       </div>
 
       <div class="qt-card pc-card">
-        <div class="pc-title"><QtIcon name="list" :size="16" /> 工作点滴 <el-button size="small" type="primary" plain @click="openSummary()">上传</el-button></div>
+        <div class="pc-title"><QtIcon name="list" :size="16" /> 工作照片 <el-button size="small" type="primary" plain @click="openSummary()">上传</el-button></div>
         <div v-for="s in summaries.slice(0, 3)" :key="s.id" class="summary-row">
           <div class="summary-main">
             <div class="summary-name"><QtIcon name="list" :size="15" /><span :title="s.title">{{ s.title }}</span></div>
@@ -91,7 +89,7 @@
             <a class="qt-link danger" @click="removeSummary(s)">删除</a>
           </div>
         </div>
-        <div v-if="!summaries.length" class="muted pc-empty">暂无工作点滴</div>
+        <div v-if="!summaries.length" class="muted pc-empty">暂无工作照片</div>
         <el-button v-if="summaries.length > 3" link type="primary" @click="summaryDialog = true">查看全部</el-button>
       </div>
     </div>
@@ -116,7 +114,7 @@
       <div v-for="m in memos" :key="m.id" class="memo-row"><div class="memo-title"><el-tag v-if="m.is_pinned" size="small" type="warning">置顶</el-tag><b>{{ m.title }}</b><span class="memo-content" :title="m.content"> — {{ m.content }}</span></div><div class="memo-foot"><span class="muted">{{ m.updated_at }}</span><span><a class="qt-link" @click="openMemoDetail(m); memoDialog = false">详情</a><a class="qt-link" @click="openMemo(m); memoDialog = false">编辑</a><a class="qt-link danger" @click="removeMemo(m)">删除</a></span></div></div>
     </el-dialog>
 
-    <el-dialog v-model="summaryForm.visible" :title="summaryForm.id ? '编辑工作点滴' : '上传工作点滴'" width="640px" :close-on-click-modal="false">
+    <el-dialog v-model="summaryForm.visible" :title="summaryForm.id ? '编辑工作照片' : '上传工作照片'" width="640px" :close-on-click-modal="false">
       <el-form ref="summaryRef" :model="summaryForm" :rules="summaryRules" label-position="top">
         <el-form-item label="标题" prop="title"><el-input v-model.trim="summaryForm.title" maxlength="100" show-word-limit placeholder="请输入标题" /></el-form-item>
         <el-form-item label="照片类型">
@@ -154,12 +152,12 @@
       <template #footer><el-button @click="summaryForm.visible = false">取消</el-button><el-button type="primary" :loading="saving" @click="saveSummary">{{ summaryForm.id ? '保存' : '上传' }}</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="summaryDialog" title="全部工作点滴" width="900px">
+    <el-dialog v-model="summaryDialog" title="全部工作照片" width="900px">
       <el-table :data="summaries" style="width:100%"><el-table-column label="标题" min-width="180"><template #default="{row}">{{ row.title }}</template></el-table-column><el-table-column v-if="isAdmin" label="所属人" min-width="90"><template #default="{row}">{{ row.user_name || '—' }}</template></el-table-column><el-table-column label="附件文件" min-width="160"><template #default="{row}">{{ row.attachment?.original_name || '—' }}</template></el-table-column><el-table-column label="照片类型" min-width="110"><template #default="{row}">{{ row.photo_type_label || '—' }}</template></el-table-column><el-table-column label="照片" min-width="80"><template #default="{row}">{{ row.photos?.length || 0 }} 张</template></el-table-column><el-table-column label="操作" width="220" fixed="right"><template #default="{row}"><div class="row-actions"><a class="qt-link" @click="fileAction(row, false)">下载</a><a class="qt-link" @click="openSummaryDetail(row); summaryDialog=false">详情</a><a class="qt-link" @click="openSummary(row); summaryDialog=false">编辑</a><a class="qt-link danger" @click="removeSummary(row)">删除</a></div></template></el-table-column></el-table>
     </el-dialog>
 
-    <el-dialog v-model="summaryDetailVisible" title="工作点滴详情" width="680px">
-      <div class="summary-detail-title">{{ currentSummary.title || '工作点滴详情' }}</div>
+    <el-dialog v-model="summaryDetailVisible" title="工作照片详情" width="680px">
+      <div class="summary-detail-title">{{ currentSummary.title || '工作照片详情' }}</div>
       <el-descriptions :column="1" border>
         <el-descriptions-item v-if="isAdmin" label="所属人">{{ currentSummary.user_name || '—' }}</el-descriptions-item>
         <el-descriptions-item label="附件文件">
@@ -177,49 +175,16 @@
       <template #footer><el-button type="primary" @click="summaryDetailVisible = false">关闭</el-button></template>
     </el-dialog>
 
-    <!-- 上传共享文件 -->
-    <el-dialog v-model="sharedUploadVisible" title="上传到共享空间" width="560px" :close-on-click-modal="false">
-      <el-form :model="sharedForm" label-position="top">
-        <el-form-item label="标题（选填，默认用文件名）">
-          <el-input v-model.trim="sharedForm.title" maxlength="150" show-word-limit placeholder="请输入展示标题" />
-        </el-form-item>
-        <el-form-item label="文件">
-          <el-upload class="summary-uploader" drag :auto-upload="false" :show-file-list="false"
-            accept=".jpg,.jpeg,.png,.webp,.gif,.bmp,.mp4,.webm,.mov,.m4v,.ogg,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.zip,.rar,.7z,.tar,.gz"
-            :on-change="onSharedFile">
-            <div class="summary-upload-icon"><QtIcon name="box" :size="30" /></div>
-            <div class="summary-upload-main">将文件拖到此处，或<em>点击选择文件</em></div>
-            <div class="summary-upload-tip">图片 ≤10MB · 文档 ≤20MB · 压缩包 ≤50MB · 视频 ≤100MB</div>
-            <div v-if="sharedForm.file" class="summary-upload-selected">已选择：{{ sharedForm.file.name }}</div>
-          </el-upload>
-        </el-form-item>
-      </el-form>
-      <template #footer><el-button @click="sharedUploadVisible = false">取消</el-button><el-button type="primary" :loading="saving" @click="saveSharedUpload">上传</el-button></template>
-    </el-dialog>
-
-    <!-- 编辑共享文件 -->
-    <el-dialog v-model="sharedEditVisible" title="编辑共享文件" width="520px" :close-on-click-modal="false">
-      <el-form :model="sharedForm" label-position="top">
-        <el-form-item label="标题" required>
-          <el-input v-model.trim="sharedForm.title" maxlength="150" show-word-limit />
-        </el-form-item>
-      </el-form>
-      <template #footer><el-button @click="sharedEditVisible = false">取消</el-button><el-button type="primary" :loading="saving" @click="saveSharedEdit">保存</el-button></template>
-    </el-dialog>
-
-    <!-- 共享文件预览 -->
-    <el-dialog v-model="sharedPreviewVisible" :title="currentShared.title || '文件预览'" width="820px" top="4vh">
-      <div v-if="currentShared.file_type === 'image'" class="shared-preview-img">
-        <img :src="currentShared.preview_url" :alt="currentShared.title" />
+    <!-- 当日值班详情 -->
+    <el-dialog v-model="dutyDayVisible" :title="dutyDayTitle" width="480px">
+      <div v-if="dutyDayCells.length" class="duty-detail-list">
+        <div v-for="c in dutyDayCells" :key="c.id" class="duty-detail-row">
+          <b>{{ c.username || '—' }}</b>
+          <span>{{ c.shift_name || '—' }}</span>
+        </div>
       </div>
-      <div v-else-if="currentShared.file_type === 'video'" class="shared-preview-video">
-        <video :src="currentShared.preview_url" controls playsinline />
-      </div>
-      <div v-else-if="isPdfName(currentShared.original_name)" class="shared-preview-pdf">
-        <iframe :src="currentShared.preview_url" :title="currentShared.title" />
-      </div>
-      <div v-else class="muted pc-empty">该格式不支持在线预览，请点击下载查看</div>
-      <template #footer><el-button @click="downloadShared(currentShared)">下载</el-button><el-button type="primary" @click="sharedPreviewVisible = false">关闭</el-button></template>
+      <div v-else class="muted pc-empty">当日无排班</div>
+      <template #footer><el-button type="primary" @click="dutyDayVisible = false">关闭</el-button></template>
     </el-dialog>
 
   </section>
@@ -227,6 +192,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
+import dayjs from 'dayjs';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
 import http from '../api';
@@ -235,13 +201,54 @@ import { useAuthStore } from '../stores/auth';
 const auth = useAuthStore();
 const isAdmin = computed(() => !!auth.user?.is_admin);
 const center = ref({ work: {} });
-const sharedFiles = ref([]), sharedTotal = ref(0), sharedPage = ref(1);
-const sharedUploadVisible = ref(false), sharedEditVisible = ref(false), sharedPreviewVisible = ref(false);
-const currentShared = ref({});
-const emptySharedForm = () => ({ id: null, file: null, title: '' });
-const sharedForm = reactive({ ...emptySharedForm() });
-const canManageShared = (f) => isAdmin.value || Number(f.uploader_id) === Number(auth.user?.id);
-const isPdfName = (name) => /\.pdf$/i.test(name || '');
+
+// 值班日历（全员只读当月排班，点日期看当天详情）
+const dutyWeekHeads = ['一', '二', '三', '四', '五', '六', '日'];
+const dutyYear = ref(dayjs().year()), dutyMonth = ref(dayjs().month() + 1);
+const dutyDays = ref([]);
+const dutyDayVisible = ref(false), dutyDayTitle = ref(''), dutyDayCells = ref([]);
+const dutyCells = computed(() => {
+    const prefix = `${dutyYear.value}-${String(dutyMonth.value).padStart(2, '0')}`;
+    const first = dayjs(`${prefix}-01`);
+    const blanks = (first.day() + 6) % 7; // 周一为一周首列
+    const map = new Map((dutyDays.value || []).map((d) => [d.date, d.cells]));
+    const todayStr = dayjs().format('YYYY-MM-DD');
+    const cells = [];
+    for (let i = 0; i < blanks; i++) cells.push({ date: null });
+    for (let d = 1; d <= first.daysInMonth(); d++) {
+        const dateStr = `${prefix}-${String(d).padStart(2, '0')}`;
+        cells.push({
+            date: dateStr,
+            day: d,
+            cells: map.get(dateStr) || [],
+            isToday: dateStr === todayStr,
+            isSelected: dateStr === todayStr,
+            isPast: dayjs(dateStr).isBefore(dayjs(), 'day'),
+        });
+    }
+    return cells;
+});
+async function loadDutyCalendar() {
+    const res = await http.get(`/me/duty-calendar?year=${dutyYear.value}&month=${dutyMonth.value}`);
+    if (res.code === 0) dutyDays.value = res.data?.days || [];
+}
+function shiftDutyMonth(delta) {
+    const next = dayjs(`${dutyYear.value}-${String(dutyMonth.value).padStart(2, '0')}-01`).add(delta, 'month');
+    dutyYear.value = next.year();
+    dutyMonth.value = next.month() + 1;
+    loadDutyCalendar();
+}
+function gotoDutyToday() {
+    dutyYear.value = dayjs().year();
+    dutyMonth.value = dayjs().month() + 1;
+    loadDutyCalendar();
+}
+function openDutyDay(c) {
+    dutyDayTitle.value = `${c.date} 值班详情（共 ${c.cells.length} 人）`;
+    dutyDayCells.value = c.cells;
+    dutyDayVisible.value = true;
+}
+
 const memos = ref([]), summaries = ref([]), saving = ref(false);
 const memoDialog = ref(false), summaryDialog = ref(false);
 const memoDetailVisible = ref(false), currentMemo = ref({});
@@ -260,60 +267,14 @@ const summaryForm = reactive({ visible: false, ...emptySummary() });
 const summaryRules = { title: [{ required: true, message: '请输入标题', trigger: 'blur' }] };
 
 async function loadAll() {
-  const [c, m, s, sh] = await Promise.all([
+  const [c, m, s] = await Promise.all([
     http.get('/me/center'), http.get('/me/memos?pageSize=100'),
-    http.get(`/me/summaries?pageSize=${isAdmin.value ? 200 : 100}`), loadShared(1),
+    http.get(`/me/summaries?pageSize=${isAdmin.value ? 200 : 100}`),
   ]);
   if (c.code === 0) center.value = c.data;
   if (m.code === 0) memos.value = m.data.list || m.data.data || [];
   if (s.code === 0) summaries.value = s.data.list || s.data.data || [];
-  void sh;
-}
-async function loadShared(page = 1) {
-  const res = await http.get(`/shared-files?page=${page}&pageSize=20`);
-  if (res.code === 0) {
-    sharedFiles.value = page === 1 ? (res.data.list || []) : [...sharedFiles.value, ...(res.data.list || [])];
-    sharedTotal.value = res.data.total || 0;
-    sharedPage.value = res.data.page || 1;
-  }
-}
-function openSharedUpload() { Object.assign(sharedForm, emptySharedForm()); sharedUploadVisible.value = true; }
-function onSharedFile(file) { if (file?.raw) sharedForm.file = file.raw; }
-async function saveSharedUpload() {
-  if (!sharedForm.file) return ElMessage.warning('请先选择文件');
-  const fd = new FormData();
-  fd.append('file', sharedForm.file);
-  if (sharedForm.title) fd.append('title', sharedForm.title);
-  saving.value = true;
-  try {
-    const res = await http.post('/shared-files', fd);
-    if (res.code === 0) { ElMessage.success('上传成功'); sharedUploadVisible.value = false; await loadShared(1); }
-  } finally { saving.value = false; }
-}
-function openSharedEdit(f) { Object.assign(sharedForm, emptySharedForm(), { id: f.id, title: f.title }); sharedEditVisible.value = true; }
-async function saveSharedEdit() {
-  if (!sharedForm.title) return ElMessage.warning('请输入标题');
-  saving.value = true;
-  try {
-    const res = await http.put(`/shared-files/${sharedForm.id}`, { title: sharedForm.title });
-    if (res.code === 0) { ElMessage.success('已保存'); sharedEditVisible.value = false; await loadShared(1); }
-  } finally { saving.value = false; }
-}
-async function removeShared(f) {
-  if (!await ElMessageBox.confirm(`确定删除共享文件“${f.title}”？`, '提示', { type: 'warning' }).then(() => true).catch(() => false)) return;
-  const res = await http.delete(`/shared-files/${f.id}`);
-  if (res.code === 0) { ElMessage.success('已删除'); await loadShared(1); }
-}
-function previewShared(f) {
-  if (f.file_type === 'image' || f.file_type === 'video' || isPdfName(f.original_name)) {
-    currentShared.value = { ...f }; sharedPreviewVisible.value = true;
-  } else { downloadShared(f); }
-}
-async function downloadShared(f) {
-  const res = await http.get(`/shared-files/${f.id}/download`, { responseType: 'blob' });
-  const url = URL.createObjectURL(res);
-  const a = document.createElement('a'); a.href = url; a.download = f.original_name || f.title; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  await loadDutyCalendar();
 }
 function openMemo(m = null) { Object.assign(memoForm, emptyMemo(), m ? { ...m } : {}, { visible: true }); }
 function openMemoDetail(m) { currentMemo.value = { ...m }; memoDetailVisible.value = true; }
@@ -338,7 +299,7 @@ function onPhotos(uploadFile) {
   if (!file) return;
   if (!/\.(jpe?g|png|webp)$/i.test(file.name)) return ElMessage.warning('照片仅支持 JPG / PNG / WebP');
   if (file.size > 10 * 1024 * 1024) return ElMessage.warning('单张照片不能超过 10MB');
-  if (summaryForm.existing_photos.length + summaryForm.photos.length >= 20) return ElMessage.warning('一条工作点滴最多上传 20 张照片');
+  if (summaryForm.existing_photos.length + summaryForm.photos.length >= 20) return ElMessage.warning('一条工作照片最多上传 20 张照片');
   summaryForm.photos.push(file);
 }
 async function saveSummary() {
@@ -367,9 +328,9 @@ async function saveSummary() {
     if (res.code === 0) { ElMessage.success('已保存'); summaryForm.visible = false; await loadAll(); }
   } finally { saving.value = false; }
 }
-async function removeSummary(s) { if (!await ElMessageBox.confirm(`确定删除工作点滴“${s.title}”？`, '提示', { type: 'warning' }).then(() => true).catch(() => false)) return; const res = await http.delete(`/me/summaries/${s.id}`); if (res.code === 0) { ElMessage.success('已删除'); await loadAll(); } }
+async function removeSummary(s) { if (!await ElMessageBox.confirm(`确定删除工作照片“${s.title}”？`, '提示', { type: 'warning' }).then(() => true).catch(() => false)) return; const res = await http.delete(`/me/summaries/${s.id}`); if (res.code === 0) { ElMessage.success('已删除'); await loadAll(); } }
 async function fileAction(s, download) {
-  if (!s.attachment_id) return ElMessage.warning('该工作点滴没有文件');
+  if (!s.attachment_id) return ElMessage.warning('该工作照片没有文件');
   const isPdf = /\.pdf$/i.test(s.attachment?.original_name || '');
   const res = await http.get(`/me/summaries/${s.id}/${download || !isPdf ? 'download' : 'preview'}`, { responseType: 'blob' });
   const url = URL.createObjectURL(res);
@@ -476,32 +437,36 @@ onMounted(loadAll);
 .attendance-bar.absent { background: #909399; }
 .attendance-bar.normal { background: #67c23a; }
 .leave-balance { display: flex; justify-content: space-between; border-top: 1px solid var(--border-light); margin-top: 12px; padding-top: 12px; font-size: 13px; }.leave-balance b { color: var(--primary); }
-/* 共享空间 */
-.pc-shared { display: flex; flex-direction: column; min-height: 0; }
-.shared-list { flex: 1; min-height: 0; overflow-y: auto; }
-.shared-row { padding: 10px 0; border-bottom: 1px solid var(--border-light); min-width: 0; }
-.shared-row:last-child { border-bottom: 0; }
-.shared-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.shared-type-tag { flex-shrink: 0; font-size: 11px; padding: 2px 7px; border-radius: 3px; background: #ecf5ff; color: var(--primary); }
-.shared-type-tag.st-video { background: #fdf6ec; color: #e6a23c; }
-.shared-type-tag.st-document { background: #f0f9eb; color: #67c23a; }
-.shared-type-tag.st-archive { background: #f4f4f5; color: #909399; }
-.shared-name { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shared-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; min-width: 0; }
-.shared-meta { font-size: 11px; color: var(--text-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shared-actions { display: flex; gap: 8px; flex-shrink: 0; white-space: nowrap; font-size: 12px; }
-.shared-more { text-align: center; margin-top: 6px; flex-shrink: 0; }
-.shared-preview-img { text-align: center; max-height: 70vh; overflow: auto; }
-.shared-preview-img img { max-width: 100%; max-height: 68vh; object-fit: contain; }
-.shared-preview-video { text-align: center; }
-.shared-preview-video video { width: 100%; max-height: 68vh; background: #000; }
-.shared-preview-pdf iframe { width: 100%; height: 68vh; border: 1px solid var(--border-light); }
+/* 值班日历卡片 */
+.pc-calendar { display: flex; flex-direction: column; min-height: 0; }
+.duty-nav { display: flex; align-items: center; gap: 2px; margin-left: auto; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.duty-nav b { min-width: 80px; text-align: center; font-weight: 600; color: var(--text-main); }
+.duty-nav .el-button { margin-left: 0; padding: 3px 5px; }
+.duty-weekbar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin-bottom: 4px; }
+.duty-weekbar span { text-align: center; font-size: 11px; color: var(--text-muted); padding: 3px 0; }
+.duty-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; flex: 1; align-content: start; }
+.duty-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 32px; padding: 2px 1px; border-radius: 4px; min-width: 0; cursor: pointer; transition: background .15s; }
+.duty-cell:not(.is-blank):hover { background: var(--primary-bg); }
+.duty-cell.is-blank { cursor: default; }
+.duty-cell.is-past { opacity: .45; }
+.duty-cell.is-today { background: var(--primary-bg); }
+.duty-cell.is-selected { outline: 1px solid var(--primary); }
+.duty-num { font-size: 12px; line-height: 1.2; color: var(--text-main); }
+.duty-cell.is-today .duty-num { color: var(--primary); font-weight: 600; }
+.duty-num em { font-style: normal; font-size: 9px; margin-left: 1px; color: var(--primary); }
+.duty-count { font-size: 10px; line-height: 1.2; color: var(--primary); white-space: nowrap; }
+.duty-cell.is-past .duty-count { color: var(--text-muted); }
+.duty-detail-list { max-height: 55vh; overflow-y: auto; }
+.duty-detail-row { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--border-light); font-size: 13px; }
+.duty-detail-row b { min-width: 80px; }
+.duty-detail-row span { flex: 1; color: var(--text-muted); }
 
 .row-actions { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 /* 视口 ≤1450px（扣掉 220px 侧边栏后内容区偏窄）改为 2 列，保证每列有足够宽度不被挤压 */
 @media (max-width: 1450px) { .pc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(240px, auto); } .pc-work { grid-row: auto; } }
 @media (max-width: 760px) { .pc-grid { grid-template-columns: 1fr; } .pc-card { padding: 16px; } }
 @media (max-width: 520px) {
-  .shared-actions { flex-wrap: wrap; }
+  .duty-cell { min-height: 28px; }
+  .duty-count { font-size: 9px; }
 }
 </style>

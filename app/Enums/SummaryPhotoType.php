@@ -2,7 +2,7 @@
 
 namespace App\Enums;
 
-/** 工作点滴照片类型：选填，整条共用 */
+/** 工作照片模块的照片类型：选填，整条共用 */
 enum SummaryPhotoType: string
 {
     case WORK = 'work';

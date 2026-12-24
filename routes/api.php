@@ -28,7 +28,6 @@ use App\Http\Controllers\Api\RoomController;
 use App\Http\Controllers\Api\SafetyCheckController;
 use App\Http\Controllers\Api\ScrapApplicationController;
 use App\Http\Controllers\Api\ScheduleController;
-use App\Http\Controllers\Api\SharedFileController;
 use App\Http\Controllers\Api\ShiftController;
 use App\Http\Controllers\Api\SummaryController;
 use App\Http\Controllers\Api\TodoController;
@@ -56,6 +55,7 @@ Route::middleware('auth')->group(function () {
     // 工作台（全员可见）
     Route::get('/dashboard', [DashboardController::class, 'index']);
     Route::get('/me/center', [PersonalCenterController::class, 'index']);
+    Route::get('/me/duty-calendar', [PersonalCenterController::class, 'dutyCalendar']);
 
     // 考勤签到（工作台入口，全员可用）
     Route::post('/attendance/sign-in', [AttendanceController::class, 'signIn']);
@@ -322,7 +322,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/me/memos/{id}', [MemoController::class, 'update']);
     Route::delete('/me/memos/{id}', [MemoController::class, 'destroy']);
 
-    // 工作点滴（管理员看全部人并可编辑删除，其余仅本人；附件走 /me/summaries/upload）
+    // 工作照片（管理员看全部人并可编辑删除，其余仅本人；附件走 /me/summaries/upload）
     Route::get('/me/summaries', [SummaryController::class, 'index']);
     Route::post('/me/summaries', [SummaryController::class, 'store']);
     Route::post('/me/summaries/upload', [SummaryController::class, 'upload']);
@@ -332,14 +332,6 @@ Route::middleware('auth')->group(function () {
     Route::delete('/me/summaries/{id}', [SummaryController::class, 'destroy']);
     Route::get('/me/summaries/{id}/download', [SummaryController::class, 'download']);
     Route::get('/me/summaries/{id}/preview', [SummaryController::class, 'preview']);
-
-    // 共享空间：全员可见全部上传文件，编辑/删除限本人或管理员
-    Route::get('/shared-files', [SharedFileController::class, 'index']);
-    Route::post('/shared-files', [SharedFileController::class, 'store']);
-    Route::put('/shared-files/{id}', [SharedFileController::class, 'update']);
-    Route::delete('/shared-files/{id}', [SharedFileController::class, 'destroy']);
-    Route::get('/shared-files/{id}/preview', [SharedFileController::class, 'preview']);
-    Route::get('/shared-files/{id}/download', [SharedFileController::class, 'download']);
 
     // 公告通知：阅读与管理（含发布）统一用 menu:notice，超管恒可
     Route::get('/notices', [NoticeController::class, 'index'])->middleware('menu:notice');

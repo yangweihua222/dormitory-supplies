@@ -51,7 +51,7 @@ class Todo extends Model
     }
 
     /**
-     * 待办流：未完成在前（创建时间倒序），已完成紧随其后（完成时间倒序）
+     * 待办流：仅展示未完成（创建时间倒序）；已完成事项归入「当日工作汇总」按业务动作呈现
      * 数据范围：被指派人本人；管理员额外可见系统提醒类（交接超时）
      */
     public static function feed(User $user, int $page = 1, int $size = self::PAGE_SIZE): array
@@ -70,13 +70,16 @@ class Todo extends Model
             ->orderByDesc('id')
             ->get();
 
-        $all = $pending->concat($done);
+        // 待办流只展示未完成（已完成事项归入「当日工作汇总」按业务动作呈现）
+        // done / rate 字段仍保留用于向后兼容，但不进入 list 与分页；rate 维持完成占比旧口径
+        $all = $pending;
         $total = $all->count();
         $pages = max(1, (int) ceil($total / $size));
         $page = max(1, min($page, $pages));
         $list = $all->slice(($page - 1) * $size, $size)->values();
 
-        $rate = $total > 0 ? round($done->count() / $total * 100) : 0;
+        $rateBase = $done->count() + $pending->count();
+        $rate = $rateBase > 0 ? round($done->count() / $rateBase * 100) : 0;
 
         return [
             'list' => $list->map(fn ($t) => [

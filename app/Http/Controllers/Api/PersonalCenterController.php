@@ -127,6 +127,51 @@ class PersonalCenterController extends Controller
         ]);
     }
 
+    /**
+     * 当月值班日历（个人中心卡片，全员只读可见）。
+     * 与 /api/schedules/calendar 返回结构一致，但不挂 menu:schedule，
+     * 让无「值班日历」菜单权限的员工也能在个人中心看到当月全员排班。
+     * GET /api/me/duty-calendar?year=YYYY&month=M
+     */
+    public function dutyCalendar(Request $request): JsonResponse
+    {
+        $year = (int) $request->input('year', Carbon::now()->year);
+        $month = (int) $request->input('month', Carbon::now()->month);
+        if ($year < 2000 || $year > 2100 || $month < 1 || $month > 12) {
+            return $this->fail(422, '月份参数无效');
+        }
+
+        $start = Carbon::create($year, $month, 1)->startOfMonth();
+        $end = $start->copy()->endOfMonth();
+
+        $schedules = Schedule::with(['user', 'shift'])
+            ->whereBetween('date', [$start->format('Y-m-d'), $end->format('Y-m-d')])
+            ->get()
+            ->groupBy(fn ($s) => $s->date->format('Y-m-d'));
+
+        $days = [];
+        for ($date = $start->copy(); $date->lte($end); $date->addDay()) {
+            $dateStr = $date->format('Y-m-d');
+            $sorted = $schedules->get($dateStr, collect())
+                ->sortBy(fn ($s) => $s->shift?->check_in_time)
+                ->values();
+            $days[] = [
+                'date' => $dateStr,
+                'cells' => $sorted->map(fn ($s) => [
+                    'id' => $s->id,
+                    'user_id' => $s->user_id,
+                    'username' => $s->user?->username,
+                    'shift_id' => $s->shift_id,
+                    'shift_name' => $s->shift?->name,
+                    'status' => $s->status->value,
+                    'status_label' => $s->status->label(),
+                ])->toArray(),
+            ];
+        }
+
+        return $this->ok(['year' => $year, 'month' => $month, 'days' => $days]);
+    }
+
     /** 当日工作汇总：本人、当日、按发生时间倒序（供工作台右列展示，权限口径与 workload 一致） */
     private function todayActivity(User $user, Carbon $today): array
     {
@@ -137,35 +182,97 @@ class PersonalCenterController extends Controller
         if ($user->hasMenu('visitor')) {
             foreach (\App\Models\VisitorRecord::where('created_by', $user->id)->whereBetween('created_at', [$start, $end])
                 ->orderByDesc('created_at')->limit(20)->get() as $row) {
-                $items[] = ['title' => '人员来访：'.$row->visitor_name, 'occurred_at' => $row->created_at?->format('Y-m-d H:i')];
+                $items[] = ['title' => '人员来访：'.$row->visitor_name, 'occurred_at' => $row->created_at?->format('Y-m-d H:i:s')];
             }
         }
         if ($user->hasMenu('work-record')) {
             foreach (\App\Models\WorkRecord::where('created_by', $user->id)->whereBetween('created_at', [$start, $end])
                 ->orderByDesc('created_at')->limit(20)->get() as $row) {
-                $items[] = ['title' => '工作日志：'.\Illuminate\Support\Str::limit($row->description ?: $row->record_date, 40), 'occurred_at' => $row->created_at?->format('Y-m-d H:i')];
+                $items[] = ['title' => '工作日志：'.\Illuminate\Support\Str::limit($row->description ?: $row->record_date, 40), 'occurred_at' => $row->created_at?->format('Y-m-d H:i:s')];
             }
         }
         if (Schema::hasTable('accommodation_events') && ($user->hasMenu('room') || $user->hasMenu('accommodation'))) {
-            $actions = ['arrange_checkin' => '安排入住', 'checkin_complete' => '入住办理', 'transfer' => '调宿', 'checkout' => '退宿', 'handover' => '交接'];
+            // 当日工作汇总只收本人当天「办结」的住宿动作；handover 是发起移交、生成待办给下一班，
+            // 事项尚未办结且待办仍在列表中，故不进入本汇总（当月交接统计仍按 handover 事件独立计）。
+            $actions = ['arrange_checkin' => '安排入住', 'checkin_complete' => '入住办理', 'transfer' => '调宿', 'checkout' => '退宿'];
             foreach (\App\Models\AccommodationEvent::with('accommodation')->where('operator_id', $user->id)
+                ->where('action', '!=', 'handover')
                 ->whereBetween('occurred_at', [$start, $end])->orderByDesc('occurred_at')->limit(20)->get() as $row) {
-                $items[] = ['title' => ($actions[$row->action] ?? '住宿办理').'：'.$row->student_name.' '.($row->room_no ?: ''), 'occurred_at' => $row->occurred_at?->format('Y-m-d H:i')];
+                $items[] = ['title' => ($actions[$row->action] ?? '住宿办理').'：'.$row->student_name.' '.($row->room_no ?: ''), 'occurred_at' => $row->occurred_at?->format('Y-m-d H:i:s')];
             }
         }
+        // 先取本人当天点完成的待办（来访离开、房卡归还），供下方去重与补齐共用。
+        // 口径：本人、当日、todo 已完成，与上方业务记录属同一「本人当日」口径。
+        $doneTodos = \App\Models\TodoAssignee::with(['todo' => fn ($q) => $q->select('id', 'type', 'title', 'source_type', 'source_id', 'status')])
+            ->where('user_id', $user->id)
+            ->whereBetween('completed_at', [$start, $end])
+            ->whereHas('todo', fn ($q) => $q->where('status', \App\Enums\TodoStatus::COMPLETED))
+            ->get();
+        // 当天已办结「房卡归还」的房卡 id：房卡登记分支需跳过它们，避免同卡当借当还出「房卡借用/代售」+「房卡归还」两条。
+        $returnedCardIds = $doneTodos->filter(fn ($a) => $a->todo && $a->todo->getRawOriginal('type') === 'card_return')
+            ->pluck('todo.source_id')->all();
+
         if ($user->hasMenu('card')) {
             foreach (\App\Models\RoomCard::where('created_by', $user->id)->whereBetween('created_at', [$start, $end])
                 ->orderByDesc('created_at')->limit(20)->get() as $row) {
-                $items[] = ['title' => '房卡'.($row->type === 'borrow' ? '借用' : '代售'), 'occurred_at' => $row->created_at?->format('Y-m-d H:i')];
+                // 当天借出且当天已归还：由下方「房卡归还」补齐统一出一条，不再重复出登记条目
+                if (in_array($row->id, $returnedCardIds, true)) {
+                    continue;
+                }
+                $who = trim(($row->student_no ?: '').' '.($row->name ?: ''));
+                $items[] = ['title' => '房卡'.$row->type->label().($who !== '' ? '：'.$who : ''), 'occurred_at' => $row->created_at?->format('Y-m-d H:i:s')];
             }
         }
         if ($user->hasMenu('repair') && Schema::hasColumn('repairs', 'completed_at')) {
             foreach (\App\Models\Repair::where('completed_by', $user->id)->whereBetween('completed_at', [$start, $end])
                 ->orderByDesc('completed_at')->limit(20)->get() as $row) {
-                $items[] = ['title' => '报修完成：'.$row->location, 'occurred_at' => $row->completed_at?->format('Y-m-d H:i')];
+                $items[] = ['title' => '报修完成：'.$row->location, 'occurred_at' => $row->completed_at?->format('Y-m-d H:i:s')];
             }
         }
+
+        // 补齐「当天完成」的业务动作缺口（来访离开、房卡归还）：
+        // 维修完成 / 入住办理已由上方业务表覆盖，不重复；同一次来访当天已登记也不再追加离开条目；
+        // 同一次房卡当天借出且当天归还已在上方按归还去重，跨日归还在此补「房卡归还」。
+        $existingTitles = array_column($items, 'title');
+        foreach ($doneTodos as $assignee) {
+            $todo = $assignee->todo;
+            if (! $todo) {
+                continue;
+            }
+            $type = $todo->getRawOriginal('type');
+            $at = $assignee->completed_at?->format('Y-m-d H:i:s');
+            if ($type === 'visitor') {
+                $visitor = \App\Models\VisitorRecord::find($todo->source_id);
+                $name = $visitor?->visitor_name;
+                if (! $name || in_array('人员来访：'.$name, $existingTitles, true)) {
+                    continue;
+                }
+                $title = '来访离开：'.$name;
+            } elseif ($type === 'card_return') {
+                $card = \App\Models\RoomCard::find($todo->source_id);
+                if (! $card) {
+                    continue;
+                }
+                $who = trim(($card->student_no ?: '').' '.($card->name ?: ''));
+                $title = '房卡归还'.($who !== '' ? '：'.$who : '');
+            } else {
+                continue;
+            }
+            if (in_array($title, $existingTitles, true)) {
+                continue;
+            }
+            $items[] = ['title' => $title, 'occurred_at' => $at];
+            $existingTitles[] = $title;
+        }
+
+        // 排序键精确到秒，避免同分钟内依赖 $items 拼接顺序造成视觉乱序
         usort($items, fn ($a, $b) => ($b['occurred_at'] ?? '') <=> ($a['occurred_at'] ?? ''));
+
+        // 返回给前端仍保持 Y-m-d H:i（卡片只显示时分）
+        $items = array_map(fn ($a) => [
+            'title' => $a['title'],
+            'occurred_at' => $a['occurred_at'] ? substr($a['occurred_at'], 0, 16) : null,
+        ], $items);
 
         return array_slice($items, 0, 20);
     }
