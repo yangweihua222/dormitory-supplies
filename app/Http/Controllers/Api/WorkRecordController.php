@@ -107,6 +107,10 @@ class WorkRecordController extends Controller
 
     private function applyFilters($query, Request $request): void
     {
+        // 时间维度数据权限：工作人员/内保仅看当日，管理员/主管看全部历史（index/export 共用）
+        if (! $request->user()->canSeeFullHistory()) {
+            $query->where('record_date', '>=', now()->toDateString());
+        }
         if ($date = $request->input('date')) {
             $query->whereDate('record_date', $date);
         }

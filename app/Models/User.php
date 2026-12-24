@@ -49,6 +49,12 @@ class User extends Authenticatable
         return $this->identity === Identity::Admin;
     }
 
+    /** 能否查看全部历史数据：管理员、主管看全部；工作人员、内保仅看限定时间范围内的数据 */
+    public function canSeeFullHistory(): bool
+    {
+        return in_array($this->identity, [Identity::Admin, Identity::Supervisor], true);
+    }
+
     /** 是否为内置系统账号（工号 admin）——不出现在选人下拉、不接收自动派发、不可删除 */
     public function isBuiltin(): bool
     {

@@ -18,7 +18,8 @@ class DutyRecordsTest extends TestCase
 
     public function test_visitor_crud_filters_pagination_and_export(): void
     {
-        $user = $this->grantMenus(User::factory()->create(), 'visitor');
+        // 用主管身份测历史日期的 CRUD/筛选/导出（时间范围限制由 DataScopeByDateTest 单独覆盖）
+        $user = $this->grantMenus(User::factory()->supervisor()->create(), 'visitor');
         $first = VisitorRecord::create(['visit_date' => '2026-12-09', 'visit_time' => '09:00', 'visitor_name' => '张三', 'remark' => '历史备注保留', 'created_by' => $user->id]);
         VisitorRecord::create(['visit_date' => '2026-12-08', 'visit_time' => '10:00', 'visitor_name' => '李四', 'created_by' => $user->id]);
 
@@ -51,7 +52,7 @@ class DutyRecordsTest extends TestCase
     public function test_work_record_crud_type_filter_export_and_images(): void
     {
         Storage::fake('local');
-        $user = $this->grantMenus(User::factory()->create(), 'work-record');
+        $user = $this->grantMenus(User::factory()->supervisor()->create(), 'work-record');
         $upload = UploadedFile::fake()->image('work.jpg');
         $name = $this->actingAs($user)->postJson('/api/work-records/upload', ['file' => $upload])->assertOk()->json('data.name');
 

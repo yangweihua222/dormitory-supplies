@@ -31,6 +31,11 @@ class RoomCardController extends Controller
     {
         $query = RoomCard::with(['room', 'creator'])->where('type', $request->input('type', 'borrow'));
 
+        // 时间维度数据权限：工作人员/内保仅看当日，管理员/主管看全部历史
+        if (! $request->user()->canSeeFullHistory()) {
+            $query->where('happened_at', '>=', now()->toDateString());
+        }
+
         if ($roomNo = trim((string) $request->input('room_no', ''))) {
             $query->whereHas('room', fn ($q) => $q->where('room_no', 'like', "%{$roomNo}%"));
         }

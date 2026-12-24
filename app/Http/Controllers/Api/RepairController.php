@@ -29,10 +29,19 @@ class RepairController extends Controller
 {
     use ApiResponse;
 
+    /** 时间维度数据权限：工作人员/内保仅看含今天近 3 天，管理员/主管看全部历史 */
+    private function applyDateScope($query, Request $request): void
+    {
+        if (! $request->user()->canSeeFullHistory()) {
+            $query->where('report_date', '>=', now()->subDays(2)->toDateString());
+        }
+    }
+
     /** GET /api/repairs 列表（筛选：报修地点 / 报修类别 / 日期 / 维修情况） */
     public function index(Request $request): JsonResponse
     {
         $query = Repair::with(['follower', 'reporter']);
+        $this->applyDateScope($query, $request);
 
         if ($kw = trim((string) $request->input('location', ''))) {
             $query->where('location', 'like', "%{$kw}%");
@@ -166,6 +175,7 @@ class RepairController extends Controller
     private function filteredExportRows(Request $request)
     {
         $query = Repair::with(['follower', 'reporter']);
+        $this->applyDateScope($query, $request);
 
         if ($kw = trim((string) $request->input('location', ''))) {
             $query->where('location', 'like', "%{$kw}%");

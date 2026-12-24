@@ -21,9 +21,18 @@ class VisitorRecordController extends Controller
 {
     use ApiResponse, ExportsExcel;
 
+    /** 列表/导出共用的时间维度数据权限：工作人员/内保仅看当日，管理员/主管看全部历史 */
+    private function applyDateScope($query, Request $request): void
+    {
+        if (! $request->user()->canSeeFullHistory()) {
+            $query->where('visit_date', '>=', now()->toDateString());
+        }
+    }
+
     public function index(Request $request): JsonResponse
     {
         $query = VisitorRecord::query();
+        $this->applyDateScope($query, $request);
         if ($date = $request->input('date')) {
             $query->whereDate('visit_date', $date);
         }
@@ -39,6 +48,7 @@ class VisitorRecordController extends Controller
     public function export(Request $request)
     {
         $query = VisitorRecord::query();
+        $this->applyDateScope($query, $request);
         if ($date = $request->input('date')) {
             $query->whereDate('visit_date', $date);
         }

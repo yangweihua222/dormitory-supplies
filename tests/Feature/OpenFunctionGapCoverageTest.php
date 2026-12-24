@@ -89,7 +89,7 @@ class OpenFunctionGapCoverageTest extends TestCase
     // 1. 人员来访：新增 + 搜索 + 删除
     public function test_visitor_record_store_search_and_delete(): void
     {
-        $user = $this->grantMenus(User::factory()->create(), 'visitor');
+        $user = $this->grantMenus(User::factory()->supervisor()->create(), 'visitor');
 
         $created = $this->actingAs($user)->postJson('/api/visitor-records', [
             'visit_date' => '2026-12-09',
