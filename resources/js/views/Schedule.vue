@@ -265,12 +265,18 @@
           </section>
 
           <section class="auto-section">
-            <div class="auto-section-title">
-              <span class="auto-step">02</span>
-              <div class="auto-section-heading">
-                <strong>人员顺序</strong>
-                <span>按此顺序轮换长白班，可上移或下移</span>
+            <div class="auto-section-title has-action">
+              <div class="auto-section-title-main">
+                <span class="auto-step">02</span>
+                <div class="auto-section-heading">
+                  <strong>人员顺序</strong>
+                  <span>按此顺序轮换长白班，可上移或下移</span>
+                </div>
               </div>
+              <el-select v-model="autoRuleSelectedUser" filterable placeholder="选择并添加人员"
+                style="width:220px" @change="addAutoMember">
+                <el-option v-for="u in availableAutoUsers" :key="u.id" :label="u.username" :value="u.id" />
+              </el-select>
             </div>
             <div class="auto-member-order">
               <div v-for="(m, idx) in autoRuleForm.data.members" :key="m.user_id" class="auto-member-row">
@@ -283,12 +289,6 @@
                 </div>
               </div>
               <el-empty v-if="!autoRuleForm.data.members.length" description="请先添加参与自动排班的人员" :image-size="70" />
-            </div>
-            <div class="auto-member-add">
-              <el-select v-model="autoRuleSelectedUser" filterable placeholder="选择并添加人员" style="width:240px" @change="addAutoMember">
-                <el-option v-for="u in availableAutoUsers" :key="u.id" :label="u.username" :value="u.id" />
-              </el-select>
-              <span>添加后可在下方配置该人员的循环班周期</span>
             </div>
           </section>
 
@@ -311,7 +311,7 @@
                   <span class="auto-cycle-day">第 {{ idx + 1 }} 天</span>
                   <el-select v-model="m.cycle[idx]" size="small" style="width:120px">
                     <el-option v-for="s in shifts" :key="s.id" :label="s.name" :value="s.id" />
-                    <el-option label="休息" :value="null" />
+                    <el-option label="休息" value="rest" />
                   </el-select>
                   <el-button link type="danger" :disabled="m.cycle.length <= 1" @click="removeCycleDay(m, idx)">删除</el-button>
                 </div>
@@ -558,7 +558,10 @@ function openAutoRuleEdit(row) {
         long_white_shift_id: row.long_white_shift_id,
         start_date: row.start_date,
         end_date: row.end_date,
-        members: (row.members || []).map(m => ({ user_id: m.user_id, cycle: [...(m.cycle || [null])] })),
+        members: (row.members || []).map(m => ({
+            user_id: m.user_id,
+            cycle: (m.cycle && m.cycle.length ? m.cycle : ['rest']).map(id => (id === null || id === '' ? 'rest' : id)),
+        })),
     });
     autoRuleSelectedUser.value = null;
     autoRuleForm.visible = true;
@@ -570,7 +573,7 @@ function onLongWhiteEndChange(value) {
 
 function addAutoMember(userId) {
     if (!userId || autoRuleForm.data.members.some(m => m.user_id === userId)) return;
-    autoRuleForm.data.members.push({ user_id: userId, cycle: [null] });
+    autoRuleForm.data.members.push({ user_id: userId, cycle: ['rest'] });
     autoRuleSelectedUser.value = null;
 }
 
@@ -586,7 +589,7 @@ function moveAutoMember(index, direction) {
 }
 
 function addCycleDay(member) {
-    member.cycle.push(null);
+    member.cycle.push('rest');
 }
 
 function removeCycleDay(member, index) {
@@ -611,7 +614,7 @@ async function buildAutoRulePayload() {
         end_date: autoRuleForm.data.end_date,
         members: autoRuleForm.data.members.map(m => ({
             user_id: m.user_id,
-            cycle: m.cycle.map(id => (id === '' ? null : id)),
+            cycle: m.cycle.map(id => (id === 'rest' || id === '' ? null : id)),
         })),
     };
 }
@@ -1340,6 +1343,15 @@ onActivated(() => {
     gap: 12px;
     margin-bottom: 16px;
 }
+.auto-section-title.has-action {
+    justify-content: space-between;
+}
+.auto-section-title-main {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
 .auto-step {
     display: inline-flex;
     align-items: center;
@@ -1435,16 +1447,6 @@ onActivated(() => {
     flex-shrink: 0;
     gap: 2px;
 }
-.auto-member-add {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-top: 14px;
-}
-.auto-member-add > span {
-    font-size: 12px;
-    color: var(--text-muted);
-}
 .auto-cycle-person {
     border: 1px solid var(--border);
     border-radius: 9px;
@@ -1539,6 +1541,10 @@ onActivated(() => {
     .auto-grid-3,
     .auto-member-order {
         grid-template-columns: 1fr;
+    }
+    .auto-section-title.has-action {
+        align-items: flex-start;
+        flex-direction: column;
     }
     .auto-generate-panel {
         align-items: flex-start;
