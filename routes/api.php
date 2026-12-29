@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\AssessmentAppealController;
 use App\Http\Controllers\Api\AssessmentController;
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\AssetController;
+use App\Http\Controllers\Api\AutoScheduleRuleController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\FireTrainingController;
@@ -99,6 +100,13 @@ Route::middleware('auth')->group(function () {
     Route::post('/holidays', [HolidayController::class, 'store'])->middleware('menu:schedule');
     Route::put('/holidays/{holiday}', [HolidayController::class, 'update'])->middleware('menu:schedule');
     Route::delete('/holidays/{holiday}', [HolidayController::class, 'destroy'])->middleware('menu:schedule');
+
+    // 自动排班规则（仅管理员可管理；生成结果写入 schedules）
+    Route::get('/auto-schedule-rules', [AutoScheduleRuleController::class, 'index'])->middleware('menu:schedule');
+    Route::post('/auto-schedule-rules', [AutoScheduleRuleController::class, 'store'])->middleware('menu:schedule');
+    Route::put('/auto-schedule-rules/{rule}', [AutoScheduleRuleController::class, 'update'])->middleware('menu:schedule');
+    Route::delete('/auto-schedule-rules/{rule}', [AutoScheduleRuleController::class, 'destroy'])->middleware('menu:schedule');
+    Route::post('/auto-schedule-rules/{rule}/generate', [AutoScheduleRuleController::class, 'generate'])->middleware('menu:schedule');
 
     // 值班管理：人员来访 / 工作日志（独立于已下线的值班日志）
     Route::get('/visitor-records', [VisitorRecordController::class, 'index'])->middleware('menu:visitor');

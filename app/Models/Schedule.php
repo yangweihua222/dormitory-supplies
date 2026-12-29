@@ -14,7 +14,7 @@ class Schedule extends Model
 {
     use HasFactory, SoftDeletes;
 
-    protected $fillable = ['user_id', 'date', 'shift_id', 'status', 'leave_id'];
+    protected $fillable = ['user_id', 'date', 'shift_id', 'status', 'leave_id', 'auto_rule_id', 'auto_batch_id'];
 
     protected $casts = [
         'date' => 'date',

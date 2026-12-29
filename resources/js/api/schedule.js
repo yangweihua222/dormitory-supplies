@@ -10,4 +10,9 @@ export const scheduleApi = {
     calendar: (params) => http.get('/schedules/calendar', { params }),
     template: () => http.get('/schedules/template', { responseType: 'blob', timeout: 60000 }),
     importExcel: (formData) => http.post('/schedules/import', formData, { timeout: 60000 }),
+    autoRules: () => http.get('/auto-schedule-rules'),
+    createAutoRule: (data) => http.post('/auto-schedule-rules', data),
+    updateAutoRule: (id, data) => http.put(`/auto-schedule-rules/${id}`, data),
+    deleteAutoRule: (id) => http.delete(`/auto-schedule-rules/${id}`),
+    generateAutoRule: (id, data) => http.post(`/auto-schedule-rules/${id}/generate`, data, { timeout: 120000 }),
 };
