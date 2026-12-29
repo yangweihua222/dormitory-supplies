@@ -15,7 +15,7 @@ class Room extends Model
     protected $fillable = [
         'room_code', 'room_no', 'type', 'beds', 'remark',
         'gender', 'lodging_standard', 'dorm_type', 'floor', 'area',
-        'extended_bed', 'updated_by_name',
+        'extended_bed', 'updated_by_name', 'last_vacated_at',
     ];
 
     protected $casts = [
@@ -25,6 +25,7 @@ class Room extends Model
         'extended_bed' => 'boolean',
         'lodging_standard' => 'decimal:2',
         'area' => 'decimal:2',
+        'last_vacated_at' => 'datetime',
     ];
 
     public function furnitures(): HasMany

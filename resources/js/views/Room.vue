@@ -62,6 +62,8 @@
           </el-dropdown-menu>
         </template>
       </el-dropdown>
+      <el-button @click="openBatchCheckout"><QtIcon name="upload" :size="13" />&nbsp;批量退宿</el-button>
+      <el-button @click="openTransferHistory"><QtIcon name="history" :size="13" />&nbsp;调宿历史</el-button>
       <el-button type="primary" plain @click="openArrangeCheckin"><QtIcon name="plus" :size="13" />&nbsp;安排入住</el-button>
       <el-button type="primary" @click="openCreate"><QtIcon name="plus" :size="13" />&nbsp;添加房源</el-button>
       <div class="rg-legend">
@@ -150,7 +152,7 @@
       <div v-loading="bedsDialog.loading">
         <div class="rg-beds-grid">
           <div v-for="b in bedsInfo.bed_list" :key="b.bed_no" class="rg-bed"
-               :class="b.occupied ? 'used' : 'free'"
+               :class="b.occupied ? (b.student?.stay_status === 'pending_checkin' ? 'pending' : 'used') : 'free'"
                :title="b.occupied ? '' : '点击安排入住'"
                @click="!b.occupied && openArrangeCheckin(bedsInfo.room, b.bed_no)">
             <template v-if="b.occupied && b.student">
@@ -201,7 +203,7 @@
     <!-- 导入弹窗 -->
     <el-dialog v-model="importDialog.visible" :title="importDialog.title" width="520px" destroy-on-close>
       <div class="acm-import">
-        <p class="acm-import-tip">上传 Excel 后系统自动解析入库，按判重规则跳过已存在记录。</p>
+        <p class="acm-import-tip">上传 Excel 后按「预安排入住」批量生成待办理申请单（占床位），请在「住宿办理」中办理入住；按学号判重跳过已存在记录。</p>
         <el-button link type="primary" @click="onDownloadTemplate">下载导入模板</el-button>
         <el-upload :auto-upload="false" :limit="1" accept=".xlsx,.xls" :on-change="onImportFileChange">
           <el-button type="primary" plain>选择 Excel 文件</el-button>
@@ -219,14 +221,76 @@
         <el-button type="primary" :loading="importDialog.saving" :disabled="!importFile" @click="onImportSubmit">确 定 导 入</el-button>
       </template>
     </el-dialog>
+
+    <!-- 调宿历史弹窗（住宿流水中的全部调宿记录） -->
+    <el-dialog v-model="transferHistory.visible" title="调宿历史" width="980px" :close-on-click-modal="false" destroy-on-close>
+      <div class="th-filter">
+        <el-input v-model.trim="transferHistory.q.keyword" placeholder="学号 / 姓名 / 房间号 / 操作人" clearable style="width:260px" @keyup.enter="loadTransferHistory(1)" />
+        <el-button type="primary" @click="loadTransferHistory(1)"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
+        <el-button style="margin-left:auto" @click="onTransferHistoryExport"><QtIcon name="download" :size="13" />&nbsp;导出</el-button>
+      </div>
+      <el-table :data="transferHistory.rows" v-loading="transferHistory.loading" size="small" border>
+        <el-table-column prop="student_no" label="学号" width="150" />
+        <el-table-column prop="name" label="姓名" width="150" show-overflow-tooltip />
+        <el-table-column prop="from_room_no" label="原房间" width="90" />
+        <el-table-column prop="room_no" label="新房间" width="90" />
+        <el-table-column v-if="transferHistory.hasBedNo" prop="bed_no" label="床位" width="65" />
+        <el-table-column prop="action_at" label="调宿时间" width="130" />
+        <el-table-column prop="operator" label="操作人" width="100" />
+        <el-table-column prop="remark" label="备注" min-width="140" show-overflow-tooltip />
+      </el-table>
+      <div class="th-pager">
+        <el-pagination layout="total, prev, pager, next" :total="transferHistory.total" :page-size="transferHistory.q.pageSize" :current-page="transferHistory.q.page" @current-change="loadTransferHistory" />
+      </div>
+    </el-dialog>
+
+    <!-- 批量退宿弹窗：选文件 → 匹配预览 → 确认导入 -->
+    <el-dialog v-model="batchCheckout.visible" title="批量退宿" width="760px" :close-on-click-modal="false" destroy-on-close>
+      <div class="bc-body">
+        <p class="acm-import-tip">上传只填「学号」一列的 Excel，系统按学号匹配在住学生并生成「预退宿」待办理申请单（与点击退宿同一流程）。请先在下方核对匹配结果，点击「确定导入」后才真正创建申请单。</p>
+        <div class="bc-toolbar">
+          <el-button link type="primary" @click="onDownloadBatchCheckoutTemplate">下载批量退宿模板</el-button>
+          <el-upload :auto-upload="false" :limit="1" accept=".xlsx,.xls" :on-change="onBatchCheckoutFileChange">
+            <el-button type="primary" plain>选择 Excel 文件</el-button>
+            <template #tip><div class="acm-upload-tip">支持 .xlsx / .xls，选文件后自动匹配</div></template>
+          </el-upload>
+        </div>
+
+        <div v-if="batchCheckout.matching" v-loading="batchCheckout.matching" class="bc-loading">正在匹配在住学生…</div>
+        <template v-if="batchCheckout.preview">
+          <el-alert :title="`匹配结果：可导入 ${batchCheckout.preview.matched} 条，跳过 ${batchCheckout.preview.skipped} 条`" :type="batchCheckout.preview.matched ? 'success' : 'warning'" :closable="false" show-icon class="bc-alert" />
+          <el-table :data="batchCheckout.preview.rows" size="small" border max-height="320">
+            <el-table-column prop="line" label="行号" width="65" />
+            <el-table-column prop="student_no" label="学号" width="150" />
+            <el-table-column label="匹配状态" width="100">
+              <template #default="{ row }">
+                <el-tag :type="row.status === 'matched' ? 'success' : 'danger'" size="small">{{ row.status === 'matched' ? '可导入' : '跳过' }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="name" label="姓名" min-width="120" />
+            <el-table-column prop="room_no" label="房间" width="90" />
+            <el-table-column prop="reason" label="说明" min-width="180" show-overflow-tooltip />
+          </el-table>
+        </template>
+        <div v-if="batchCheckout.result" class="acm-import-result">
+          <el-alert :title="batchCheckout.result.message || '导入完成'" :type="batchCheckout.result.errors?.length ? 'warning' : 'success'" :closable="false" show-icon />
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="batchCheckout.visible = false">取 消</el-button>
+        <el-button type="primary" :loading="batchCheckout.saving" :disabled="!canBatchImport" @click="onBatchCheckoutConfirm">确 定 导 入</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, onActivated} from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { roomApi } from '../api/room';
 import { accommodationApi } from '../api/accommodation';
+import { accommodationRequestApi } from '../api/accommodationRequest';
+import { accommodationFlowApi } from '../api/accommodationFlow';
 import QtIcon from '../components/QtIcon.vue';
 import AccommodationDialogs from '../components/AccommodationDialogs.vue';
 
@@ -368,13 +432,13 @@ async function onDelete(row) {
     loadGrid();
 }
 
-// ---------- 人员操作：详情 / 编辑 / 调宿 / 退宿 / 安排入住（委托共用组件） ----------
+// ---------- 人员操作：预安排入住 / 预调宿 / 预退宿（只建申请单，真办理在住宿办理页） ----------
 const accDialogs = ref();
-function openArrangeCheckin(room = null, bedNo = null) { accDialogs.value.openCheckin({ room, bedNo }); }
+function openArrangeCheckin(room = null, bedNo = null) { accDialogs.value.openPreCheckin({ room, bedNo }); }
 function openPersonShow(student) { accDialogs.value.openDetail(student); }
 function openPersonEdit(student) { accDialogs.value.openEdit(student); }
-function openPersonTransfer(student, room) { accDialogs.value.openTransfer(student, room); }
-function openPersonCheckout(student, room) { accDialogs.value.openCheckout(student, room); }
+function openPersonTransfer(student, room) { accDialogs.value.openPreTransfer(student, room); }
+function openPersonCheckout(student, room) { accDialogs.value.openPreCheckout(student, room); }
 function onAccSaved() { refreshBeds(); }
 
 /** 删人：软删该住宿记录，释放床位 */
@@ -412,7 +476,7 @@ function onImportCommand(cmd) {
         return;
     }
     importDialog.kind = cmd;
-    importDialog.title = cmd === 'room' ? '导入房源（excel）' : '导入住宿人（excel）';
+    importDialog.title = cmd === 'room' ? '导入房源（excel）' : '导入住宿人（预安排入住 · excel）';
     importFile.value = null;
     importResult.value = null;
     importDialog.visible = true;
@@ -422,13 +486,12 @@ function onImportFileChange(file) { importFile.value = file.raw; }
 /** 下载导入模板：kind=room|person；导入弹窗内按钮与导入下拉共用 */
 async function downloadTemplate(kind) {
     try {
-        const isRoom = kind === 'room';
-        const res = isRoom ? await roomApi.template() : await accommodationApi.template();
+        const res = kind === 'room' ? await roomApi.template() : await accommodationRequestApi.template();
         const blob = res instanceof Blob ? res : new Blob([res]);
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = isRoom ? '房源导入模板.xlsx' : '住宿导入模板.xlsx';
+        link.download = kind === 'room' ? '房源导入模板.xlsx' : '预安排入住导入模板.xlsx';
         document.body.appendChild(link); link.click(); document.body.removeChild(link);
         URL.revokeObjectURL(url);
     } catch { ElMessage.error('模板下载失败'); }
@@ -441,9 +504,7 @@ async function onImportSubmit() {
     try {
         const fd = new FormData();
         fd.append('file', importFile.value);
-        const res = importDialog.kind === 'room'
-            ? await roomApi.import(fd)
-            : await accommodationApi.import(fd);
+        const res = importDialog.kind === 'room' ? await roomApi.import(fd) : await accommodationRequestApi.import(fd);
         importResult.value = res.data || res;
         ElMessage.success(res.message || '导入完成');
         loadGrid();
@@ -455,8 +516,100 @@ async function onImportSubmit() {
     }
 }
 
+// ---------- 批量退宿（独立入口：选文件 → 匹配预览 → 确认导入） ----------
+const batchCheckout = reactive({
+    visible: false, matching: false, saving: false,
+    file: null, preview: null, result: null,
+});
+const canBatchImport = computed(() => !!batchCheckout.file && !!batchCheckout.preview && batchCheckout.preview.matched > 0);
+function openBatchCheckout() {
+    batchCheckout.file = null;
+    batchCheckout.preview = null;
+    batchCheckout.result = null;
+    batchCheckout.visible = true;
+}
+async function onDownloadBatchCheckoutTemplate() {
+    try {
+        const res = await accommodationRequestApi.checkoutTemplate();
+        const blob = res instanceof Blob ? res : new Blob([res]);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = '批量退宿导入模板.xlsx';
+        document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    } catch { ElMessage.error('模板下载失败'); }
+}
+async function onBatchCheckoutFileChange(file) {
+    batchCheckout.file = file.raw;
+    batchCheckout.preview = null;
+    batchCheckout.result = null;
+    const fd = new FormData();
+    fd.append('file', batchCheckout.file);
+    batchCheckout.matching = true;
+    try {
+        const res = await accommodationRequestApi.previewCheckout(fd);
+        batchCheckout.preview = res.data || null;
+    } catch (e) {
+        ElMessage.error(e?.message || '匹配失败，请检查文件格式');
+    } finally {
+        batchCheckout.matching = false;
+    }
+}
+async function onBatchCheckoutConfirm() {
+    if (!batchCheckout.file || !canBatchImport.value) return;
+    batchCheckout.saving = true;
+    try {
+        const fd = new FormData();
+        fd.append('file', batchCheckout.file);
+        const res = await accommodationRequestApi.importCheckout(fd);
+        batchCheckout.result = res.data || res;
+        ElMessage.success(res.message || '导入完成');
+        loadGrid();
+    } catch (e) {
+        ElMessage.error(e?.message || '导入失败');
+    } finally {
+        batchCheckout.saving = false;
+    }
+}
+
+// ---------- 调宿历史 ----------
+const transferHistory = reactive({
+    visible: false, loading: false, rows: [], total: 0, hasBedNo: false,
+    q: { keyword: '', page: 1, pageSize: 10 },
+});
+function openTransferHistory() {
+    transferHistory.visible = true;
+    loadTransferHistory(1);
+}
+async function loadTransferHistory(page = 1) {
+    transferHistory.q.page = page;
+    transferHistory.loading = true;
+    try {
+        const res = await accommodationFlowApi.transfers({ ...transferHistory.q });
+        const data = res.data || {};
+        transferHistory.rows = data.list || [];
+        transferHistory.total = data.total || 0;
+        transferHistory.hasBedNo = transferHistory.rows.some((r) => 'bed_no' in r);
+    } catch { ElMessage.error('加载调宿历史失败'); } finally { transferHistory.loading = false; }
+}
+async function onTransferHistoryExport() {
+    try {
+        const res = await accommodationFlowApi.transfersExport({ keyword: transferHistory.q.keyword });
+        const blob = res instanceof Blob ? res : new Blob([res]);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = '调宿历史.xlsx';
+        document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        ElMessage.success('导出成功');
+    } catch { ElMessage.error('导出失败，请重试'); }
+}
+
 async function onRoomExportCommand(cmd) {
     try {
+        // 导出住宿人=真实住宿数据；申请单导出在「住宿办理」页
         const res = cmd === 'room' ? await roomApi.export({}) : await accommodationApi.export({});
         const blob = res instanceof Blob ? res : new Blob([res]);
         const url = URL.createObjectURL(blob);
@@ -474,6 +627,13 @@ onMounted(async () => {
     genders.value = opt.data.genders || ['男', '女'];
     dormTypes.value = opt.data.dorm_types || [];
     floors.value = opt.data.floors || [];
+    loadGrid();
+});
+
+// keep-alive 缓存页再次激活时静默刷新数据（首次挂载由 onMounted 加载，跳过避免重复请求）
+let _qtActivated = false;
+onActivated(() => {
+    if (!_qtActivated) { _qtActivated = true; return; }
     loadGrid();
 });
 </script>
@@ -518,6 +678,7 @@ onMounted(async () => {
 .rg-beds-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
 .rg-bed{border:1px solid var(--line,#ebeef5);border-radius:8px;padding:11px 12px;font-size:12px;line-height:1.7}
 .rg-bed.used{background:#f0f9eb;border-color:#c2e7b0}
+.rg-bed.pending{background:#fdf6ec;border-color:#f5d8a8}
 .rg-bed.free{background:#fafafa;border:1px dashed #e4e4e4;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:76px;cursor:pointer;transition:.15s}
 .rg-bed.free:hover{background:#f0f9eb;border-color:#67c23a}
 .rg-bed-no{font-weight:700;font-size:12px;color:var(--text-muted)}
@@ -537,6 +698,13 @@ onMounted(async () => {
 .acm-upload-tip{font-size:12px;color:var(--text-muted);margin-top:6px}
 .acm-import-result{margin-top:16px}
 .acm-import-errors{margin-top:8px;max-height:160px;overflow:auto;font-size:12px;color:var(--text-muted);line-height:1.8}
+/* 批量退宿弹窗 */
+.bc-toolbar{display:flex;gap:12px;align-items:center;margin-bottom:10px}
+.bc-loading{min-height:80px;color:var(--text-muted);font-size:13px}
+.bc-alert{margin-bottom:10px}
+/* 调宿历史弹窗 */
+.th-filter{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.th-pager{display:flex;justify-content:flex-end;margin-top:12px}
 /* 房源信息表 */
 .rg-room-info{margin-top:18px}
 .rg-sec-t{font-size:14px;font-weight:700;padding-left:9px;border-left:3px solid var(--primary,#409eff);line-height:1.2;margin-bottom:12px}

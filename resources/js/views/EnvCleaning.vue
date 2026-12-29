@@ -183,7 +183,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, onActivated} from 'vue';
 import dayjs from 'dayjs';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
@@ -354,6 +354,13 @@ onMounted(async () => {
         const roomOpt = await roomApi.options();
         houseFloors.value = roomOpt.data?.floors || [];
     } catch { /* 房源楼层加载失败时仍可手输 */ }
+    load();
+});
+
+// keep-alive 缓存页再次激活时静默刷新数据（首次挂载由 onMounted 加载，跳过避免重复请求）
+let _qtActivated = false;
+onActivated(() => {
+    if (!_qtActivated) { _qtActivated = true; return; }
     load();
 });
 </script>

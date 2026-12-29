@@ -141,7 +141,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch, onActivated} from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
 import { visitorRecordApi } from '../api/visitorRecord';
@@ -258,6 +258,13 @@ async function init() {
 onMounted(init);
 // 关键：组件被复用（/visitor ↔ /work-record）时 mode 改变，必须重新取数
 watch(() => props.mode, init);
+
+// keep-alive 缓存页再次激活时静默刷新数据（首次挂载由 onMounted 加载，跳过避免重复请求）
+let _qtActivated = false;
+onActivated(() => {
+    if (!_qtActivated) { _qtActivated = true; return; }
+    init();
+});
 </script>
 
 <style scoped>

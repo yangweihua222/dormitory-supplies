@@ -34,6 +34,7 @@ export const ICONS = {
   chevron: '<polyline points="6 9 12 15 18 9"></polyline>',
   history: '<path d="M3 3v5h5"></path><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"></path><path d="M12 7v5l4 2"></path>',
   chart: '<line x1="4" y1="20" x2="4" y2="12"></line><line x1="10" y1="20" x2="10" y2="6"></line><line x1="16" y1="20" x2="16" y2="14"></line><line x1="21" y1="20" x2="21" y2="9"></line><line x1="3" y1="20" x2="22" y2="20"></line>',
+  camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle>',
 };
 
 export function iconSvg(name, size = 16, sw = 1.8) {

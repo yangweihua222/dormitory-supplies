@@ -8,4 +8,12 @@ export const roomCleaningApi = {
     update: (id, data) => http.put(`/room-cleanings/${id}`, data),
     destroy: (id) => http.delete(`/room-cleanings/${id}`),
     export: (params) => http.get('/room-cleanings/export', { params, responseType: 'blob' }),
+    grid: () => http.get('/room-cleanings/grid'),
+    photo: (data) => http.post('/room-cleanings/photo', data),
+    upload: (file) => {
+        const fd = new FormData();
+        fd.append('file', file);
+        return http.post('/room-cleanings/upload', fd);
+    },
+    photos: (id) => http.get(`/room-cleanings/${id}/photos`),
 };

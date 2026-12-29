@@ -1,6 +1,6 @@
 <template>
   <el-dialog v-model="visible" title="房间检查" width="1100px" top="3vh"
-    style="--el-dialog-width:1100px;width:1100px;max-width:calc(100vw - 32px)"
+    style="--el-dialog-width:1100px;width:1100px;max-width:calc(100vw - var(--qt-sidebar-w) - 32px)"
     :close-on-click-modal="false" :before-close="onRoomBeforeClose" destroy-on-close append-to-body class="rsd-dialog rsd-layer-dialog">
     <template #header>
       <div class="rsd-head-left">
@@ -53,7 +53,20 @@
               </div>
             </div>
           </div>
-          <div class="rs-check-section">
+        </div>
+        <div class="rs-form-fields">
+          <div class="rs-check-section rs-section-hygiene">
+            <div class="rs-check-sec-title">房间卫生<span class="rs-hygiene-clear" v-if="hasHygieneScore" @click="clearHygiene">清空评分</span></div>
+            <div class="rs-check-items">
+              <div v-for="it in hygieneItems" :key="it.key" class="rs-check-item rs-check-item-form rs-hygiene-item">
+                <span class="rs-check-item-label">{{ it.label }}</span>
+                <el-radio-group v-model="checkForm.hygiene_items[it.key]" size="small">
+                  <el-radio v-for="g in hygieneGrades" :key="g.value" :value="g.value">{{ g.label }}</el-radio>
+                </el-radio-group>
+              </div>
+            </div>
+          </div>
+          <div class="rs-check-section rs-section-measure">
             <div class="rs-check-sec-title">采取措施</div>
             <div class="rs-check-items">
               <div class="rs-check-item rs-check-item-form">
@@ -65,8 +78,6 @@
               </div>
             </div>
           </div>
-        </div>
-        <div class="rs-form-fields">
           <el-form-item label="隐患问题描述">
             <el-input v-model.trim="checkForm.remark" type="textarea" :rows="2" placeholder="选填" />
           </el-form-item>
@@ -92,7 +103,7 @@
 
     <Teleport to="body">
       <el-dialog v-model="historyDialog.visible" width="1100px" top="3vh"
-        style="--el-dialog-width:1100px;width:1100px;max-width:calc(100vw - 32px)"
+        style="--el-dialog-width:1100px;width:1100px;max-width:calc(100vw - var(--qt-sidebar-w) - 32px)"
         destroy-on-close append-to-body class="rsd-history-dialog rsd-layer-dialog">
         <template #header>
           <div class="rsd-head-left">
@@ -162,7 +173,7 @@
 
     <!-- 检查详情（只读） -->
     <el-dialog v-model="showDialog.visible" width="1100px" top="3vh"
-      style="--el-dialog-width:1100px;width:1100px;max-width:calc(100vw - 32px)"
+      style="--el-dialog-width:1100px;width:1100px;max-width:calc(100vw - var(--qt-sidebar-w) - 32px)"
       destroy-on-close append-to-body class="rsd-detail-dialog rsd-layer-dialog">
       <template #header>
         <div class="rsd-head-left">
@@ -209,7 +220,20 @@
                 </div>
               </div>
             </div>
-            <div class="rs-check-section">
+          </div>
+          <div class="rs-form-fields">
+            <div class="rs-check-section rs-section-hygiene">
+              <div class="rs-check-sec-title">房间卫生<span class="rs-hygiene-overall" v-if="showRow.hygiene_grade_label">综合：{{ showRow.hygiene_grade_label }}</span></div>
+              <div class="rs-check-items">
+                <div v-for="it in hygieneItems" :key="it.key" class="rs-check-item rs-check-item-form rs-hygiene-item">
+                  <span class="rs-check-item-label">{{ it.label }}</span>
+                  <el-radio-group :model-value="showRow.hygiene_items?.[it.key]" disabled size="small">
+                    <el-radio v-for="g in hygieneGrades" :key="g.value" :value="g.value">{{ g.label }}</el-radio>
+                  </el-radio-group>
+                </div>
+              </div>
+            </div>
+            <div class="rs-check-section rs-section-measure">
               <div class="rs-check-sec-title">采取措施</div>
               <div class="rs-check-items">
                 <div class="rs-check-item rs-check-item-form">
@@ -221,8 +245,6 @@
                 </div>
               </div>
             </div>
-          </div>
-          <div class="rs-form-fields">
             <el-form-item label="隐患问题描述">
               <div class="rs-readonly-text">{{ showRow.remark || '—' }}</div>
             </el-form-item>
@@ -248,7 +270,7 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
 import AccommodationDialogs from '../components/AccommodationDialogs.vue';
@@ -256,6 +278,7 @@ import { roomApi } from '../api/room';
 import { safetyApi } from '../api/safety';
 import { useAuthStore } from '../stores/auth';
 
+const emit = defineEmits(['saved']);
 const auth = useAuthStore();
 const visible = ref(false);
 
@@ -267,6 +290,21 @@ const electricItems = [
 const hazardItems = [
   { key: 'trash_at_door', label: '是否存放垃圾、废旧物品' },
   { key: 'smoke_blocked', label: '遮挡烟感报警器' },
+];
+
+// 房间卫生 5 项评分（选填；综合等级由后端按 5 项分值求平均后四舍五入得出）
+const hygieneItems = [
+  { key: 'desk_floor_clean', label: '室内桌面、地面干净整洁，物品摆放整齐' },
+  { key: 'garbage_sort', label: '做好房间垃圾分类，房间无异味' },
+  { key: 'no_bed_move', label: '不私自挪动床位，不妨碍他人正常生活' },
+  { key: 'bed_tidy', label: '床面整洁、衣被叠放整齐' },
+  { key: 'bathroom_clean', label: '卫生间地面、台面、马桶、洗手池干净' },
+];
+const hygieneGrades = [
+  { value: 'excellent', label: '优秀' },
+  { value: 'good', label: '良好' },
+  { value: 'pass', label: '合格' },
+  { value: 'fail', label: '不合格' },
 ];
 
 // ---------- 房间 / 床位 ----------
@@ -360,14 +398,17 @@ const checkSections = [
 function blankCheck() {
   const f = {
     check_date: today(), inspector_ids: auth.user?.id ? [auth.user.id] : [],
-    high_wattage: false, other_appliance: false,
+    high_wattage: null, other_appliance: null,
     remark: '', rectify_measure: '', rectify: 'pending', images: [],
+    hygiene_items: {},
   };
-  electricItems.forEach((it) => { f[it.key] = false; });
-  hazardItems.forEach((it) => { f[it.key] = false; });
+  electricItems.forEach((it) => { f[it.key] = null; });
+  hazardItems.forEach((it) => { f[it.key] = null; });
   return f;
 }
 const checkRules = {};
+const hasHygieneScore = computed(() => hygieneItems.some((it) => checkForm.hygiene_items?.[it.key]));
+function clearHygiene() { checkForm.hygiene_items = {}; }
 
 function today() {
   const d = new Date();
@@ -381,14 +422,15 @@ async function openCheckEdit(row) {
   const f = blankCheck();
   f.check_date = d.check_date || today();
   f.inspector_ids = d.inspector_ids?.length ? d.inspector_ids : (auth.user?.id ? [auth.user.id] : []);
-  f.high_wattage = !!d.high_wattage;
-  f.other_appliance = !!d.other_appliance;
+  f.high_wattage = d.high_wattage ?? null;
+  f.other_appliance = d.other_appliance ?? null;
   f.remark = d.remark || '';
   f.rectify_measure = d.rectify_measure || '';
   f.rectify = d.rectify || 'pending';
   f.images = d.images || [];
+  f.hygiene_items = { ...(d.hygiene_items || {}) };
   electricItems.concat(hazardItems).forEach((it) => {
-    f[it.key] = d.fire_items?.[it.key]?.value ?? false;
+    f[it.key] = d.fire_items?.[it.key]?.value ?? null;
   });
   checkDialog.isEdit = true;
   checkDialog.fromHistory = true;
@@ -411,15 +453,16 @@ async function onSaveCheck() {
     check_date: sysDate,
     room_id: bedsInfo.room_id,
     inspector_ids: sysInspectors,
-    high_wattage: !!checkForm.high_wattage,
-    other_appliance: !!checkForm.other_appliance,
+    high_wattage: checkForm.high_wattage ?? null,
+    other_appliance: checkForm.other_appliance ?? null,
     remark: checkForm.remark || null,
     rectify_measure: checkForm.rectify_measure || null,
     rectify: checkForm.rectify || null,
     result: hasIssue ? 'abnormal' : 'normal',
+    hygiene_items: checkForm.hygiene_items || {},
     images: (checkForm.images || []).slice(-9),
   };
-  electricItems.concat(hazardItems).forEach((it) => { payload[it.key] = !!checkForm[it.key]; });
+  electricItems.concat(hazardItems).forEach((it) => { payload[it.key] = checkForm[it.key] ?? null; });
   checkDialog.saving = true;
   try {
     if (checkDialog.isEdit) {
@@ -431,9 +474,12 @@ async function onSaveCheck() {
     }
     const fromHistory = checkDialog.fromHistory;
     resetCheckForm();
+    emit('saved');
     if (fromHistory) {
       historyDialog.visible = true;
       await loadChecks();
+    } else {
+      visible.value = false;
     }
   } finally {
     checkDialog.saving = false;
@@ -484,8 +530,8 @@ function onRoomBeforeClose(done) {
 
 // ---------- 检查详情 ----------
 function detailValue(row, key) {
-  if (key === 'high_wattage' || key === 'other_appliance') return !!row[key];
-  return !!row.fire_items?.[key]?.value;
+  if (key === 'high_wattage' || key === 'other_appliance') return row[key] ?? null;
+  return row.fire_items?.[key]?.value ?? null;
 }
 const showDialog = reactive({ visible: false });
 const showRow = ref(null);
@@ -528,7 +574,7 @@ defineExpose({ open });
 
 <style>
 /* 三个房间检查弹窗共用同一外壳尺寸：宽高固定，小屏仅整体等比缩减宽度。 */
-.rsd-layer-dialog{width:1100px!important;max-width:calc(100vw - 32px)!important;height:800px!important;max-height:calc(100vh - 48px)!important;display:flex;flex-direction:column}
+.rsd-layer-dialog{width:1100px!important;max-width:calc(100vw - var(--qt-sidebar-w) - 32px)!important;height:800px!important;max-height:calc(100vh - 48px)!important;display:flex;flex-direction:column}
 .rsd-layer-dialog .el-dialog__header{flex:0 0 auto}
 .rsd-layer-dialog .el-dialog__body{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none}
 .rsd-layer-dialog .el-dialog__body::-webkit-scrollbar{display:none}
@@ -585,7 +631,8 @@ defineExpose({ open });
 .row-actions .qt-link{margin-right:0}
 .rs-form-body{padding:4px 2px 8px}
 .rs-check-layout{display:grid;grid-template-columns:1fr;gap:8px;align-items:start}
-.rs-check-groups{display:grid;grid-template-columns:1fr;gap:6px;margin-bottom:0}
+/* 三组检查项横向三列：用电安全检查 | 违规电器 | 安全隐患 */
+.rs-check-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:0}
 .rs-detail-head{display:flex;flex-wrap:wrap;gap:8px 24px;padding:10px 14px;background:#f5f7fa;border-radius:8px;margin-bottom:16px;font-size:13px}
 .rs-detail-meta{color:var(--text-muted)}
 .rs-detail-meta b{color:var(--text-primary,#303133);font-weight:600;margin-left:4px}
@@ -605,14 +652,43 @@ defineExpose({ open });
 .rs-check-item:last-child{border-bottom:none}
 .rs-check-item:nth-child(odd){background:#fafbfc}
 .rs-check-item-label{color:var(--text-primary,#303133);line-height:1.3}
-/* 单列布局下三组检查项全部横排一行，文字在左、是/否单选在右 */
-.rs-check-groups .rs-check-items{display:flex;flex-wrap:wrap;gap:6px;border:none;background:transparent;overflow:visible}
-.rs-check-groups .rs-check-item{flex:1 1 240px;border:1px solid var(--line,#ebeef5);border-radius:6px;background:#fff;min-height:26px;padding:0 8px}
-.rs-check-groups .rs-check-item:nth-child(odd){background:#fff}
-.rs-check-groups :deep(.el-radio-group){flex:0 0 auto;white-space:nowrap}
-.rs-check-groups :deep(.el-radio){margin-right:8px;height:22px}
-.rs-check-groups :deep(.el-radio__label){font-size:12px}
+/* 三列内每项：文字左对齐、是/否单选固定宽度右对齐，三列选项纵向对齐成一条线 */
+.rs-check-groups .rs-check-items,
+.rs-section-measure .rs-check-items{display:flex;flex-direction:column;gap:0;border:1px solid var(--line,#ebeef5);border-radius:8px;overflow:hidden;background:#fff}
+.rs-check-groups .rs-check-item,
+.rs-section-measure .rs-check-item{display:grid;grid-template-columns:minmax(0,1fr) 92px;align-items:center;gap:6px;min-height:28px;padding:0 9px;border:1px solid transparent;border-bottom:1px solid var(--line,#ebeef5);background:#fff}
+.rs-check-groups .rs-check-item:nth-child(odd),
+.rs-section-measure .rs-check-item:nth-child(odd){background:#fafbfc}
+.rs-check-groups .rs-check-item:last-child,
+.rs-section-measure .rs-check-item:last-child{border-bottom:none}
+.rs-check-groups .rs-check-item-label,
+.rs-section-measure .rs-check-item-label{line-height:1.3;word-break:break-all}
+.rs-check-groups :deep(.el-radio-group),
+.rs-section-measure :deep(.el-radio-group){flex:0 0 auto;display:flex;flex-wrap:nowrap;justify-content:flex-end;white-space:nowrap}
+.rs-check-groups :deep(.el-radio),
+.rs-section-measure :deep(.el-radio){margin-right:6px;height:22px}
+.rs-check-groups :deep(.el-radio:last-child),
+.rs-section-measure :deep(.el-radio:last-child){margin-right:0}
+.rs-check-groups :deep(.el-radio__label),
+.rs-section-measure :deep(.el-radio__label){font-size:12px}
 :deep(.el-upload--picture-card),:deep(.el-upload-list--picture-card .el-upload-list__item){width:48px;height:48px;line-height:48px}
+/* 房间卫生 5 项：标签左、4 档评分右对齐，选项横排不换行 */
+.rs-section-hygiene{margin-bottom:8px}
+.rs-section-hygiene .rs-check-items{display:flex;flex-direction:column;gap:0;border:1px solid var(--line,#ebeef5);border-radius:8px;overflow:hidden;background:#fff}
+.rs-section-hygiene .rs-hygiene-item{display:grid;grid-template-columns:minmax(0,1fr) 260px;align-items:center;gap:8px;min-height:30px;padding:0 9px;border:1px solid transparent;border-bottom:1px solid var(--line,#ebeef5);background:#fff}
+.rs-section-hygiene .rs-hygiene-item:nth-child(odd){background:#fafbfc}
+.rs-section-hygiene .rs-hygiene-item:last-child{border-bottom:none}
+.rs-section-hygiene .rs-check-item-label{line-height:1.3;word-break:break-all}
+.rs-section-hygiene :deep(.el-radio-group){flex:0 0 auto;display:flex;flex-wrap:nowrap;justify-content:flex-end;white-space:nowrap}
+.rs-section-hygiene :deep(.el-radio){margin-right:6px;height:22px}
+.rs-section-hygiene :deep(.el-radio:last-child){margin-right:0}
+.rs-section-hygiene :deep(.el-radio__label){font-size:12px}
+.rs-hygiene-clear{float:right;font-size:11px;font-weight:400;color:var(--primary,#409eff);cursor:pointer}
+.rs-hygiene-clear:hover{text-decoration:underline}
+.rs-hygiene-overall{float:right;font-size:11px;font-weight:600;color:#67c23a}
+@media (max-width:820px){.rs-section-hygiene .rs-hygiene-item{grid-template-columns:minmax(0,1fr) 220px}}
+/* 小屏：弹窗右缘避开侧栏，三组检查项由三列回落为单列，避免横向裁切 */
+@media (max-width:1080px){.rs-check-groups{grid-template-columns:1fr}}
 @media (max-width:900px){.rsd-beds-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rs-check-layout{grid-template-columns:1fr}.rs-form-fields{grid-template-columns:1fr}}
 .hint{font-size:11px;color:var(--text-muted);margin-top:4px}
 </style>

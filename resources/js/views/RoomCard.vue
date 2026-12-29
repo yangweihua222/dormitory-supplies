@@ -222,7 +222,7 @@
 </style>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch, onActivated} from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { roomCardApi } from '../api/roomCard';
 import { roomApi } from '../api/room';
@@ -420,6 +420,13 @@ onMounted(async () => {
     // 房卡面向宿舍门禁，只出宿舍房源
     const opt = await roomApi.all({ type: 'dorm' });
     rooms.value = opt.data || [];
+    load();
+});
+
+// keep-alive 缓存页再次激活时静默刷新数据（首次挂载由 onMounted 加载，跳过避免重复请求）
+let _qtActivated = false;
+onActivated(() => {
+    if (!_qtActivated) { _qtActivated = true; return; }
     load();
 });
 </script>

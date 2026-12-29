@@ -58,9 +58,9 @@
         </el-button>
       </div>
 
-      <div class="qt-table-wrap">
+      <div class="qt-table-wrap" v-loading="loading">
         <!-- 在用：逐件列表 -->
-        <el-table v-if="activeTab === 'in_use'" :data="rows" v-loading="loading" style="width:100%" row-key="id">
+        <el-table v-if="activeTab === 'in_use'" :data="rows" style="width:100%" row-key="id">
           <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
           <el-table-column prop="location" label="使用地点" width="100" />
           <el-table-column prop="asset_name" label="资产名称" min-width="130" />
@@ -92,7 +92,7 @@
         </el-table>
 
         <!-- 库存 / 报废：逐件平铺列表（与在用一致，一行一件） -->
-        <el-table v-else :data="rows" v-loading="loading" style="width:100%" row-key="id">
+        <el-table v-else :data="rows" style="width:100%" row-key="id">
           <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
           <el-table-column v-if="activeTab === 'all'" label="状态" width="100">
             <template #default="{ row }">
@@ -141,7 +141,7 @@
           <template #empty><el-empty :description="activeTab === 'stock' ? '暂无库存资产' : activeTab === 'all' ? '暂无资产' : '暂无报废资产'" /></template>
         </el-table>
 
-        <div style="display:flex;justify-content:flex-end;margin-top:14px;">
+        <div v-if="!loading" style="display:flex;justify-content:flex-end;margin-top:14px;">
           <el-pagination background layout="total, sizes, prev, pager, next" :total="total"
             :page-sizes="[10, 15, 20, 30]" :page-size="query.pageSize" :current-page="query.page"
             @size-change="(size) => { query.pageSize = size; query.page = 1; load(1); }" @current-change="(p) => load(p)" />
@@ -166,8 +166,8 @@
           <QtIcon name="plus" :size="13" />&nbsp;新增审批单
         </el-button>
       </div>
-      <div class="qt-table-wrap">
-        <el-table :data="scrapRows" v-loading="scrapLoading" style="width:100%">
+      <div class="qt-table-wrap" v-loading="scrapLoading">
+        <el-table :data="scrapRows" style="width:100%">
           <el-table-column type="index" label="序号" width="70" :index="(i) => (sqQuery.page - 1) * sqQuery.pageSize + i + 1" />
           <el-table-column prop="form_unit" label="填表单位" min-width="140">
             <template #default="{ row }">{{ row.form_unit || '—' }}</template>
@@ -194,7 +194,7 @@
           </el-table-column>
           <template #empty><el-empty description="暂无报废审批单" /></template>
         </el-table>
-        <div style="display:flex;justify-content:flex-end;margin-top:14px;">
+        <div v-if="!scrapLoading" style="display:flex;justify-content:flex-end;margin-top:14px;">
           <el-pagination background layout="total, sizes, prev, pager, next" :total="scrapTotal"
             :page-sizes="[10, 15, 20, 30]" :page-size="sqQuery.pageSize" :current-page="sqQuery.page"
             @size-change="(size) => { sqQuery.pageSize = size; sqQuery.page = 1; loadScrap(1); }" @current-change="(p) => loadScrap(p)" />
@@ -395,7 +395,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onActivated, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
 import { materialApi } from '../api/material';
@@ -415,7 +415,7 @@ const userOptions = ref([]);
 // 资产列表状态
 const rows = ref([]);
 const total = ref(0);
-const loading = ref(false);
+const loading = ref(true);
 const exporting = ref(false);
 const query = reactive({
     status: '', location: '', asset_name: '', asset_no: '', use_status: '', manager: '',
@@ -634,7 +634,7 @@ async function onDelete(row) {
 // 报废审批单
 const scrapRows = ref([]);
 const scrapTotal = ref(0);
-const scrapLoading = ref(false);
+const scrapLoading = ref(true);
 const sqQuery = reactive({ applicant: '', apply_date: '', page: 1, pageSize: 10 });
 const signFields = [
     { key: 'signer_applicant', dateKey: 'date_applicant', label: '申请人' },
@@ -801,6 +801,14 @@ async function loadOptions() {
 
 onMounted(() => {
     loadOptions();
+    if (activeTab.value === 'scrap') loadScrap(1);
+    else load(1);
+});
+
+// keep-alive 缓存页再次激活时静默刷新当前标签数据（选项字典无需重复加载；首次挂载由 onMounted 加载）
+let _qtActivated = false;
+onActivated(() => {
+    if (!_qtActivated) { _qtActivated = true; return; }
     if (activeTab.value === 'scrap') loadScrap(1);
     else load(1);
 });

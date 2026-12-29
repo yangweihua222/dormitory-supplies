@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\RoomType;
+use App\Enums\SafetyCategory;
 use App\Http\Controllers\Controller;
 use App\Models\Room;
+use App\Models\SafetyCheck;
 use App\Models\RoomFurniture;
 use App\Support\ApiResponse;
 use Carbon\Carbon;
@@ -120,8 +122,18 @@ class RoomController extends Controller
             $query->where('room_no', 'like', "%{$kw}%");
         }
 
-        $rooms = $query->orderBy('floor')->orderBy('room_no')->get()->map(function ($r) {
+        // 每个房间最新一次入室安全检查的「房间卫生」综合等级（一次查询，不 N+1）
+        $hygieneGrades = SafetyCheck::query()
+            ->where('category', SafetyCategory::DORM_FIRE->value)
+            ->whereNotNull('hygiene_grade')
+            ->orderByDesc('check_date')->orderByDesc('id')
+            ->get(['room_id', 'hygiene_grade'])
+            ->unique('room_id')
+            ->pluck('hygiene_grade', 'room_id');
+
+        $rooms = $query->orderBy('floor')->orderBy('room_no')->get()->map(function ($r) use ($hygieneGrades) {
             $occupied = (int) $r->occupied;
+            $grade = $hygieneGrades[$r->id] ?? null;
             return [
                 'id' => $r->id,
                 'room_no' => $r->room_no,
@@ -136,6 +148,8 @@ class RoomController extends Controller
                 'updated_at' => $r->updated_at?->format('Y-m-d H:i'),
                 'occupied' => $occupied,
                 'state' => $r->gridState($occupied),
+                'hygiene_grade' => $grade,
+                'hygiene_grade_label' => $grade ? (SafetyCheck::HYGIENE_GRADES[$grade] ?? $grade) : null,
             ];
         });
 
@@ -187,16 +201,17 @@ class RoomController extends Controller
 
         $beds = [];
         $fallbackIdx = 0;
+
+        // 预安排入住已落为「待入住」真实记录，会随 $living 返回并计入 occupied，
+        // 床位窗直接展示真实档案与详情/编辑/调宿/退宿/删除入口。
         for ($i = 1; $i <= (int) $room->beds; $i++) {
             $a = $byBed[$i] ?? null;
             if (!$a && $fallbackIdx < count($noBed)) {
                 $a = $noBed[$fallbackIdx++];
             }
-            $stayInfo = $a?->stayStatusInfo();
-            $beds[] = [
-                'bed_no' => $i,
-                'occupied' => (bool) $a,
-                'student' => $a ? [
+            if ($a) {
+                $stayInfo = $a->stayStatusInfo();
+                $student = [
                     'id' => $a->id,
                     'name' => $a->name,
                     'student_no' => $a->student_no,
@@ -210,7 +225,20 @@ class RoomController extends Controller
                     'is_procedure_done' => (bool) $a->is_procedure_done,
                     'stay_status' => $stayInfo['status'],
                     'stay_status_label' => $stayInfo['label'],
-                ] : null,
+                ];
+                $beds[] = [
+                    'bed_no' => $i,
+                    'occupied' => true,
+                    'student' => $student,
+                ];
+
+                continue;
+            }
+
+            $beds[] = [
+                'bed_no' => $i,
+                'occupied' => false,
+                'student' => null,
             ];
         }
 

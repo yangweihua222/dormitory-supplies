@@ -14,6 +14,7 @@ class RoomCleaning extends Model
 
     protected $fillable = [
         'cleaned_at', 'room_no', 'acceptance', 'status', 'reporter_id', 'remark',
+        'room_id', 'photos',
     ];
 
     protected function casts(): array
@@ -22,7 +23,13 @@ class RoomCleaning extends Model
             'cleaned_at' => 'datetime:Y-m-d H:i:s',
             'acceptance' => RoomCleaningAcceptance::class,
             'status' => EnvCleaningStatus::class,
+            'photos' => 'array',
         ];
+    }
+
+    public function room()
+    {
+        return $this->belongsTo(Room::class, 'room_id');
     }
 
     public function reporter()

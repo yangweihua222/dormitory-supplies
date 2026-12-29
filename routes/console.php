@@ -19,3 +19,9 @@ Schedule::command('qiantai:finalize-visitor-leave-time')
     ->dailyAt('22:00')
     ->withoutOverlapping()
     ->onOneServer();
+
+// 退宿 / 计划调宿：每天 06:30 按住宿表到期日期自动办结，并维护房间待保洁标记
+Schedule::command('qiantai:execute-scheduled-accommodations')
+    ->dailyAt('06:30')
+    ->withoutOverlapping()
+    ->onOneServer();

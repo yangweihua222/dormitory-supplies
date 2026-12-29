@@ -1,11 +1,11 @@
 <template>
-  <div class="qt-page">
+  <div class="qt-page" v-loading="gridLoading">
     <!-- 顶部统计 -->
     <div class="rg-stats">
-      <div class="rg-stat"><div class="rg-stat-n">{{ gridStats.total }}</div><div class="rg-stat-l">房间总数</div></div>
-      <div class="rg-stat s-full"><div class="rg-stat-n">{{ gridStats.full }}</div><div class="rg-stat-l">已住满</div></div>
-      <div class="rg-stat s-partial"><div class="rg-stat-n">{{ gridStats.partial }}</div><div class="rg-stat-l">未住满</div></div>
-      <div class="rg-stat s-empty"><div class="rg-stat-n">{{ gridStats.empty }}</div><div class="rg-stat-l">空房</div></div>
+      <div class="rg-stat"><div class="rg-stat-n">{{ gridLoading ? '—' : gridStats.total }}</div><div class="rg-stat-l">房间总数</div></div>
+      <div class="rg-stat s-full"><div class="rg-stat-n">{{ gridLoading ? '—' : gridStats.full }}</div><div class="rg-stat-l">已住满</div></div>
+      <div class="rg-stat s-partial"><div class="rg-stat-n">{{ gridLoading ? '—' : gridStats.partial }}</div><div class="rg-stat-l">未住满</div></div>
+      <div class="rg-stat s-empty"><div class="rg-stat-n">{{ gridLoading ? '—' : gridStats.empty }}</div><div class="rg-stat-l">空房</div></div>
     </div>
 
     <!-- 筛选条 -->
@@ -29,7 +29,7 @@
     </div>
 
     <!-- 房间网图 -->
-    <div v-loading="gridLoading">
+    <div>
       <div v-for="grp in gridFloors" :key="grp.floor" class="rg-floor">
         <div class="rg-floor-h">
           <span class="rg-floor-badge">{{ grp.floor == null ? '未分层' : grp.floor + ' 层' }}</span>
@@ -43,17 +43,18 @@
             <div class="rg-room-type" :title="r.dorm_type || ''">{{ r.dorm_type || '—' }}</div>
             <div class="rg-room-occ">{{ r.occupied + ' / ' + r.beds }}</div>
             <div class="rg-bar"><i :style="{width: r.beds ? Math.min(100, r.occupied / r.beds * 100) + '%' : '0%'}"></i></div>
+            <div class="rg-hygiene" :class="'g-' + r.hygiene_grade" v-if="r.hygiene_grade_label">{{ r.hygiene_grade_label }}</div>
           </div>
         </div>
       </div>
       <el-empty v-if="!gridFloors.length && !gridLoading" description="无房间数据" />
     </div>
-    <RoomSafetyDetail ref="roomDetail" />
+    <RoomSafetyDetail ref="roomDetail" @saved="loadGrid" />
   </div>
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { onMounted, reactive, ref, onActivated} from 'vue';
 import QtIcon from '../components/QtIcon.vue';
 import http from '../api/index';
 
@@ -63,7 +64,7 @@ const roomDetail = ref();
 const gq = reactive({ floor: null, room_no: '' });
 const gridFloors = ref([]);
 const gridStats = reactive({ total: 0, full: 0, partial: 0, empty: 0 });
-const gridLoading = ref(false);
+const gridLoading = ref(true);
 const floors = ref([]);
 
 const loadGrid = async () => {
@@ -86,6 +87,13 @@ function goDetail(r) {
 }
 
 onMounted(loadGrid);
+
+// keep-alive 缓存页再次激活时静默刷新数据（首次挂载由 onMounted 加载，跳过避免重复请求）
+let _qtActivated = false;
+onActivated(() => {
+    if (!_qtActivated) { _qtActivated = true; return; }
+    loadGrid();
+});
 </script>
 
 <style scoped>
@@ -111,6 +119,8 @@ onMounted(loadGrid);
 .rg-room .rg-room-occ{font-size:13px;font-weight:600;margin-top:9px}
 .rg-room .rg-bar{height:5px;border-radius:3px;background:#eef0f2;margin-top:6px;overflow:hidden}
 .rg-room .rg-bar i{display:block;height:100%;border-radius:3px}
+.rg-hygiene{font-size:11px;font-weight:600;color:var(--text-muted);margin-top:7px;padding-top:6px;border-top:1px dashed var(--line,#ebeef5)}
+.rg-hygiene.g-excellent{color:#67c23a}.rg-hygiene.g-good{color:#409eff}.rg-hygiene.g-pass{color:#e6a23c}.rg-hygiene.g-fail{color:#f56c6c}
 .rg-room .rg-gender{position:absolute;top:9px;right:9px;font-size:10px;padding:1px 6px;border-radius:8px}
 .rg-gender.m{background:#e8f2ff;color:#409eff}.rg-gender.f{background:#fdeef5;color:#e65a9e}
 .rg-room.rg-full{background:#fdf6ec;border-color:#f5dab1}.rg-room.rg-full .rg-room-no,.rg-room.rg-full .rg-room-occ{color:#e6a23c}.rg-room.rg-full .rg-bar i{background:#e6a23c}

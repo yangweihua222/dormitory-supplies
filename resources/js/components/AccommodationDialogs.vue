@@ -74,11 +74,11 @@
 
   <!-- 住宿登记弹窗（安排入住 / 编辑 / 调宿 / 退宿 复用）——两页共用同一套表单 -->
   <el-dialog v-model="formVisible" :title="formTitle"
-    :width="(mode === 'checkin' || mode === 'edit') ? '960px' : '640px'"
+    :width="(mode === 'checkin' || mode === 'edit' || mode === 'preCheckin') ? '960px' : '640px'"
     :close-on-click-modal="false" destroy-on-close>
     <el-form ref="personFormRef" :model="personForm" :rules="personRules" label-width="132px">
-      <!-- 安排入住 / 编辑：全字段，按 基本信息 / 房间信息 / 签署协议 / 备注 分组 -->
-      <el-row v-if="mode === 'checkin' || mode === 'edit'" :gutter="16">
+      <!-- 安排入住 / 编辑 / 预安排入住：全字段，按 基本信息 / 房间信息 / 签署协议 / 备注 分组 -->
+      <el-row v-if="mode === 'checkin' || mode === 'edit' || mode === 'preCheckin'" :gutter="16">
         <el-col :span="24"><div class="form-sec-title">基本信息</div></el-col>
         <el-col :span="12">
           <el-form-item label="学号" prop="student_no"><el-input v-model.trim="personForm.student_no" placeholder="请输入" /></el-form-item>
@@ -234,7 +234,8 @@
           </el-col>
         </template>
 
-        <!-- 物品与门禁：门禁系统为统一字段（退宿态=已取消/未取消）；物品清理/家具仅在办过调宿/退宿后出现 -->
+        <!-- 物品与门禁 / 办理信息 / 备注：仅真办理展示，预安排入住不显示 -->
+        <template v-if="mode !== 'preCheckin'">
         <el-col :span="24"><div class="form-sec-title">物品与门禁</div></el-col>
         <el-col :span="12">
           <el-form-item label="门禁系统">
@@ -304,10 +305,11 @@
         <el-col :span="24">
           <el-form-item label="备注"><el-input v-model.trim="personForm.remark" type="textarea" :rows="2" placeholder="选填" /></el-form-item>
         </el-col>
+        </template>
       </el-row>
 
-      <!-- 调宿：精简字段 -->
-      <el-row v-else-if="mode === 'transfer'" :gutter="16">
+      <!-- 调宿：预调宿只留基础字段；真办理展示完整办理字段 -->
+      <el-row v-else-if="mode === 'transfer' || mode === 'preTransfer'" :gutter="16">
         <el-col :span="12">
           <el-form-item label="学号"><el-input :model-value="personForm.student_no" disabled /></el-form-item>
         </el-col>
@@ -338,9 +340,16 @@
             </el-select>
           </el-form-item>
         </el-col>
+        <template v-if="mode !== 'preTransfer'">
         <el-col :span="12">
           <el-form-item label="调宿时间" prop="check_in_at">
             <el-date-picker v-model="personForm.check_in_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="计划调宿日期">
+            <el-date-picker v-model="personForm.planned_transfer_at" type="date" value-format="YYYY-MM-DD"
+              placeholder="选填，填未来日期则到期自动调宿" style="width:100%" />
           </el-form-item>
         </el-col>
         <el-col :span="12">
@@ -374,10 +383,11 @@
         <el-col :span="24">
           <el-form-item label="备注"><el-input v-model.trim="personForm.remark" type="textarea" :rows="2" placeholder="选填" /></el-form-item>
         </el-col>
+        </template>
       </el-row>
 
-      <!-- 退宿：精简字段 -->
-      <el-row v-else-if="mode === 'checkout'" :gutter="16">
+      <!-- 退宿：预退宿只留学号/姓名/房间号；真办理展示完整办理字段 -->
+      <el-row v-else-if="mode === 'checkout' || mode === 'preCheckout'" :gutter="16">
         <el-col :span="12">
           <el-form-item label="学号"><el-input :model-value="personForm.student_no" disabled /></el-form-item>
         </el-col>
@@ -387,6 +397,7 @@
         <el-col :span="12">
           <el-form-item label="房间号"><el-input :model-value="personForm.room_no || '—'" disabled /></el-form-item>
         </el-col>
+        <template v-if="mode !== 'preCheckout'">
         <el-col :span="12">
           <el-form-item label="退宿时间" prop="check_out_at">
             <el-date-picker v-model="personForm.check_out_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
@@ -423,6 +434,7 @@
         <el-col :span="24">
           <el-form-item label="备注"><el-input v-model.trim="personForm.remark" type="textarea" :rows="2" placeholder="选填" /></el-form-item>
         </el-col>
+        </template>
       </el-row>
     </el-form>
     <template #footer>
@@ -436,6 +448,7 @@
 import { computed, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { accommodationApi } from '../api/accommodation';
+import { accommodationRequestApi } from '../api/accommodationRequest';
 import { roomApi } from '../api/room';
 
 const emit = defineEmits(['saved']);
@@ -470,12 +483,13 @@ async function openDetail(record) {
     showVisible.value = true;
 }
 
-// ---------- 表单弹窗（安排入住 / 编辑 / 调宿 / 退宿） ----------
+// ---------- 表单弹窗（安排入住 / 编辑 / 调宿 / 退宿 / 预操作 / 办理） ----------
 const formVisible = ref(false);
 const saving = ref(false);
-const mode = ref('checkin');          // checkin | edit | transfer | checkout
+const mode = ref('checkin');          // checkin | edit | transfer | checkout | preCheckin | preTransfer | preCheckout
 const editId = ref(null);
 const bizType = ref('checkin');       // 编辑时保留原记录 biz_type
+const processingRequest = ref(null);  // 住宿办理：当前正在办理的预操作单（非空则走 process 接口）
 const formTitle = ref('');
 const personFormRef = ref();
 
@@ -550,7 +564,7 @@ const personForm = reactive({
     passport_no: '', contact: '', college: '', major: '', class_name: '',
     bed_standard: '', funding_source: '', room_type: '', bed_no: '',
     stay_status: 'pending_checkin',
-    check_in_at: '', check_out_at: '', remark: '',
+    check_in_at: '', check_out_at: '', planned_transfer_at: '', remark: '',
     foreigner_registration: '', mattress: '', bedding: '',
     access_control: '', agreement_status: '', safety_duty_status: '', furniture_confirm: '',
     is_procedure_done: false,
@@ -584,7 +598,7 @@ const personRules = computed(() => {
         gender: [{ required: true, message: '请选择性别', trigger: 'change' }],
         room_id: [{ required: true, message: '请选择房间', trigger: 'change' }],
     };
-    if (mode.value === 'checkin') {
+    if (mode.value === 'checkin' || mode.value === 'preCheckin') {
         rules.floor = [{ required: true, message: '请选择楼层', trigger: 'change' }];
         rules.bed_no = [{ required: true, message: '请选择床位号', trigger: 'change' }];
     }
@@ -593,9 +607,14 @@ const personRules = computed(() => {
         rules.bed_no = [
             { required: true, message: '请选择床位号', trigger: 'change' },
         ];
+    } else if (mode.value === 'preTransfer') {
+        delete rules.gender; // 预调宿不填性别，床位号办理时再确定
     } else if (mode.value === 'checkout') {
         delete rules.room_id; // 退宿不选房间，房间号仅只读展示
         rules.check_out_at = [{ required: true, message: '请选择退宿时间', trigger: 'change' }];
+    } else if (mode.value === 'preCheckout') {
+        delete rules.room_id; // 预退宿只留学号/姓名/房间号
+        delete rules.gender;
     }
     return rules;
 });
@@ -607,7 +626,7 @@ function resetPersonForm() {
         passport_no: '', contact: '', college: '', major: '', class_name: '',
         bed_standard: '', funding_source: '', room_type: '', bed_no: '',
         stay_status: 'pending_checkin',
-        check_in_at: '', check_out_at: '', remark: '',
+        check_in_at: '', check_out_at: '', planned_transfer_at: '', remark: '',
         foreigner_registration: '', mattress: '', bedding: '',
         access_control: '', agreement_status: '', safety_duty_status: '', furniture_confirm: '',
         is_procedure_done: false,
@@ -631,7 +650,8 @@ function fillPersonForm(d) {
         bed_standard: d.bed_standard ?? '', funding_source: d.funding_source || '', room_type: d.room_type || '',
         bed_no: d.bed_no ?? '',
         stay_status: d.stay_status || 'pending_checkin',
-        check_in_at: d.check_in_at || '', check_out_at: d.check_out_at || '', remark: d.remark || '',
+        check_in_at: d.check_in_at || '', check_out_at: d.check_out_at || '',
+        planned_transfer_at: d.planned_transfer_at || '', remark: d.remark || '',
         foreigner_registration: d.foreigner_registration || '',
         mattress: d.mattress || '', bedding: d.bedding || '',
         access_control: d.access_control || '',
@@ -649,9 +669,17 @@ function fillPersonForm(d) {
     });
 }
 
+/** 预安排入住：房源管理入口，只填基本信息+房间信息，提交只写申请单 */
+async function openPreCheckin({ room = null, bedNo = null } = {}) {
+    await openCheckin({ room, bedNo });
+    mode.value = 'preCheckin';
+    formTitle.value = '预安排入住';
+}
+
 /** 安排入住：room 存在则带出房间号；bedNo 存在则预置空闲床位 */
 async function openCheckin({ room = null, bedNo = null } = {}) {
     await ensureRooms();
+    processingRequest.value = null;
     mode.value = 'checkin';
     bizType.value = 'checkin';
     editId.value = null;
@@ -703,6 +731,7 @@ async function openEdit(record) {
 /** 调宿：选新房间，走 transfer 接口 */
 async function openTransfer(student, room = null) {
     await ensureRooms();
+    processingRequest.value = null;
     mode.value = 'transfer';
     bizType.value = 'transfer';
     editId.value = student.id;
@@ -719,6 +748,7 @@ async function openTransfer(student, room = null) {
 /** 退宿：走 checkout 接口 */
 async function openCheckout(student, room = null) {
     await ensureRooms();
+    processingRequest.value = null;
     mode.value = 'checkout';
     bizType.value = 'checkout';
     editId.value = student.id;
@@ -732,10 +762,120 @@ async function openCheckout(student, room = null) {
     formVisible.value = true;
 }
 
+/** 预调宿：房源管理入口，只创建申请单，不填调宿时间/房卡/物品等办理字段 */
+async function openPreTransfer(student, room = null) {
+    await ensureRooms();
+    processingRequest.value = null;
+    mode.value = 'preTransfer';
+    bizType.value = 'transfer';
+    editId.value = student.id;
+    formTitle.value = '预调宿';
+    resetPersonForm();
+    Object.assign(personForm, {
+        name: student.name, student_no: student.student_no, gender: student.gender,
+        room_id: null, from_room_no: room?.room_no || student.room_no || '',
+    });
+    formVisible.value = true;
+}
+
+/** 预退宿：房源管理入口，只留学号/姓名/房间号，退宿时间到住宿办理时再填 */
+async function openPreCheckout(student, room = null) {
+    await ensureRooms();
+    processingRequest.value = null;
+    mode.value = 'preCheckout';
+    bizType.value = 'checkout';
+    editId.value = student.id;
+    formTitle.value = '预退宿';
+    resetPersonForm();
+    Object.assign(personForm, {
+        name: student.name, student_no: student.student_no, gender: student.gender,
+        room_id: room?.id || null, room_no: room?.room_no || student.room_no || '',
+    });
+    formVisible.value = true;
+}
+
+/** 住宿办理：打开预操作单对应的完整表单，办理时执行真操作并关闭申请单 */
+async function openProcess(request) {
+    await ensureRooms();
+    const type = request.type;
+    const label = request.type_label || '';
+    if (type === 'checkin') {
+        const room = allRooms.value.find((r) => r.id === request.room_id) || null;
+        await openCheckin({ room: room ? { ...room, room_no: request.room_no } : null, bedNo: null });
+        // 预安排入住已占该床位（bedOptions 里为 occupied），办理入住即补完本人这条记录，
+        // 故解除本人床位禁用并预置床位号，让用户看到预安排时选好的床位。
+        if (request.bed_no) {
+            const mine = bedOptions.value.find((b) => b.bed_no === Number(request.bed_no));
+            if (mine) { mine.occupied = false; mine.label = `床位 ${mine.bed_no}（预安排）`; }
+            personForm.bed_no = Number(request.bed_no);
+        }
+        Object.assign(personForm, {
+            name: request.name, student_no: request.student_no, gender: request.gender || '',
+            // 办理入住完成即「已入住」，与后端派生口径一致
+            stay_status: 'normal', is_procedure_done: true,
+            check_in_at: personForm.check_in_at || new Date().toISOString().slice(0, 10),
+        });
+    } else if (type === 'transfer') {
+        await openTransfer(
+            { id: request.accommodation_id, name: request.name, student_no: request.student_no, gender: request.gender, room_no: request.from_room_no },
+            { room_no: request.from_room_no }
+        );
+        const room = allRooms.value.find((r) => r.id === request.room_id);
+        if (room) {
+            roomFloor.value = room.floor ?? null;
+            personForm.room_id = room.id;
+            await onRoomChange();
+            if (request.bed_no) personForm.bed_no = Number(request.bed_no);
+        }
+    } else {
+        await openCheckout(
+            { id: request.accommodation_id, name: request.name, student_no: request.student_no, gender: request.gender, room_no: request.from_room_no || request.room_no },
+            { id: request.room_id, room_no: request.from_room_no || request.room_no }
+        );
+    }
+    processingRequest.value = request;
+    formTitle.value = '办理' + label;
+    formVisible.value = true;
+}
+
 async function onPersonSave() {
     await personFormRef.value.validate();
     saving.value = true;
     try {
+        // 预操作（房源管理）：只建申请单，不动 accommodations
+        if (mode.value === 'preCheckin') {
+            await accommodationRequestApi.store({
+                type: 'checkin', student_no: personForm.student_no, name: personForm.name,
+                gender: personForm.gender, room_id: personForm.room_id,
+                bed_no: personForm.bed_no ? Number(personForm.bed_no) : null,
+            });
+            ElMessage.success('已创建预安排入住申请单，请到「住宿办理」处理');
+            formVisible.value = false;
+            emit('saved');
+            return;
+        }
+        if (mode.value === 'preTransfer') {
+            await accommodationRequestApi.store({
+                type: 'transfer', student_no: personForm.student_no, name: personForm.name,
+                room_id: personForm.room_id, bed_no: personForm.bed_no ? Number(personForm.bed_no) : null,
+                accommodation_id: editId.value,
+            });
+            ElMessage.success('已创建预调宿申请单，请到「住宿办理」处理');
+            formVisible.value = false;
+            emit('saved');
+            return;
+        }
+        if (mode.value === 'preCheckout') {
+            await accommodationRequestApi.store({
+                type: 'checkout', student_no: personForm.student_no, name: personForm.name,
+                accommodation_id: editId.value,
+            });
+            ElMessage.success('已创建预退宿申请单，请到「住宿办理」处理');
+            formVisible.value = false;
+            emit('saved');
+            return;
+        }
+
         // 安排入住全字段
         const archive = {
             student_category: personForm.student_category || null,
@@ -768,10 +908,15 @@ async function onPersonSave() {
             ...archive,
         };
         if (mode.value === 'checkin') {
-            await accommodationApi.store({
+            const payload = {
                 ...common, room_id: personForm.room_id, biz_type: 'checkin',
                 check_in_at: personForm.check_in_at || null, check_out_at: personForm.check_out_at || null,
-            });
+            };
+            if (processingRequest.value) {
+                await accommodationRequestApi.process(processingRequest.value.id, payload);
+            } else {
+                await accommodationApi.store(payload);
+            }
         } else if (mode.value === 'edit') {
             await accommodationApi.update(editId.value, {
                 ...common, room_id: personForm.room_id, biz_type: bizType.value,
@@ -786,26 +931,39 @@ async function onPersonSave() {
                 access_action: personForm.access_action || null,
             });
         } else if (mode.value === 'transfer') {
-            await accommodationApi.transfer(editId.value, {
+            const payload = {
                 room_id: personForm.room_id, check_in_at: personForm.check_in_at,
                 bed_no: personForm.bed_no ? Number(personForm.bed_no) : null,
+                planned_transfer_at: personForm.planned_transfer_at || null,
                 has_transfer_application: personForm.has_transfer_application,
                 card_transferred: personForm.card_transferred,
                 is_belongings_cleared: personForm.is_belongings_cleared,
                 furniture_state: personForm.furniture_state || null,
                 remark: personForm.remark || null,
-            });
+            };
+            if (processingRequest.value) {
+                await accommodationRequestApi.process(processingRequest.value.id, { biz_type: 'transfer', ...common, ...payload });
+            } else {
+                await accommodationApi.transfer(editId.value, payload);
+            }
         } else if (mode.value === 'checkout') {
-            await accommodationApi.checkout(editId.value, {
+            const payload = {
                 check_out_at: personForm.check_out_at,
                 has_checkout_order: personForm.has_checkout_order,
                 card_returned: personForm.card_returned,
                 is_belongings_cleared: personForm.is_belongings_cleared,
                 furniture_state: personForm.furniture_state || null,
                 remark: personForm.remark || null,
-            });
+            };
+            if (processingRequest.value) {
+                await accommodationRequestApi.process(processingRequest.value.id, { biz_type: 'checkout', ...payload });
+            } else {
+                await accommodationApi.checkout(editId.value, payload);
+            }
         }
-        ElMessage.success('已保存');
+        ElMessage.success(mode.value === 'transfer' && personForm.planned_transfer_at
+            ? '计划调宿已登记，到期自动办理'
+            : (processingRequest.value ? '办理完成' : '已保存'));
         formVisible.value = false;
         emit('saved');
     } catch (e) {
@@ -823,7 +981,7 @@ async function onPersonSave() {
     }
 }
 
-defineExpose({ openDetail, openCheckin, openEdit, openTransfer, openCheckout });
+defineExpose({ openDetail, openCheckin, openEdit, openTransfer, openCheckout, openPreCheckin, openPreTransfer, openPreCheckout, openProcess });
 </script>
 
 <style scoped>

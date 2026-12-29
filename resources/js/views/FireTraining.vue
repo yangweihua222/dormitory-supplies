@@ -118,7 +118,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { onMounted, reactive, ref, onActivated} from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { fireTrainingApi } from '../api/fire';
 import QtIcon from '../components/QtIcon.vue';
@@ -279,6 +279,13 @@ async function onImport() {
 onMounted(async () => {
     const opt = await fireTrainingApi.options();
     grades.value = opt.data.grades || [];
+    load();
+});
+
+// keep-alive 缓存页再次激活时静默刷新数据（首次挂载由 onMounted 加载，跳过避免重复请求）
+let _qtActivated = false;
+onActivated(() => {
+    if (!_qtActivated) { _qtActivated = true; return; }
     load();
 });
 </script>

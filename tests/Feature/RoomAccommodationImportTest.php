@@ -128,7 +128,7 @@ class RoomAccommodationImportTest extends TestCase
     public function test_accommodation_import_maps_new_optional_columns(): void
     {
         $admin = $this->adminUser();
-        $this->room('701');
+        $room = $this->room('701');
         // 新版 34 列底稿：末尾 8 列可选字段
         $rows = [
             ['学号', '姓名', '性别', '学生类别', '学生状态', '年级', '离校年度', '国籍', '护照号',
@@ -153,7 +153,15 @@ class RoomAccommodationImportTest extends TestCase
             'safety_duty_status' => 'signed',
             'furniture_confirm' => 'unsigned',
             'agreement_status' => 'signed',
-            'is_procedure_done' => 1,
+            // 学生导入=预安排入住：导入阶段强制待入住，手续办理是否完成/入退时间在办理入住时才生效
+            'is_procedure_done' => 0,
+            'stay_status' => 'pending_checkin',
+            'check_in_at' => null,
+        ]);
+        // 同步生成一条待办理住宿申请单
+        $this->assertDatabaseHas('accommodation_requests', [
+            'student_no' => '112027040001', 'type' => 'checkin', 'status' => 'pending',
+            'room_id' => $room->id, 'bed_no' => 2,
         ]);
     }
 

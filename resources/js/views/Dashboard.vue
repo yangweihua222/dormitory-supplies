@@ -258,7 +258,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, nextTick, onActivated, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { useAuthStore } from '../stores/auth';
@@ -606,6 +606,18 @@ onMounted(async () => {
         todoResizeObserver.observe(todoListRef.value);
     }
     loaded.value = true;
+});
+
+// keep-alive 缓存页再次激活时静默刷新工作台数据（不重建定时器与 ResizeObserver；首次挂载由 onMounted 加载）
+let _qtActivated = false;
+onActivated(async () => {
+    if (!_qtActivated) { _qtActivated = true; return; }
+    const [, , today] = await Promise.all([
+        loadDashboard(todoSize.value),
+        loadNotices(),
+        fetchToday(),
+    ]);
+    applySignInfo(today);
 });
 
 onUnmounted(() => {

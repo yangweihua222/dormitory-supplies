@@ -169,7 +169,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, onActivated} from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { repairApi } from '../api/repair';
 import { useAuthStore } from '../stores/auth';
@@ -383,6 +383,13 @@ onMounted(async () => {
     followers.value = opt.data.followers || [];
     recipients.value = opt.data.repair_recipients || [];
     defaultFollowerId.value = opt.data.default_follower_id ?? null;
+    load();
+});
+
+// keep-alive 缓存页再次激活时静默刷新数据（首次挂载由 onMounted 加载，跳过避免重复请求）
+let _qtActivated = false;
+onActivated(() => {
+    if (!_qtActivated) { _qtActivated = true; return; }
     load();
 });
 </script>

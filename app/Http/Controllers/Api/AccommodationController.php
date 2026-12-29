@@ -9,6 +9,7 @@ use App\Enums\TodoType;
 use App\Http\Controllers\Controller;
 use App\Models\Accommodation;
 use App\Models\AccommodationFlow;
+use App\Models\AccommodationRequest;
 use App\Models\Room;
 use App\Models\Todo;
 use App\Models\TodoAssignee;
@@ -23,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
@@ -157,6 +159,7 @@ class AccommodationController extends Controller
             'is_belongings_cleared' => ['nullable', 'boolean'],
             'furniture_state' => ['nullable', 'in:complete,missing,damaged'],
             'remark' => ['nullable', 'string', 'max:500'],
+            'planned_transfer_at' => ['nullable', 'date'],
         ], [
             'room_id.required' => '请选择新房间',
             'check_in_at.required' => '请选择调宿时间',
@@ -165,11 +168,25 @@ class AccommodationController extends Controller
             'bed_no.min' => '床位号需为正整数',
         ]);
 
+        // 计划调宿：调宿时间在未来 → 仅登记计划，到期由定时任务执行真换房（不写流水/工作量/待办）
+        if (! empty($data['planned_transfer_at']) && Carbon::parse($data['planned_transfer_at'])->gt(Carbon::today())) {
+            $accommodation->fill($this->existingColumnsOnly([
+                'planned_transfer_at' => $data['planned_transfer_at'],
+                'planned_room_id' => $data['room_id'],
+                'planned_bed_no' => $data['bed_no'],
+                'transfer_finalized_at' => null,
+                'created_by_name' => $request->user()?->username,
+            ]))->save();
+
+            return $this->ok($this->toRow($accommodation->refresh()), '计划调宿已登记，到期自动办理');
+        }
+
         $operatorName = $request->user()?->username;
         [$result, $fromRoomNo] = DB::transaction(function () use ($accommodation, $data, $operatorName) {
             $room = Room::findOrFail($data['room_id']);
             $this->assertRoomNotFull($room, $accommodation->id);
 
+            $fromRoomId = $accommodation->room_id; // 来源房间留痕（更新前取）
             $fromRoomNo = $accommodation->room?->room_no; // 来源房间留痕（更新前取）
 
             // 原地更新：同一条记录换到新房间/床位，住宿表只保留当前状态
@@ -181,6 +198,10 @@ class AccommodationController extends Controller
                 'original_room_no' => null, // 用户确认去掉原房间号
                 'biz_type' => 'transfer',
                 'status' => AccommodationStatus::LIVING,
+                'planned_transfer_at' => null,
+                'planned_room_id' => null,
+                'planned_bed_no' => null,
+                'transfer_finalized_at' => now(),
                 'remark' => $data['remark'] ?? $accommodation->remark,
                 // 调宿办理字段（精简弹窗）
                 'has_transfer_application' => $data['has_transfer_application'] ?? null,
@@ -189,6 +210,8 @@ class AccommodationController extends Controller
                 'furniture_state' => $data['furniture_state'] ?? null,
                 'created_by_name' => $operatorName, // 操作人=本次调宿办理人
             ]));
+            \App\Services\RoomVacancyService::clearIfOccupied($data['room_id']);
+            \App\Services\RoomVacancyService::markVacatedIfEmpty($fromRoomId);
 
             return [$accommodation->refresh(), $fromRoomNo];
         });
@@ -238,14 +261,21 @@ class AccommodationController extends Controller
             'furniture_state' => $data['furniture_state'] ?? null,
             'remark' => $data['remark'] ?? $accommodation->remark,
             'biz_type' => 'checkout',
+            'checkout_finalized_at' => now(), // 人工已办结，定时任务不重复写流水/工作量
+            'planned_transfer_at' => null,
+            'planned_room_id' => null,
+            'planned_bed_no' => null,
+            'transfer_finalized_at' => null,
             // status 保持 living：待退宿未到期仍占床位
         ]))->save();
 
-        $this->writeFlow($accommodation->refresh(), 'checkout', $data['check_out_at'], $data);
+        $fresh = $accommodation->refresh();
+        $this->writeFlow($fresh, 'checkout', $data['check_out_at'], $data);
+        WorkloadRecorder::accommodation($fresh, 'checkout', $request->user());
+        // 到期当日立即释放床位时直接触发待保洁；未来到期由定时任务 syncAll 覆盖
+        \App\Services\RoomVacancyService::markVacatedIfEmpty($fresh->room_id);
 
-        WorkloadRecorder::accommodation($accommodation->refresh(), 'checkout', $request->user());
-
-        return $this->ok($this->toRow($accommodation->refresh()), '退宿已保存');
+        return $this->ok($this->toRow($fresh), '退宿已保存');
     }
 
     /**
@@ -310,7 +340,7 @@ class AccommodationController extends Controller
     /**
      * 写一条住宿流水账单（入住/调宿/退宿）。只记录，暂不展示。
      */
-    private function writeFlow(Accommodation $a, string $action, ?string $actionAt, array $extra = []): void
+    public function writeFlow(Accommodation $a, string $action, ?string $actionAt, array $extra = [], ?string $operatorName = null): void
     {
         // 流水是「只记录、暂不展示」的辅助功能，绝不能因它失败而阻断调宿/退宿主业务。
         // 典型场景：线上尚未执行建表 SQL（accommodation_flows 不存在）。此时记日志跳过即可。
@@ -330,7 +360,7 @@ class AccommodationController extends Controller
                 'room_no' => $extra['room_no'] ?? $a->room?->room_no,
                 'from_room_no' => $extra['from_room_no'] ?? $a->original_room_no,
                 'action_at' => $actionAt,
-                'operator' => request()->user()?->username,
+                'operator' => $operatorName ?? request()->user()?->username,
                 'is_belongings_cleared' => $extra['is_belongings_cleared'] ?? null,
                 'furniture_state' => $extra['furniture_state'] ?? null,
                 'has_transfer_application' => $extra['has_transfer_application'] ?? null,
@@ -417,10 +447,16 @@ class AccommodationController extends Controller
                 $origin->status = AccommodationStatus::LIVING;
                 $origin->biz_type = 'checkout';
                 $origin->created_by_name = $operatorName;
+                $origin->checkout_finalized_at = now();
+                $origin->planned_transfer_at = null;
+                $origin->planned_room_id = null;
+                $origin->planned_bed_no = null;
+                $origin->transfer_finalized_at = null;
                 $origin->save();
 
                 $origin->refresh();
                 $this->writeFlow($origin, 'checkout', $origin->check_out_at, $data);
+                \App\Services\RoomVacancyService::markVacatedIfEmpty($origin->room_id);
 
                 return $origin;
             }
@@ -428,6 +464,7 @@ class AccommodationController extends Controller
             // 调宿：原记录原地换房（来源房间留痕写流水表），不再产生第二条记录
             if ($biz === 'transfer' && ($data['source_id'] ?? null)) {
                 $origin = Accommodation::findOrFail($data['source_id']);
+                $fromRoomId = $origin->room_id;
                 $fromRoomNo = $origin->room?->room_no;
                 $origin->fill($this->existingColumnsOnly([
                     'room_id' => $data['room_id'],
@@ -435,6 +472,10 @@ class AccommodationController extends Controller
                     'check_out_at' => null,
                     'biz_type' => 'transfer',
                     'status' => AccommodationStatus::LIVING,
+                    'planned_transfer_at' => null,
+                    'planned_room_id' => null,
+                    'planned_bed_no' => null,
+                    'transfer_finalized_at' => now(),
                     'created_by_name' => $operatorName,
                     'has_transfer_application' => $data['has_transfer_application'] ?? null,
                     'card_transferred' => $data['card_transferred'] ?? null,
@@ -450,6 +491,8 @@ class AccommodationController extends Controller
                     'bed_no' => $origin->bed_no,
                     'card_transferred' => $data['card_transferred'] ?? null,
                 ]);
+                \App\Services\RoomVacancyService::clearIfOccupied($origin->room_id);
+                \App\Services\RoomVacancyService::markVacatedIfEmpty($fromRoomId);
 
                 return $origin;
             }
@@ -480,6 +523,9 @@ class AccommodationController extends Controller
         // 入住流水（退宿/调宿走各自接口写流水，避免重复）
         if ($data['biz_type'] === 'checkin') {
             $this->writeFlow($result, 'checkin', $data['check_in_at'] ?? null, $data);
+        }
+        if (in_array($data['biz_type'], ['checkin', 'transfer'], true) && ! ($data['source_id'] ?? null)) {
+            \App\Services\RoomVacancyService::clearIfOccupied($result->room_id);
         }
 
         $label = match ($data['biz_type']) {
@@ -529,6 +575,14 @@ class AccommodationController extends Controller
     public function destroy(Accommodation $accommodation): JsonResponse
     {
         $accommodation->delete();
+
+        // 若删除的是「预安排入住」生成的待入住记录，同步关闭其 pending 申请单，
+        // 避免住宿办理列表残留无法再办理的僵尸单。
+        if (Schema::hasTable('accommodation_requests')) {
+            \App\Models\AccommodationRequest::where('accommodation_id', $accommodation->id)
+                ->where('status', 'pending')
+                ->update(['status' => 'processed', 'processed_at' => now()]);
+        }
 
         return $this->ok(null, '已删除');
     }
@@ -674,13 +728,22 @@ class AccommodationController extends Controller
             ];
             $sheet->setCellValue('A'.($r + 2), $r + 1); // 序号
             foreach ($values as $c => $v) {
-                $sheet->setCellValue($this->colLetter($c + 2).($r + 2), $v);
+                $coord = $this->colLetter($c + 2).($r + 2);
+                // 学号/护照号等长数字须按文本写入，避免 Excel 显示成科学计数法
+                if ($c === 1 || $c === 3) {
+                    $sheet->setCellValueExplicit($coord, $v === null ? null : (string) $v, DataType::TYPE_STRING);
+                } else {
+                    $sheet->setCellValue($coord, $v);
+                }
             }
         }
 
         foreach (range(1, count($headers)) as $c) {
             $sheet->getColumnDimension($this->colLetter($c))->setWidth($c === 1 ? 8 : 16);
         }
+        // 学号列(第3列C)、护照号列(第5列E)设为文本格式
+        $sheet->getStyle('C')->getNumberFormat()->setFormatCode('@');
+        $sheet->getStyle('E')->getNumberFormat()->setFormatCode('@');
 
         $filename = '住宿办理导出_'.now()->format('Ymd_His').'.xlsx';
         ob_start();
@@ -732,8 +795,8 @@ class AccommodationController extends Controller
             '3. 必填：学号、姓名、房间号；房间号须先在「房源管理」中存在，否则该行跳过并提示。',
             '4. 性别填「男」或「女」；入/退时间格式 YYYY-MM-DD HH:MM:SS。',
             '5. 判重规则：学号 + 房间号 + 床位号 已存在则跳过，不覆盖历史数据。',
-            '6. 「手续办理是否完成」填「是/否」，留空默认按「否」处理（进入住宿办理待办列表）。',
-            '7. 住宿状态填「正常」或「已入住」的导入为在住；其余状态也按在住处理（现有仅两态）。',
+            '6. 学生导入按「预安排入住」处理：导入后生成「待入住」占位记录并占床位，同时在「住宿办理」生成一条待办理申请单；需在「住宿办理」里逐条办理入住后才转为已入住。',
+            '7. 「手续办理是否完成」「入/退时间」在办理入住时生效，导入阶段不作为已入住判定。',
             '8. 可选列取值：外国人住宿登记(已登记/未登记)、床垫(已发/未发)、床品(已购/未购)、门禁系统(已授权/未授权)、安全员责任书/家具确认单/住宿协议(已签/未签)。',
             '9. 老版 26 列底稿不含可选列也能正常导入，对应字段留空，后续可在页面补录。',
         ];
@@ -839,50 +902,69 @@ class AccommodationController extends Controller
                 continue;
             }
 
-            $checkIn = $this->normalizeAccomDateTime($row['S'] ?? null); // col18 入/退时间
             $inputAt = $this->normalizeAccomDateTime($row['Y'] ?? null); // col24 录入日期
 
-            Accommodation::create($this->existingColumnsOnly($this->clampOverlongValues([
-                'room_id' => $room->id,
-                'student_no' => $studentNo,
-                'name' => $name,
-                'gender' => $genderVal,
-                'passport_no' => trim((string) ($row['I'] ?? '')) ?: null,   // col8
-                'nationality' => trim((string) ($row['H'] ?? '')) ?: null,   // col7
-                'bed_no' => $bedNo,
-                'biz_type' => 'checkin',
-                'status' => AccommodationStatus::LIVING,
-                'check_in_at' => $checkIn,
-                'student_category' => trim((string) ($row['D'] ?? '')) ?: null,  // col3
-                'student_status' => trim((string) ($row['E'] ?? '')) ?: null,    // col4
-                'grade' => trim((string) ($row['F'] ?? '')) ?: null,             // col5
-                'leave_year' => is_numeric($row['G'] ?? null) ? (int) $row['G'] : null, // col6
-                'contact' => trim((string) ($row['J'] ?? '')) ?: null,           // col9
-                'college' => trim((string) ($row['K'] ?? '')) ?: null,           // col10
-                'major' => trim((string) ($row['L'] ?? '')) ?: null,             // col11
-                'schooling' => trim((string) ($row['M'] ?? '')) ?: null,         // col12
-                'class_name' => trim((string) ($row['N'] ?? '')) ?: null,        // col13
-                'bed_standard' => is_numeric($row['U'] ?? null) ? $row['U'] : null, // col20
-                'funding_source' => trim((string) ($row['V'] ?? '')) ?: null,    // col21
-                'room_type' => trim((string) ($row['W'] ?? '')) ?: null,         // col22
-                'created_by_name' => $operatorName,   // 强制当前登录人（不再取 Excel col23）
-                'remark' => trim((string) ($row['Z'] ?? '')) ?: null,            // col25
-                // 2026-12-05 新增可选列（AA-AH）：老底稿无这些列时读不到 → 留空
-                'foreigner_registration' => $this->enumFromExcel($row['AA'] ?? null, ['已登记' => 'registered', '未登记' => 'unregistered']),
-                'mattress' => $this->enumFromExcel($row['AB'] ?? null, ['已发' => 'issued', '未发' => 'unissued']),
-                'bedding' => $this->enumFromExcel($row['AC'] ?? null, ['已购' => 'purchased', '未购' => 'unpurchased']),
-                'access_control' => $this->enumFromExcel($row['AD'] ?? null, ['已授权' => 'authorized', '未授权' => 'unauthorized']),
-                'safety_duty_status' => $this->enumFromExcel($row['AE'] ?? null, ['已签' => 'signed', '未签' => 'unsigned']),
-                'furniture_confirm' => $this->enumFromExcel($row['AF'] ?? null, ['已签' => 'signed', '未签' => 'unsigned']),
-                'agreement_status' => $this->enumFromExcel($row['AG'] ?? null, ['已签' => 'signed', '未签' => 'unsigned']),
-                'is_procedure_done' => trim((string) ($row['AH'] ?? '')) === '是', // 留空默认否（进待办）
-                'created_at' => $inputAt ?? now(),
-                'updated_at' => $inputAt ?? now(),
-            ], (int) $line, $errors)));
+            // 学生导入=预安排入住（两段式）：落「待入住」占位记录并同步建一条待办理申请单，
+            // 使「住宿办理」页可见，办理入住时才补全 check_in_at/已入住并写流水与工作量。
+            DB::transaction(function () use ($row, $room, $studentNo, $name, $genderVal, $bedNo, $operatorName, $request, $line, &$errors) {
+                $accommodation = Accommodation::create($this->existingColumnsOnly($this->clampOverlongValues([
+                    'room_id' => $room->id,
+                    'student_no' => $studentNo,
+                    'name' => $name,
+                    'gender' => $genderVal,
+                    'passport_no' => trim((string) ($row['I'] ?? '')) ?: null,   // col8
+                    'nationality' => trim((string) ($row['H'] ?? '')) ?: null,   // col7
+                    'bed_no' => $bedNo,
+                    'biz_type' => 'checkin',
+                    'status' => AccommodationStatus::LIVING,
+                    'stay_status' => 'pending_checkin',
+                    'is_procedure_done' => false,
+                    'check_in_at' => null,
+                    'student_category' => trim((string) ($row['D'] ?? '')) ?: null,  // col3
+                    'student_status' => trim((string) ($row['E'] ?? '')) ?: null,    // col4
+                    'grade' => trim((string) ($row['F'] ?? '')) ?: null,             // col5
+                    'leave_year' => is_numeric($row['G'] ?? null) ? (int) $row['G'] : null, // col6
+                    'contact' => trim((string) ($row['J'] ?? '')) ?: null,           // col9
+                    'college' => trim((string) ($row['K'] ?? '')) ?: null,           // col10
+                    'major' => trim((string) ($row['L'] ?? '')) ?: null,             // col11
+                    'schooling' => trim((string) ($row['M'] ?? '')) ?: null,         // col12
+                    'class_name' => trim((string) ($row['N'] ?? '')) ?: null,        // col13
+                    'bed_standard' => is_numeric($row['U'] ?? null) ? $row['U'] : null, // col20
+                    'funding_source' => trim((string) ($row['V'] ?? '')) ?: null,    // col21
+                    'room_type' => trim((string) ($row['W'] ?? '')) ?: null,         // col22
+                    'created_by_name' => $operatorName,   // 强制当前登录人（不再取 Excel col23）
+                    'remark' => trim((string) ($row['Z'] ?? '')) ?: null,            // col25
+                    // 2026-12-05 新增可选列（AA-AH）：老底稿无这些列时读不到 → 留空
+                    'foreigner_registration' => $this->enumFromExcel($row['AA'] ?? null, ['已登记' => 'registered', '未登记' => 'unregistered']),
+                    'mattress' => $this->enumFromExcel($row['AB'] ?? null, ['已发' => 'issued', '未发' => 'unissued']),
+                    'bedding' => $this->enumFromExcel($row['AC'] ?? null, ['已购' => 'purchased', '未购' => 'unpurchased']),
+                    'access_control' => $this->enumFromExcel($row['AD'] ?? null, ['已授权' => 'authorized', '未授权' => 'unauthorized']),
+                    'safety_duty_status' => $this->enumFromExcel($row['AE'] ?? null, ['已签' => 'signed', '未签' => 'unsigned']),
+                    'furniture_confirm' => $this->enumFromExcel($row['AF'] ?? null, ['已签' => 'signed', '未签' => 'unsigned']),
+                    'agreement_status' => $this->enumFromExcel($row['AG'] ?? null, ['已签' => 'signed', '未签' => 'unsigned']),
+                    'created_at' => $inputAt ?? now(),
+                    'updated_at' => $inputAt ?? now(),
+                ], (int) $line, $errors)));
+
+                // 同步建一条「预安排入住」待办理申请单，绑定该占位记录；办理时不重复占床。
+                AccommodationRequest::create([
+                    'type' => 'checkin',
+                    'accommodation_id' => $accommodation->id,
+                    'student_no' => $studentNo,
+                    'name' => $name,
+                    'gender' => $genderVal,
+                    'room_id' => $room->id,
+                    'room_no' => $room->room_no,
+                    'bed_no' => $bedNo,
+                    'status' => 'pending',
+                    'created_by' => $request->user()?->id,
+                    'created_by_name' => $operatorName,
+                ]);
+            });
             $imported++;
         }
 
-        $msg = "已导入 {$imported} 条";
+        $msg = "已导入 {$imported} 条（已生成待办理住宿申请，请在「住宿办理」中办理入住）";
         if ($skipped) {
             $msg .= "，跳过重复 {$skipped} 条";
         }
@@ -975,7 +1057,7 @@ class AccommodationController extends Controller
      *
      * @param int|null $excludeId 排除的住宿记录（编辑自身时传入，避免把自己算进占用数）
      */
-    private function assertRoomNotFull(Room $room, ?int $excludeId = null): void
+    public function assertRoomNotFull(Room $room, ?int $excludeId = null): void
     {
         $beds = (int) $room->beds;
 
@@ -1012,7 +1094,7 @@ class AccommodationController extends Controller
     }
 
     /** 按业务类型取应写入的字段（避免入住写入退宿专属字段） */
-    private function bizFields(array $data, string $biz): array
+    public function bizFields(array $data, string $biz): array
     {
         $fields = [
             'check_in_at' => $data['check_in_at'] ?? null,
@@ -1048,7 +1130,7 @@ class AccommodationController extends Controller
     }
 
     /** xlsx 档案字段：安排入住表单全字段落库（传入即写，未传不覆盖旧值由调用方用 += 保证） */
-    private function archiveFields(array $data): array
+    public function archiveFields(array $data): array
     {
         $keys = [
             'student_category', 'student_status', 'grade', 'leave_year', 'contact',
@@ -1070,7 +1152,7 @@ class AccommodationController extends Controller
      * 兼容尚未执行新字段迁移（stay_status / xlsx 档案字段）的库，避免 INSERT 时报 Unknown column 500。
      * 字段缺失时该值静默跳过，表结构补齐后自动生效。
      */
-    private function existingColumnsOnly(array $payload): array
+    public function existingColumnsOnly(array $payload): array
     {
         try {
             $columns = Schema::getColumnListing('accommodations');
@@ -1190,7 +1272,7 @@ class AccommodationController extends Controller
         };
     }
 
-    private function toRow(Accommodation $a): array
+    public function toRow(Accommodation $a): array
     {
         // 住宿状态派生统一走模型方法（与房间床位窗 beds() 同口径）
         $stayInfo = $a->stayStatusInfo();

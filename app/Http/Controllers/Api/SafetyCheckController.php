@@ -37,6 +37,15 @@ class SafetyCheckController extends Controller
         ['key' => 'smoke_blocked', 'label' => '遮挡烟感报警器', 'en' => 'Block smoke detector'],
     ];
 
+    /** 房间卫生 5 项评分（等级：优秀/良好/合格/不合格，选填） */
+    public const HYGIENE_ITEMS = [
+        ['key' => 'desk_floor_clean', 'label' => '室内桌面、地面干净整洁，物品摆放整齐'],
+        ['key' => 'garbage_sort', 'label' => '做好房间垃圾分类，房间无异味'],
+        ['key' => 'no_bed_move', 'label' => '不私自挪动床位，不妨碍他人正常生活'],
+        ['key' => 'bed_tidy', 'label' => '床面整洁、衣被叠放整齐'],
+        ['key' => 'bathroom_clean', 'label' => '卫生间地面、台面、马桶、洗手池干净'],
+    ];
+
     /** GET /api/safety-checks 列表（筛选：类别多选 / 楼层 / 检查结果 / 整改状态 / 日期） */
     public function index(Request $request): JsonResponse
     {
@@ -88,6 +97,8 @@ class SafetyCheckController extends Controller
             'results' => CheckResult::options(),
             'event_categories' => EmergencyCategory::options(),
             'fire_items' => self::FIRE_ITEMS,
+            'hygiene_items' => self::HYGIENE_ITEMS,
+            'hygiene_grades' => SafetyCheck::HYGIENE_GRADES,
             'rooms' => $rooms->map(fn ($r) => [
                 'id' => $r->id,
                 'room_no' => $r->room_no,
@@ -220,12 +231,13 @@ class SafetyCheckController extends Controller
                     implode('、', $c->inspectorNames()),
                     $c->remark,
                     $c->rectify_measure,
+                    $c->hygieneGradeLabel() ?? '—',
                     $c->rectifyLabel(),
                 ];
             })->all();
 
         $roomNo = $request->input('room_no') ?: '房间';
-        $headers = ['检查日期', '检查人员', '隐患问题描述', '采取措施', '状态'];
+        $headers = ['检查日期', '检查人员', '隐患问题描述', '采取措施', '房间卫生等级', '状态'];
 
         return $this->xlsxDownload($roomNo.'历史检查', $headers, $rows);
     }
@@ -414,6 +426,8 @@ class SafetyCheckController extends Controller
                 'trash_at_door' => ['nullable', 'boolean'],
                 'smoke_blocked' => ['nullable', 'boolean'],
                 'rectify_measure' => ['nullable', 'string', 'max:1000'],
+                'hygiene_items' => ['nullable', 'array'],
+                'hygiene_items.*' => ['nullable', 'in:'.implode(',', array_keys(SafetyCheck::HYGIENE_GRADES))],
                 'images' => ['nullable', 'array'],
                 'images.*' => ['string', 'max:120'],
             ];
@@ -459,13 +473,15 @@ class SafetyCheckController extends Controller
             if (($data['result'] ?? '') === 'normal') {
                 $data['rectify'] = null;
             }
+            // 房间卫生综合等级按 5 项分值求平均后四舍五入派生，选填
+            $data['hygiene_grade'] = SafetyCheck::computeHygieneGrade($data['hygiene_items'] ?? null);
             $nulls = [
                 'event_desc', 'event_time', 'place', 'person', 'process', 'event_category',
                 'scope_range', 'location', 'content', 'summary',
             ];
         } else {
             $nulls = [
-                'room_id', 'external_inspector', 'rectify', 'rectify_measure', 'other_appliance',
+                'room_id', 'external_inspector', 'rectify', 'rectify_measure', 'hygiene_items', 'hygiene_grade', 'other_appliance',
                 'private_wiring', 'strip_overload', 'high_wattage', 'power_off', 'trash_at_door', 'smoke_blocked',
                 'scope_range', 'location', 'content', 'result', 'summary', 'inspector_ids',
             ];
@@ -508,6 +524,9 @@ class SafetyCheckController extends Controller
             'rectify' => $c->rectify,
             'rectify_label' => $c->rectifyLabel(),
             'rectify_measure' => $c->rectify_measure,
+            'hygiene_items' => $c->hygiene_items ?? [],
+            'hygiene_grade' => $c->hygiene_grade,
+            'hygiene_grade_label' => $c->hygieneGradeLabel(),
             'high_wattage' => $c->high_wattage,
             'other_appliance' => $c->other_appliance,
             'external_inspector' => $c->external_inspector,

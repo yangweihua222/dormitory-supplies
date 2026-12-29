@@ -35,7 +35,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref, computed } from 'vue';
+import { onMounted, ref, computed, onActivated} from 'vue';
 import { ElMessage } from 'element-plus';
 import { scheduleApi } from '../api/schedule';
 import QtIcon from '../components/QtIcon.vue';
@@ -85,6 +85,13 @@ async function load() {
 }
 
 onMounted(() => load());
+
+// keep-alive 缓存页再次激活时静默刷新数据（首次挂载由 onMounted 加载，跳过避免重复请求）
+let _qtActivated = false;
+onActivated(() => {
+    if (!_qtActivated) { _qtActivated = true; return; }
+    load();
+});
 </script>
 
 <style scoped>

@@ -77,7 +77,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { onMounted, reactive, ref, onActivated} from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { leaveBalanceApi } from '../api/leaveBalance';
 import http from '../api';
@@ -198,5 +198,12 @@ onMounted(async () => {
     } catch (e) {
         // 人员选项加载失败不影响列表
     }
+});
+
+// keep-alive 缓存页再次激活时静默刷新数据（首次挂载由 onMounted 加载，跳过避免重复请求）
+let _qtActivated = false;
+onActivated(() => {
+    if (!_qtActivated) { _qtActivated = true; return; }
+    load();
 });
 </script>

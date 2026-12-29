@@ -126,7 +126,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, onActivated} from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import http from '../api';
 import { useAuthStore } from '../stores/auth';
@@ -312,6 +312,13 @@ onMounted(async () => {
     if (menuRes?.data) {
         allMenuMap.value = Object.fromEntries(menuRes.data.map((m) => [m.key, m]));
     }
+});
+
+// keep-alive 缓存页再次激活时静默刷新数据（首次挂载由 onMounted 加载，跳过避免重复请求）
+let _qtActivated = false;
+onActivated(() => {
+    if (!_qtActivated) { _qtActivated = true; return; }
+    load();
 });
 </script>
 

@@ -2,6 +2,8 @@
 
 use App\Enums\Identity;
 use App\Http\Controllers\Api\AccommodationController;
+use App\Http\Controllers\Api\AccommodationFlowController;
+use App\Http\Controllers\Api\AccommodationRequestController;
 use App\Http\Controllers\Api\AssessmentAppealController;
 use App\Http\Controllers\Api\AssessmentController;
 use App\Http\Controllers\Api\AttendanceController;
@@ -144,6 +146,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/rooms', [RoomController::class, 'store'])->middleware('menu:room');
     Route::put('/rooms/{room}', [RoomController::class, 'update'])->middleware('menu:room');
     Route::delete('/rooms/{room}', [RoomController::class, 'destroy'])->middleware('menu:room');
+    // 调宿历史（房源管理入口，只读住宿流水中 transfer 记录）
+    Route::get('/accommodation-flows/transfers', [AccommodationFlowController::class, 'transfers'])->middleware('menu:room');
+    Route::get('/accommodation-flows/transfers/export', [AccommodationFlowController::class, 'transfersExport'])->middleware('menu:room');
 
     // 住宿管理（需勾选「住宿管理」菜单权限；需求 §5.2）
     Route::get('/accommodations', [AccommodationController::class, 'index'])->middleware('menu:accommodation');
@@ -160,6 +165,18 @@ Route::middleware('auth')->group(function () {
     Route::post('/accommodations/{accommodation}/transfer', [AccommodationController::class, 'transfer'])->middleware('menu:accommodation');
     Route::post('/accommodations/{accommodation}/checkout', [AccommodationController::class, 'checkout'])->middleware('menu:accommodation');
     Route::post('/accommodations/{accommodation}/handover', [AccommodationController::class, 'handover'])->middleware('menu:accommodation');
+
+    // 住宿两段式预操作单（房源管理创建、住宿办理执行；两页共用，登录即可访问）
+    Route::get('/accommodation-requests', [AccommodationRequestController::class, 'index']);
+    Route::get('/accommodation-requests/export', [AccommodationRequestController::class, 'export']);
+    Route::get('/accommodation-requests/template', [AccommodationRequestController::class, 'importTemplate']);
+    Route::post('/accommodation-requests/import', [AccommodationRequestController::class, 'import']);
+    Route::get('/accommodation-requests/checkout-template', [AccommodationRequestController::class, 'checkoutTemplate']);
+    Route::post('/accommodation-requests/import-checkout/preview', [AccommodationRequestController::class, 'previewCheckout']);
+    Route::post('/accommodation-requests/import-checkout', [AccommodationRequestController::class, 'importCheckout']);
+    Route::get('/accommodation-requests/search', [AccommodationRequestController::class, 'search']);
+    Route::post('/accommodation-requests', [AccommodationRequestController::class, 'store']);
+    Route::post('/accommodation-requests/{accommodation_request}/process', [AccommodationRequestController::class, 'process']);
 
     // 房卡管理（需勾选「房卡管理」菜单权限；需求 §5.3）
     Route::get('/room-cards', [RoomCardController::class, 'index'])->middleware('menu:card');
@@ -198,11 +215,16 @@ Route::middleware('auth')->group(function () {
     Route::put('/env-cleanings/{envCleaning}', [EnvCleaningController::class, 'update'])->middleware('menu:environment');
     Route::delete('/env-cleanings/{envCleaning}', [EnvCleaningController::class, 'destroy'])->middleware('menu:environment');
 
-    // 房间保洁（需勾选「房间保洁」菜单权限；独立表，保洁时间自动取系统时间）
+    // 房间保洁（需勾选「房间保洁」菜单权限；网图拍照完成即保洁做完）
     Route::get('/room-cleanings', [RoomCleaningController::class, 'index'])->middleware('menu:room-cleaning');
     Route::get('/room-cleanings/options', [RoomCleaningController::class, 'options']);
     Route::get('/room-cleanings/export', [RoomCleaningController::class, 'export'])->middleware('menu:room-cleaning');
+    Route::get('/room-cleanings/grid', [RoomCleaningController::class, 'grid'])->middleware('menu:room-cleaning');
+    Route::post('/room-cleanings/photo', [RoomCleaningController::class, 'photo'])->middleware('menu:room-cleaning');
+    Route::post('/room-cleanings/upload', [RoomCleaningController::class, 'upload'])->middleware('menu:room-cleaning');
+    Route::get('/room-cleanings/image', [RoomCleaningController::class, 'image'])->middleware('menu:room-cleaning');
     Route::post('/room-cleanings', [RoomCleaningController::class, 'store'])->middleware('menu:room-cleaning');
+    Route::get('/room-cleanings/{roomCleaning}/photos', [RoomCleaningController::class, 'photos'])->middleware('menu:room-cleaning');
     Route::put('/room-cleanings/{roomCleaning}', [RoomCleaningController::class, 'update'])->middleware('menu:room-cleaning');
     Route::delete('/room-cleanings/{roomCleaning}', [RoomCleaningController::class, 'destroy'])->middleware('menu:room-cleaning');
 

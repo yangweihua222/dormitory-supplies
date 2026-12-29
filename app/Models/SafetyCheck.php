@@ -31,10 +31,26 @@ class SafetyCheck extends Model
         self::RECTIFY_PENDING => '未整改',
     ];
 
+    /** 房间卫生评分等级（由低到高） */
+    public const HYGIENE_GRADES = [
+        'fail' => '不合格',
+        'pass' => '合格',
+        'good' => '良好',
+        'excellent' => '优秀',
+    ];
+
+    /** 各等级对应分值，用于求平均 */
+    public const HYGIENE_SCORES = [
+        'fail' => 1,
+        'pass' => 2,
+        'good' => 3,
+        'excellent' => 4,
+    ];
+
     protected $fillable = [
         'category', 'check_date', 'room_id',
         'private_wiring', 'strip_overload', 'high_wattage', 'other_appliance', 'power_off', 'trash_at_door', 'smoke_blocked',
-        'rectify', 'rectify_measure', 'external_inspector',
+        'rectify', 'rectify_measure', 'hygiene_items', 'hygiene_grade', 'external_inspector',
         'result', 'remark', 'inspector_ids', 'images',
         'event_desc', 'event_time', 'place', 'person', 'process', 'images',
         'event_category', 'created_by',
@@ -50,6 +66,7 @@ class SafetyCheck extends Model
             'event_time' => 'datetime',
             'inspector_ids' => 'array',
             'images' => 'array',
+            'hygiene_items' => 'array',
             'private_wiring' => 'boolean',
             'strip_overload' => 'boolean',
             'high_wattage' => 'boolean',
@@ -74,6 +91,32 @@ class SafetyCheck extends Model
     public function rectifyLabel(): ?string
     {
         return $this->rectify ? (self::RECTIFY_LABELS[$this->rectify] ?? $this->rectify) : null;
+    }
+
+    /** 房间卫生综合等级中文标签 */
+    public function hygieneGradeLabel(): ?string
+    {
+        return $this->hygiene_grade ? (self::HYGIENE_GRADES[$this->hygiene_grade] ?? $this->hygiene_grade) : null;
+    }
+
+    /** 算平均：已评分项按 1/2/3/4 计分求平均，四舍五入回档；无有效评分返回 null */
+    public static function computeHygieneGrade(?array $items): ?string
+    {
+        $scores = [];
+        foreach ((array) $items as $value) {
+            if (is_string($value) && isset(self::HYGIENE_SCORES[$value])) {
+                $scores[] = self::HYGIENE_SCORES[$value];
+            }
+        }
+        if (! $scores) {
+            return null;
+        }
+
+        $avg = array_sum($scores) / count($scores);
+        $rounded = (int) round($avg);
+        $grade = array_search($rounded, self::HYGIENE_SCORES, true);
+
+        return $grade === false ? null : $grade;
     }
 
     /** 检查人员姓名列表（按传入顺序） */
