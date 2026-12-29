@@ -243,12 +243,12 @@ const query = reactive({ month: dayjs().format('YYYY-MM'), user_id: '', shift_id
 const calendarDays = computed(() => {
     if (!query.month) return [];
     const daysInMonth = dayjs(`${query.month}-01`).daysInMonth();
-    const map = new Map((days.value || []).map((d) => [d.date, d.cells]));
+    const map = new Map((days.value || []).map((d) => [d.date, d]));
     const result = [];
     for (let d = 1; d <= daysInMonth; d++) {
         const dateStr = `${query.month}-${String(d).padStart(2, '0')}`;
-        const raw = map.get(dateStr) || [];
-        const cells = raw.filter((c) =>
+        const raw = map.get(dateStr) || {};
+        const cells = (raw.cells || []).filter((c) =>
             (!query.user_id || c.user_id === query.user_id) &&
             (!query.shift_id || c.shift_id === query.shift_id)
         );
@@ -262,7 +262,7 @@ const calendarDays = computed(() => {
             isToday,
             isPast: dayjs(dateStr).isBefore(dayjs(), 'day'),
             isSelected: isToday, // 当前日期默认选中
-            holiday: d.holiday || null, // 所属假期（仅日历标注，不过滤手动排班）
+            holiday: raw.holiday || null, // 所属假期（仅日历标注，不过滤手动排班）
             cells,
         });
     }
