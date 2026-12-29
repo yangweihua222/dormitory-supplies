@@ -1,13 +1,5 @@
 <template>
   <div class="qt-page" v-loading="gridLoading">
-    <!-- 顶部统计 -->
-    <div class="rg-stats">
-      <div class="rg-stat"><div class="rg-stat-n">{{ gridLoading ? '—' : gridStats.total }}</div><div class="rg-stat-l">房间总数</div></div>
-      <div class="rg-stat s-full"><div class="rg-stat-n">{{ gridLoading ? '—' : gridStats.full }}</div><div class="rg-stat-l">已住满</div></div>
-      <div class="rg-stat s-partial"><div class="rg-stat-n">{{ gridLoading ? '—' : gridStats.partial }}</div><div class="rg-stat-l">未住满</div></div>
-      <div class="rg-stat s-empty"><div class="rg-stat-n">{{ gridLoading ? '—' : gridStats.empty }}</div><div class="rg-stat-l">空房</div></div>
-    </div>
-
     <!-- 筛选条 -->
     <div class="qt-filter-bar">
       <div class="qt-filter">
@@ -63,7 +55,6 @@ const roomDetail = ref();
 
 const gq = reactive({ floor: null, room_no: '' });
 const gridFloors = ref([]);
-const gridStats = reactive({ total: 0, full: 0, partial: 0, empty: 0 });
 const gridLoading = ref(true);
 const floors = ref([]);
 
@@ -75,7 +66,6 @@ const loadGrid = async () => {
     if (gq.room_no) params.room_no = gq.room_no;
     const res = await http.get('/room-safety/grid', { params });
     gridFloors.value = res.data?.floors || [];
-    Object.assign(gridStats, res.data?.stats || {});
     floors.value = [...new Set((res.data?.rooms || []).map((r) => r.floor).filter((f) => f != null))].sort((a, b) => a - b);
   } finally {
     gridLoading.value = false;
@@ -97,11 +87,6 @@ onActivated(() => {
 </script>
 
 <style scoped>
-.rg-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
-.rg-stat{background:#fff;border:1px solid var(--line,#ebeef5);border-radius:8px;padding:14px 18px;text-align:center}
-.rg-stat-n{font-size:22px;font-weight:700;color:var(--text-primary,#303133)}
-.rg-stat-l{font-size:12px;color:var(--text-muted);margin-top:4px}
-.rg-stat.s-full .rg-stat-n{color:#e6a23c}.rg-stat.s-partial .rg-stat-n{color:#67c23a}.rg-stat.s-empty .rg-stat-n{color:#909399}
 .rg-legend{display:flex;gap:12px;margin-left:auto;align-items:center}
 .rg-legend>span{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-muted)}
 .rg-dot{width:11px;height:11px;border-radius:3px;display:inline-block}
@@ -126,5 +111,5 @@ onActivated(() => {
 .rg-room.rg-full{background:#fdf6ec;border-color:#f5dab1}.rg-room.rg-full .rg-room-no,.rg-room.rg-full .rg-room-occ{color:#e6a23c}.rg-room.rg-full .rg-bar i{background:#e6a23c}
 .rg-room.rg-partial{background:#f0f9eb;border-color:#c2e7b0}.rg-room.rg-partial .rg-room-no,.rg-room.rg-partial .rg-room-occ{color:#67c23a}.rg-room.rg-partial .rg-bar i{background:#67c23a}
 .rg-room.rg-empty .rg-room-no{color:var(--text-primary,#303133)}.rg-room.rg-empty .rg-room-occ{color:#909399}
-@media(max-width:1000px){.rg-stats{grid-template-columns:repeat(2,1fr)}.rg-legend{margin-left:0}}
+@media(max-width:1000px){.rg-legend{margin-left:0}}
 </style>
