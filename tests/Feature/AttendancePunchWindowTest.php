@@ -209,6 +209,49 @@ class AttendancePunchWindowTest extends TestCase
             ->assertJsonPath('data.qualified_check_out_start_ts', Carbon::parse('2026-09-20 16:30:00')->getTimestamp());
     }
 
+    // ---------- 考勤统计列表：打卡合格时间 + 合格/不合格 ----------
+
+    public function test_list_returns_qualified_time_and_qualified_status(): void
+    {
+        [$user, $shift] = $this->prepare('2026-09-20 08:10:00');
+        $this->grantMenus($user, 'attendance');
+        $this->signIn($user)->assertOk();
+        Carbon::setTestNow('2026-09-20 16:50:00');
+        $this->signOut($user)->assertOk();
+
+        $this->actingAs($user)->getJson('/api/attendance?start_date=2026-09-20&end_date=2026-09-20')
+            ->assertOk()
+            ->assertJsonPath('data.list.0.qualified_time', '上班 08:15 前 / 下班 16:45 后')
+            ->assertJsonPath('data.list.0.is_qualified', true)
+            ->assertJsonPath('data.list.0.qualified_label', '合格');
+
+        // 次日 08:20 签到：超出 08:15 合格截止 → 迟到 20 分，不合格
+        Carbon::setTestNow('2026-09-21 08:20:00');
+        Schedule::factory()->create([
+            'user_id' => $user->id, 'shift_id' => $shift->id, 'date' => '2026-09-21',
+        ]);
+        $this->signIn($user)->assertOk()->assertJsonPath('data.late_minutes', 20);
+
+        $this->actingAs($user)->getJson('/api/attendance?start_date=2026-09-21&end_date=2026-09-21')
+            ->assertOk()
+            ->assertJsonPath('data.list.0.qualified_time', '上班 08:15 前 / 下班 16:45 后')
+            ->assertJsonPath('data.list.0.is_qualified', false)
+            ->assertJsonPath('data.list.0.qualified_label', '不合格');
+    }
+
+    /** 跨天班次的下班合格起点标注「次日」 */
+    public function test_qualified_time_marks_next_day_for_cross_day_shift(): void
+    {
+        [$user] = $this->prepare('2026-09-20 22:00:00', in: '22:00:00', out: '08:00:00');
+        $this->grantMenus($user, 'attendance');
+
+        $this->actingAs($user)->getJson('/api/attendance?start_date=2026-09-20&end_date=2026-09-20')
+            ->assertOk()
+            ->assertJsonPath('data.list.0.qualified_time', '上班 22:15 前 / 下班 次日07:45 后')
+            ->assertJsonPath('data.list.0.is_qualified', null)
+            ->assertJsonPath('data.list.0.qualified_label', '未签到');
+    }
+
     // ---------- 班次字段默认值 ----------
 
     public function test_shift_defaults_15_minutes(): void

@@ -10,10 +10,8 @@
       <div class="qt-filter">
         <span class="qt-filter-label">状态</span>
         <el-select v-model="query.status" placeholder="全部" clearable style="width:120px">
-          <el-option label="正常" value="normal" />
-          <el-option label="迟到" value="late" />
-          <el-option label="早退" value="early" />
-          <el-option label="迟到+早退" value="late_early" />
+          <el-option label="合格" value="qualified" />
+          <el-option label="不合格" value="unqualified" />
           <el-option label="缺卡" value="absent" />
           <el-option label="请假" value="leave" />
           <el-option label="未签到" value="pending" />
@@ -44,11 +42,16 @@
         <el-table-column prop="shift_name" label="班次名称" min-width="130" />
         <el-table-column prop="check_in_at" label="签到时间" min-width="150" />
         <el-table-column prop="check_out_at" label="签退时间" min-width="150" />
+        <el-table-column label="打卡合格时间" min-width="220">
+          <template #default="{ row }">
+            <span class="qt-muted">{{ row.qualified_time || '—' }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="状态" min-width="200">
           <template #default="{ row }">
             <span v-if="row.late_minutes > 0" class="qt-tag qt-tag-warning" style="margin-right:6px;">迟到 {{ row.late_minutes }} 分钟</span>
             <span v-if="row.early_leave_minutes > 0" class="qt-tag qt-tag-warning" style="margin-right:6px;">早退 {{ row.early_leave_minutes }} 分钟</span>
-            <el-tag :type="statusTagType(row.status)" disable-transitions>{{ row.status_label }}</el-tag>
+            <el-tag :type="qualifiedTagType(row)" disable-transitions>{{ row.qualified_label }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="补卡" min-width="120">
@@ -187,6 +190,9 @@ const query = reactive({
 
 const filteredRows = computed(() => {
     if (!query.status) return rows.value;
+    if (query.status === 'qualified') return rows.value.filter((r) => r.is_qualified === true);
+    if (query.status === 'unqualified') return rows.value.filter((r) => r.is_qualified === false);
+
     return rows.value.filter((r) => r.status === query.status);
 });
 
@@ -234,6 +240,13 @@ function statusTagType(status) {
         pending: '',
         not_out: 'warning',
     }[status] || '';
+}
+
+function qualifiedTagType(row) {
+    if (row.is_qualified === true) return 'success';
+    if (row.is_qualified === false) return 'danger';
+
+    return statusTagType(row.status);
 }
 
 async function handleExport() {

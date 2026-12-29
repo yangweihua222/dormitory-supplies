@@ -724,6 +724,11 @@ class AttendanceController extends Controller
             'returned_keys' => (int) ($schedule->returned_keys ?? 0),
             'status' => $status,
             'status_label' => $this->statusLabel($status),
+            'qualified_time' => $this->qualifiedTimeRange($schedule),
+            'is_qualified' => $this->qualificationOf($status),
+            'qualified_label' => $this->qualificationOf($status) === null
+                ? $this->statusLabel($status)
+                : ($this->qualificationOf($status) ? '合格' : '不合格'),
             'is_confirmed' => (bool) ($schedule->is_confirmed ?? false),
             'remark' => $schedule->remark,
             'makeup_id' => $schedule->makeup_id,
@@ -781,6 +786,38 @@ class AttendanceController extends Controller
         }
 
         return 'normal';
+    }
+
+    /**
+     * 该排班对应的打卡合格时间区间文案：上班合格截止前 / 下班合格起点后。
+     * 跨天班次的下班合格起点标注「次日」，文案随班次宽限动态计算。
+     */
+    private function qualifiedTimeRange(Schedule $schedule): ?string
+    {
+        $shift = $schedule->shift;
+        if (! $shift || ! $shift->check_in_time || ! $shift->check_out_time) {
+            return null;
+        }
+
+        $planCheckInAt = $schedule->date->copy()->setTimeFrom($shift->check_in_time);
+        $inEnd = $this->qualifiedCheckInEnd($planCheckInAt, $shift);
+        $outStart = $this->qualifiedCheckOutStart($this->planCheckOutAt($schedule->date, $shift), $shift);
+        $crossDay = $shift->check_out_time->format('H:i:s') <= $shift->check_in_time->format('H:i:s');
+
+        return '上班 '.$inEnd->format('H:i').' 前 / 下班 '.($crossDay ? '次日' : '').$outStart->format('H:i').' 后';
+    }
+
+    /**
+     * 打卡是否合格：正常=合格；迟到/早退/迟到+早退/缺卡=不合格；
+     * 请假/未签到/未签退尚未形成判定，返回 null（前端沿用原状态文案）。
+     */
+    private function qualificationOf(string $status): ?bool
+    {
+        return match ($status) {
+            'normal' => true,
+            'late', 'early', 'late_early', 'absent' => false,
+            default => null,
+        };
     }
 
     private function formatTime($value): ?string
