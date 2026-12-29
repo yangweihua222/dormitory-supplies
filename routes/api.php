@@ -355,11 +355,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/me/summaries/{id}/download', [SummaryController::class, 'download']);
     Route::get('/me/summaries/{id}/preview', [SummaryController::class, 'preview']);
 
-    // 公告通知：阅读与管理（含发布）统一用 menu:notice，超管恒可
-    Route::get('/notices', [NoticeController::class, 'index'])->middleware('menu:notice');
-    Route::post('/notices/read-all', [NoticeController::class, 'readAll'])->middleware('menu:notice');
-    Route::get('/notices/{id}', [NoticeController::class, 'show'])->middleware('menu:notice');
-    Route::post('/notices/{id}/read', [NoticeController::class, 'read'])->middleware('menu:notice');
+    // 公告通知：查看公告全员可用（仅已发布），menu:notice 只控制菜单可见性与发布/管理操作
+    Route::get('/notices', [NoticeController::class, 'index']);
+    Route::post('/notices/read-all', [NoticeController::class, 'readAll']);
+    Route::get('/notices/{id}', [NoticeController::class, 'show']);
+    Route::post('/notices/{id}/read', [NoticeController::class, 'read']);
     Route::post('/notices', [NoticeController::class, 'store'])->middleware('menu:notice');
     Route::put('/notices/{id}', [NoticeController::class, 'update'])->middleware('menu:notice');
     Route::delete('/notices/{id}', [NoticeController::class, 'destroy'])->middleware('menu:notice');

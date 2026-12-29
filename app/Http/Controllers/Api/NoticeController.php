@@ -13,8 +13,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * 公告通知：
- * 列表/详情/已读及新增/编辑/删除/发布/撤回统一使用 menu:notice；超管恒可（hasMenu 内置放行）。
- * 普通用户只能看到 published；管理者可看全部状态。
+ * 查看公告（列表/详情/已读/全部已读）全员可用，不判断菜单权限；
+ * menu:notice 控制侧边栏菜单可见性，以及新增/编辑/删除/发布/撤回/置顶等管理操作（超管恒可）。
+ * 无 notice 菜单权限者只能看到 published；管理者可看全部状态。
  */
 class NoticeController extends Controller
 {
