@@ -47,7 +47,7 @@ class WorkloadStatisticsTest extends TestCase
         $this->assertSame(['followed' => 0, 'completed' => 1], $this->metrics($response->json('data.work.modules'))['repair']);
     }
 
-    public function test_repair_todo_goes_to_leader_and_current_follower_only(): void
+    public function test_repair_todo_goes_to_current_follower_only(): void
     {
         $admin = $this->adminUser();
         $leader = User::factory()->repairFollower()->create(['identity' => \App\Enums\Identity::Supervisor->value]);
@@ -62,10 +62,11 @@ class WorkloadStatisticsTest extends TestCase
         ];
         $id = $this->actingAs($admin)->postJson('/api/repairs', $payload)->json('data.id');
         $todo = \App\Models\Todo::where('source_type', \App\Models\Repair::class)->where('source_id', $id)->firstOrFail();
-        $this->assertEqualsCanonicalizing([$leader->id, $oldFollower->id], $todo->assignees()->pluck('user_id')->all());
+        $this->assertEqualsCanonicalizing([$oldFollower->id], $todo->assignees()->pluck('user_id')->all());
+        $this->assertNotContains($leader->id, $todo->assignees()->pluck('user_id')->all());
 
         $this->actingAs($admin)->putJson("/api/repairs/{$id}", array_merge($payload, ['follower_id' => $newFollower->id]))->assertOk();
-        $this->assertEqualsCanonicalizing([$leader->id, $newFollower->id], $todo->fresh()->assignees()->pluck('user_id')->all());
+        $this->assertEqualsCanonicalizing([$newFollower->id], $todo->fresh()->assignees()->pluck('user_id')->all());
     }
 
     public function test_all_workload_metrics_use_creator_action_and_creation_boundaries(): void

@@ -97,12 +97,6 @@ class User extends Authenticatable
     }
 
     /**
-     * 默认跟修人 / 维修待办固定接收人名单（需求 §6）。
-     * 仅用于默认预填跟修人与待办通知，不再作为「维修情况」字段的权限依据。
-     */
-    public const REPAIR_FOLLOWERS = ['徐长东'];
-
-    /**
      * 能否修改某条报修的「维修情况」：管理员（任意单）或该条报修的跟修人本人。
      * 按单判定，不按账号名单判定。
      */
@@ -122,31 +116,16 @@ class User extends Authenticatable
             && (int) $followerId === (int) $this->id;
     }
 
-    /**
-     * 维修待办的固定接收人（需求 §6）：维修负责人 + 全部管理员。
-     * 与报修单上所选的「跟修人」无关——跟修人只作记录/分工用，不承担待办。
-     */
-    public static function repairTodoRecipients()
-    {
-        return static::query()
-            ->withoutBuiltin()
-            ->where(function ($q) {
-                $q->whereIn('username', self::REPAIR_FOLLOWERS)
-                    ->orWhere('identity', Identity::Admin->value);
-            })
-            ->pluck('id');
-    }
-
-    /** 维修待办接收人：徐长东 + 当前跟修人；跟修人就是徐长东时去重。 */
+    /** 维修待办接收人：所选跟修人本人（排除内置系统账号），不固定派给任何人。 */
     public static function repairTodoRecipientsForFollower(?int $followerId)
     {
+        if (! $followerId) {
+            return collect();
+        }
+
         return static::query()->withoutBuiltin()
-            ->where(function ($q) use ($followerId) {
-                $q->whereIn('username', self::REPAIR_FOLLOWERS);
-                if ($followerId) {
-                    $q->orWhere('id', $followerId);
-                }
-            })->pluck('id');
+            ->whereKey($followerId)
+            ->pluck('id');
     }
 
 }

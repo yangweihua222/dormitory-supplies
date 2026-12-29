@@ -78,13 +78,6 @@ class RepairController extends Controller
                 ->get(['id', 'username'])
                 ->map(fn ($u) => ['id' => $u->id, 'name' => $u->username])
                 ->all(),
-            // 维修待办固定通知徐长东，另加当前跟修人
-            'repair_recipients' => User::whereIn('id', User::repairTodoRecipientsForFollower(null)->all())
-                ->orderBy('username')
-                ->pluck('username')
-                ->all(),
-            // 「跟修人」默认值：维修负责人（需求 §6 / 原型 forms.js L637）
-            'default_follower_id' => User::whereIn('username', User::REPAIR_FOLLOWERS)->value('id'),
             // 字段级权限按单判定：前端用 is_admin + 当前行 follower_id 与本人 id 比较
             'can_edit_repair_status' => $user->isAdmin(),
         ]);
@@ -115,7 +108,7 @@ class RepairController extends Controller
             return $repair;
         });
 
-        return $this->ok($this->toRow($repair->refresh()), $repair->follower_id ? '已添加，已通知维修负责人' : '已添加');
+        return $this->ok($this->toRow($repair->refresh()), $repair->follower_id ? '已添加，已通知跟修人' : '已添加');
     }
 
     /** PUT /api/repairs/{repair} 编辑 */
@@ -278,7 +271,7 @@ class RepairController extends Controller
      * - 有跟修人 → 没有待办则新建，已有则重设接收人
      * - 无跟修人 → 撤销尚未完成的待办
      *
-     * 接收人为「徐长东 + 当前跟修人」；跟修人为徐长东时去重，不再派给全部管理员。
+     * 接收人仅为当前所选「跟修人」本人；未选跟修人则不生成待办。
      */
     private function syncRepairTodo(Repair $repair, ?int $followerId, ?int $creatorId): void
     {
@@ -342,7 +335,7 @@ class RepairController extends Controller
             $todo->update($payload);
         }
 
-        // 重设接收人：徐长东 + 当前跟修人
+        // 重设接收人：仅当前跟修人
         TodoAssignee::where('todo_id', $todo->id)->delete();
         foreach (User::repairTodoRecipientsForFollower($followerId) as $userId) {
             TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $userId]);

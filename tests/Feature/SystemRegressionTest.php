@@ -403,6 +403,43 @@ class SystemRegressionTest extends TestCase
             ->assertOk()->assertJsonPath('code', 0);
     }
 
+    public function test_repair_todo_goes_only_to_selected_follower(): void
+    {
+        $admin = $this->adminUser();
+        $xu = User::factory()->create(['username' => '徐长东']);
+        $wang = User::factory()->create(['username' => '小王']);
+        $li = User::factory()->create(['username' => '小李']);
+
+        $base = [
+            'report_date' => '2026-12-29', 'location' => 'A栋301室', 'category' => 'water',
+            'sub_category' => '漏水', 'description' => '水管漏水', 'appoint_period' => 'am',
+            'is_agree_proxy' => false, 'contact' => '13800000000', 'is_reported_platform' => false,
+        ];
+        $id = $this->actingAs($admin)->postJson('/api/repairs', $base + ['follower_id' => $wang->id])
+            ->assertOk()->assertJsonPath('code', 0)->json('data.id');
+
+        $todo = \App\Models\Todo::where('source_type', \App\Models\Repair::class)
+            ->where('source_id', $id)->firstOrFail();
+        $assignees = $todo->assignees()->pluck('user_id')->all();
+        $this->assertSame([$wang->id], $assignees);
+        $this->assertNotContains($xu->id, $assignees);
+
+        // 改派跟修人：待办接收人跟着变
+        $this->actingAs($admin)->putJson("/api/repairs/{$id}", $base + ['follower_id' => $li->id])
+            ->assertOk()->assertJsonPath('code', 0);
+        $this->assertSame([$li->id], $todo->assignees()->pluck('user_id')->all());
+
+        // 取消跟修人：撤销未完成待办
+        $this->actingAs($admin)->putJson("/api/repairs/{$id}", $base + ['follower_id' => null])
+            ->assertOk()->assertJsonPath('code', 0);
+        $this->assertSoftDeleted('todos', ['id' => $todo->id]);
+
+        // options 不再提供固定通知名单与默认跟修人
+        $this->actingAs($admin)->getJson('/api/repairs/options')->assertOk()
+            ->assertJsonMissingPath('data.repair_recipients')
+            ->assertJsonMissingPath('data.default_follower_id');
+    }
+
     // ==================== 11. 入室安全检查 CRUD（房间维度 + 勾选项回显）====================
 
     public function test_room_safety_check_full_crud_and_checkbox_roundtrip(): void

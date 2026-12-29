@@ -185,17 +185,8 @@ const categories = ref([]);
 const subMap = ref({});
 const statuses = ref([]);
 const periods = ref([]);
-/** 跟修人下拉（全量用户，仅作分工记录） */
+/** 跟修人下拉（维修待办只派给所选跟修人本人） */
 const followers = ref([]);
-/** 维修待办固定通知徐长东，另加当前跟修人 */
-const recipients = ref([]);
-const recipientsText = computed(() => {
-    const follower = followers.value.find((item) => item.id === form.follower_id)?.name;
-    return Array.from(new Set([...recipients.value, follower].filter(Boolean))).join('、') || '维修负责人';
-});
-
-/** 「跟修人」默认值：维修负责人（需求 §6） */
-const defaultFollowerId = ref(null);
 /** 能否修改「维修情况」：管理员始终可改；其余人仅当表单当前跟修人是自己时可改（含把跟修人改成自己） */
 const canEditStatus = computed(() => {
     if (auth.isAdmin) return true;
@@ -265,7 +256,7 @@ function openCreate() {
         report_date: today(), location_type: '', room_no: '', category: categories.value[0]?.value || '',
         sub_category: '', description: '', repair_date: '', appoint_period: 'am',
         is_agree_proxy: true, contact: '', is_reported_platform: false,
-        follower_id: defaultFollowerId.value, repair_status: 'pending',
+        follower_id: null, repair_status: 'pending',
     });
     onCategoryChange();
     dialog.visible = true;
@@ -325,7 +316,8 @@ async function onSave() {
             ElMessage.success('已保存');
         } else {
             await repairApi.store(payload);
-            ElMessage.success(form.follower_id ? `已添加，已通知${recipientsText.value}` : '已添加');
+            const followerName = followers.value.find((item) => item.id === form.follower_id)?.name;
+            ElMessage.success(form.follower_id ? `已添加，已向${followerName || '跟修人'}发送待办` : '已添加');
         }
         dialog.visible = false;
         load(query.page);
@@ -381,8 +373,6 @@ onMounted(async () => {
     statuses.value = opt.data.statuses || [];
     periods.value = opt.data.periods || [];
     followers.value = opt.data.followers || [];
-    recipients.value = opt.data.repair_recipients || [];
-    defaultFollowerId.value = opt.data.default_follower_id ?? null;
     load();
 });
 

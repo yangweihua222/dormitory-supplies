@@ -172,10 +172,10 @@ class BuiltinAdminAccountTest extends TestCase
 
     public function test_builtin_excluded_from_repair_todo_recipients(): void
     {
-        $this->builtin();
+        $builtin = $this->builtin();
         $admin = $this->adminUser(); // 工号来自 factory，非 admin
-        $ids = User::repairTodoRecipients()->all();
-        $this->assertContains($admin->id, $ids);
-        $this->assertNotContains(User::where('employee_no', 'admin')->value('id'), $ids);
+        $ids = User::repairTodoRecipientsForFollower($admin->id)->all();
+        $this->assertSame([$admin->id], $ids);
+        $this->assertSame([], User::repairTodoRecipientsForFollower($builtin->id)->all());
     }
 }
