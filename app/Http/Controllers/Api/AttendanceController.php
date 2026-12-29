@@ -416,11 +416,11 @@ class AttendanceController extends Controller
             // 只补空缺的一端，已打卡的时间不覆盖
             if (! $att->check_in_at && $record->check_in_at) {
                 $att->check_in_at = $record->check_in_at;
-                $att->late_minutes = $this->lateMinutes($att->check_in_at, $att->plan_check_in_at);
+                $att->late_minutes = $this->lateMinutes($att->check_in_at, $att->plan_check_in_at, $schedule->shift);
             }
             if (! $att->check_out_at && $record->check_out_at) {
                 $att->check_out_at = $record->check_out_at;
-                $att->early_leave_minutes = $this->earlyMinutes($att->check_out_at, $att->plan_check_out_at);
+                $att->early_leave_minutes = $this->earlyMinutes($att->check_out_at, $att->plan_check_out_at, $schedule->shift);
             }
 
             $remark = trim(($att->remark ? $att->remark.'；' : '').'补卡（审批人：'.$user->username.'）');
@@ -461,11 +461,33 @@ class AttendanceController extends Controller
     }
 
     /**
-     * 迟到分钟数：实际晚于计划计正分钟，提前或准点为 0
+     * 上班合格截止：计划签到时间 + 宽限分钟数（check_in_early_minutes）。
+     * 打卡时间不设限，只有晚于该时刻才算迟到不合格。
      */
-    private function lateMinutes(Carbon $actual, ?Carbon $plan): int
+    private function qualifiedCheckInEnd(Carbon $planCheckIn, ?Shift $shift): Carbon
     {
-        if (! $plan || $actual->lessThanOrEqualTo($plan)) {
+        $grace = (int) ($shift?->check_in_early_minutes ?? 15);
+
+        return $planCheckIn->copy()->addMinutes($grace);
+    }
+
+    /**
+     * 下班合格起点：计划签退时间 - 宽限分钟数（check_out_late_minutes）。
+     * 跨天班次的计划签退已含次日，直接减即可；只有早于该时刻才算早退不合格。
+     */
+    private function qualifiedCheckOutStart(Carbon $planCheckOut, ?Shift $shift): Carbon
+    {
+        $grace = (int) ($shift?->check_out_late_minutes ?? 15);
+
+        return $planCheckOut->copy()->subMinutes($grace);
+    }
+
+    /**
+     * 迟到分钟数：晚于合格截止才算迟到；分钟数仍按计划签到时间起算。
+     */
+    private function lateMinutes(Carbon $actual, ?Carbon $plan, ?Shift $shift = null): int
+    {
+        if (! $plan || $actual->lessThanOrEqualTo($this->qualifiedCheckInEnd($plan, $shift))) {
             return 0;
         }
 
@@ -473,37 +495,15 @@ class AttendanceController extends Controller
     }
 
     /**
-     * 早退分钟数：实际早于计划计正分钟，准点或延后为 0
+     * 早退分钟数：早于合格起点才算早退；分钟数仍按计划签退时间起算。
      */
-    private function earlyMinutes(Carbon $actual, ?Carbon $plan): int
+    private function earlyMinutes(Carbon $actual, ?Carbon $plan, ?Shift $shift = null): int
     {
-        if (! $plan || $actual->greaterThanOrEqualTo($plan)) {
+        if (! $plan || $actual->greaterThanOrEqualTo($this->qualifiedCheckOutStart($plan, $shift))) {
             return 0;
         }
 
         return (int) ceil($actual->diffInMinutes($plan));
-    }
-
-    /**
-     * 签到窗口起点：计划签到时间 - 提前分钟数。
-     * 提前分钟数 = 0 表示不限制，起点回退到当天 00:00（实际不会早于此，等价于不限制）。
-     */
-    private function signInWindowStart(Carbon $planCheckIn, ?Shift $shift): Carbon
-    {
-        $early = (int) ($shift?->check_in_early_minutes ?? 15);
-
-        return $early > 0 ? $planCheckIn->copy()->subMinutes($early) : $planCheckIn->copy()->startOfDay();
-    }
-
-    /**
-     * 签退窗口终点：计划签退时间 + 延后分钟数（跨天班次的 planCheckOutAt 已含次日，直接加即可）。
-     * 延后分钟数 = 0 表示不限制（返回 null，由调用方跳过判断）。
-     */
-    private function signOutWindowEnd(Carbon $planCheckOut, ?Shift $shift): ?Carbon
-    {
-        $late = (int) ($shift?->check_out_late_minutes ?? 15);
-
-        return $late > 0 ? $planCheckOut->copy()->addMinutes($late) : null;
     }
 
     /**
@@ -543,23 +543,12 @@ class AttendanceController extends Controller
 
         $now = Carbon::now();
 
-        // 签到窗口：早于「计划签到 - 提前分钟数」不允许签到（需求：打卡时段限制）
-        $planCheckIn = $record->plan_check_in_at;
-        $windowStart = $this->signInWindowStart($planCheckIn, $schedule->shift);
-        if ($now->lessThan($windowStart)) {
-            return $this->fail(4008, '未到签到时间，最早可于 '.$windowStart->format('H:i').' 签到');
-        }
-
+        // 打卡时间不设限：任何时刻均可签到，是否合格在后台按「计划签到 + 宽限分钟数」判定
         $record->check_in_at = $now;
-
-        // 迟到计算
-        $lateMinutes = 0;
-        if ($now->greaterThan($planCheckIn)) {
-            $lateMinutes = (int) ceil($now->diffInMinutes($planCheckIn, false) * -1);
-            $lateMinutes = max(0, $lateMinutes);
-        }
-        $record->late_minutes = $lateMinutes;
+        $record->late_minutes = $this->lateMinutes($now, $record->plan_check_in_at, $schedule->shift);
         $record->save();
+
+        $lateMinutes = $record->late_minutes;
 
         return $this->ok([
             'check_in_at' => $now->format('H:i:s'),
@@ -614,26 +603,15 @@ class AttendanceController extends Controller
 
         $now = Carbon::now();
 
-        // 签退窗口：晚于「计划签退 + 延后分钟数」不允许签退（跨天班次计划签退已含次日）
-        $planCheckOut = $record->plan_check_out_at;
-        $windowEnd = $this->signOutWindowEnd($planCheckOut, $record->shift);
-        if ($windowEnd && $now->greaterThan($windowEnd)) {
-            return $this->fail(4009, '已超过签退时间，最晚可于 '.$windowEnd->format('m-d H:i').' 签退');
-        }
-
+        // 打卡时间不设限：任何时刻均可签退，是否合格在后台按「计划签退 - 宽限分钟数」判定
         $record->check_out_at = $now;
         $record->returned_cards = $request->input('returned_cards', 0);
         $record->returned_keys = $request->input('returned_keys', 0);
         $record->is_confirmed = true;
-
-        // 早退计算
-        $earlyMinutes = 0;
-        if ($now->lessThan($planCheckOut)) {
-            $earlyMinutes = (int) ceil($planCheckOut->diffInMinutes($now, false) * -1);
-            $earlyMinutes = max(0, $earlyMinutes);
-        }
-        $record->early_leave_minutes = $earlyMinutes;
+        $record->early_leave_minutes = $this->earlyMinutes($now, $record->plan_check_out_at, $record->shift);
         $record->save();
+
+        $earlyMinutes = $record->early_leave_minutes;
 
         return $this->ok([
             'check_out_at' => $now->format('H:i:s'),
@@ -682,15 +660,22 @@ class AttendanceController extends Controller
             $planOut = $planOut === null ? null : '次日'.$planOut;
         }
 
-        // 打卡窗口（绝对时间戳，供前端置灰/提示）；跨天班次的计划签退已含次日
-        $signInStartTs = null;
-        $signOutEndTs = null;
+        // 合格区间（仅用于前端提示，不拦截打卡）：上班合格截止 = 计划签到 + 宽限；下班合格起点 = 计划签退 - 宽限
+        $qualifiedInEnd = null;
+        $qualifiedOutStart = null;
         if ($schedule && $schedule->shift) {
             $planCheckInAt = $schedule->date->copy()->setTimeFrom($schedule->shift->check_in_time);
-            $signInStartTs = $this->signInWindowStart($planCheckInAt, $schedule->shift)->getTimestamp();
-            $planCheckOutAt = $this->planCheckOutAt($schedule->date, $schedule->shift);
-            $windowEnd = $this->signOutWindowEnd($planCheckOutAt, $schedule->shift);
-            $signOutEndTs = $windowEnd?->getTimestamp();
+            $qualifiedInEnd = $this->qualifiedCheckInEnd($planCheckInAt, $schedule->shift);
+            $qualifiedOutStart = $this->qualifiedCheckOutStart(
+                $this->planCheckOutAt($schedule->date, $schedule->shift),
+                $schedule->shift
+            );
+        }
+        $qualifiedInText = $qualifiedInEnd?->format('H:i');
+        $qualifiedOutText = $qualifiedOutStart?->format('H:i');
+        if ($crossDayFallback) {
+            $qualifiedInText = $qualifiedInText === null ? null : '昨日'.$qualifiedInText;
+            $qualifiedOutText = $qualifiedOutText === null ? null : '次日'.$qualifiedOutText;
         }
 
         return $this->ok([
@@ -706,8 +691,10 @@ class AttendanceController extends Controller
             'status' => $status,
             'check_in_early_minutes' => (int) ($schedule?->shift?->check_in_early_minutes ?? 15),
             'check_out_late_minutes' => (int) ($schedule?->shift?->check_out_late_minutes ?? 15),
-            'sign_in_start_ts' => $signInStartTs,
-            'sign_out_end_ts' => $signOutEndTs,
+            'qualified_check_in_end' => $qualifiedInText,
+            'qualified_check_out_start' => $qualifiedOutText,
+            'qualified_check_in_end_ts' => $qualifiedInEnd?->getTimestamp(),
+            'qualified_check_out_start_ts' => $qualifiedOutStart?->getTimestamp(),
         ]);
     }
 

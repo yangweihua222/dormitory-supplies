@@ -19,10 +19,10 @@
         <el-table-column prop="name" label="班次名称" min-width="160" />
         <el-table-column prop="check_in_time" label="签到时间" min-width="100" />
         <el-table-column prop="check_out_time" label="签退时间" min-width="100" />
-        <el-table-column label="签到提前" min-width="100">
+        <el-table-column label="上班宽限" min-width="100">
           <template #default="{ row }">{{ row.check_in_early_minutes }} 分钟</template>
         </el-table-column>
-        <el-table-column label="签退延后" min-width="100">
+        <el-table-column label="下班宽限" min-width="100">
           <template #default="{ row }">{{ row.check_out_late_minutes }} 分钟</template>
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" min-width="150" />
@@ -56,21 +56,21 @@
         <el-form-item label="签退时间" prop="check_out_time">
           <el-time-picker v-model="form.check_out_time" placeholder="选择签退时间" value-format="HH:mm:ss" format="HH:mm:ss" style="width:100%;" />
         </el-form-item>
-        <el-form-item label="签到提前" prop="check_in_early_minutes">
+        <el-form-item label="上班宽限" prop="check_in_early_minutes">
           <el-select v-model="form.check_in_early_minutes" filterable allow-create default-first-option
             placeholder="选择或输入分钟数" style="width:100%;"
             @change="(v) => normalizeMinute('check_in_early_minutes', v)">
             <el-option v-for="n in minuteOptionsWith(form.check_in_early_minutes)" :key="n" :label="minuteLabel(n)" :value="n" />
           </el-select>
-          <div class="qt-tip">签到时间前多少分钟内可打卡，0 表示不限制</div>
+          <div class="qt-tip">晚于计划签到多少分钟内仍算合格打卡；0 表示无宽限（打卡本身不限时）</div>
         </el-form-item>
-        <el-form-item label="签退延后" prop="check_out_late_minutes">
+        <el-form-item label="下班宽限" prop="check_out_late_minutes">
           <el-select v-model="form.check_out_late_minutes" filterable allow-create default-first-option
             placeholder="选择或输入分钟数" style="width:100%;"
             @change="(v) => normalizeMinute('check_out_late_minutes', v)">
             <el-option v-for="n in minuteOptionsWith(form.check_out_late_minutes)" :key="n" :label="minuteLabel(n)" :value="n" />
           </el-select>
-          <div class="qt-tip">签退时间后多少分钟内可打卡，0 表示不限制</div>
+          <div class="qt-tip">早于计划签退多少分钟内仍算合格打卡；0 表示无宽限（打卡本身不限时）</div>
         </el-form-item>
       </el-form>
       <template #footer>

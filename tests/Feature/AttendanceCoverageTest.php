@@ -184,10 +184,10 @@ class AttendanceCoverageTest extends TestCase
             'reason' => '替他人补卡',
         ])->assertOk()->assertJsonPath('code', 4012);
 
-        // 本人提交成功
+        // 本人提交成功（计划 09:00、宽限 15 分，09:20 超出合格区间 → 迟到 20 分）
         $this->actingAs($this->staff)->postJson('/api/attendance/makeup', [
             'schedule_id' => $schedule->id,
-            'check_in_at' => '2026-12-01 09:05:00',
+            'check_in_at' => '2026-12-01 09:20:00',
             'reason' => '忘打卡',
         ])->assertOk()->assertJsonPath('code', 0);
 
@@ -202,7 +202,7 @@ class AttendanceCoverageTest extends TestCase
         $this->actingAs($this->admin)
             ->postJson("/api/attendance/makeup/{$makeup->id}/decide", ['decision' => 'approve'])
             ->assertOk()->assertJsonPath('code', 0)
-            ->assertJsonPath('data.late_minutes', 5);
+            ->assertJsonPath('data.late_minutes', 20);
 
         // 重复审批被拒
         $this->actingAs($this->admin)

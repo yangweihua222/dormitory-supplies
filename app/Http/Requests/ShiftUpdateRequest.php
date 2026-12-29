@@ -34,12 +34,12 @@ class ShiftUpdateRequest extends FormRequest
             'check_in_time.date_format' => '签到时间格式错误',
             'check_out_time.required' => '请选择签退时间',
             'check_out_time.date_format' => '签退时间格式错误',
-            'check_in_early_minutes.integer' => '签到提前分钟数须为整数',
-            'check_in_early_minutes.min' => '签到提前分钟数不能小于 0',
-            'check_in_early_minutes.max' => '签到提前分钟数不能超过 480',
-            'check_out_late_minutes.integer' => '签退延后分钟数须为整数',
-            'check_out_late_minutes.min' => '签退延后分钟数不能小于 0',
-            'check_out_late_minutes.max' => '签退延后分钟数不能超过 480',
+            'check_in_early_minutes.integer' => '上班宽限分钟数须为整数',
+            'check_in_early_minutes.min' => '上班宽限分钟数不能小于 0',
+            'check_in_early_minutes.max' => '上班宽限分钟数不能超过 480',
+            'check_out_late_minutes.integer' => '下班宽限分钟数须为整数',
+            'check_out_late_minutes.min' => '下班宽限分钟数不能小于 0',
+            'check_out_late_minutes.max' => '下班宽限分钟数不能超过 480',
         ];
     }
 }

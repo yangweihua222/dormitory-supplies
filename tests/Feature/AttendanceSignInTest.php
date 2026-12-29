@@ -117,7 +117,7 @@ class AttendanceSignInTest extends TestCase
 
     public function test_normal_sign_in(): void
     {
-        // 提前 30 分钟签到：显式放宽窗口到 60 分钟（默认 15 分钟会拒绝），本用例只验证「未迟到」
+        // 提前 30 分钟签到：打卡不限时，本用例只验证「未迟到」
         [$user, $shift] = $this->prepare(now: '2026-09-20 07:30:00', shiftAttrs: ['check_in_early_minutes' => 60]);
         Schedule::factory()->create(['user_id' => $user->id, 'shift_id' => $shift->id]);
 
@@ -137,15 +137,15 @@ class AttendanceSignInTest extends TestCase
 
     public function test_late_sign_in_calculates_minutes(): void
     {
-        // 计划 08:00，实际 08:05 → 迟到 5 分钟
-        [$user, $shift] = $this->prepare(now: '2026-09-20 08:05:00');
+        // 计划 08:00、宽限 15 分（08:15 前合格），实际 08:20 → 迟到 20 分钟（按计划时间起算）
+        [$user, $shift] = $this->prepare(now: '2026-09-20 08:20:00');
         Schedule::factory()->create(['user_id' => $user->id, 'shift_id' => $shift->id]);
 
         $this->signIn($user)
             ->assertOk()
-            ->assertJsonPath('data.late_minutes', 5);
+            ->assertJsonPath('data.late_minutes', 20);
 
-        $this->assertDatabaseHas('attendance_records', ['late_minutes' => 5]);
+        $this->assertDatabaseHas('attendance_records', ['late_minutes' => 20]);
     }
 
     public function test_duplicate_sign_in_is_rejected(): void
@@ -248,7 +248,7 @@ class AttendanceSignInTest extends TestCase
             'check_in_time' => '22:00:00',
             'check_out_time' => '08:00:00',
             'type' => 'duty',
-            'check_in_early_minutes' => 60, // 21:30 提前 30 分钟，放宽窗口以便本用例专注跨天逻辑
+            'check_in_early_minutes' => 60, // 上班宽限 60 分钟（提前打卡本就不记迟到）
         ]);
         $shift = Shift::where('name', '值班')->first();
         Schedule::factory()->create(['user_id' => $user->id, 'shift_id' => $shift->id]);

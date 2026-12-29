@@ -70,7 +70,7 @@
           <span class="actual-item">实际签退：<b>{{ dashboard.sign_info?.check_out_at && dashboard.sign_info.check_out_at !== '—' ? dashboard.sign_info.check_out_at : '未签退' }}</b></span>
         </div>
 
-        <div v-if="signWindowTip" class="sign-window-tip">可打卡时段：{{ signWindowTip }}</div>
+        <div v-if="signWindowTip" class="sign-window-tip">合格区间：{{ signWindowTip }}（打卡不限时，超出记迟到/早退）</div>
         <div class="sign-actions">
           <el-button type="success" :disabled="!canSignIn" :plain="signStatus !== '未签到'"
             @click="onSignIn">
@@ -306,12 +306,10 @@ const weekSchedules = ref([]);
 const todayActivity = ref([]);
 const noticeVisible = ref(false);
 const currentNotice = ref({});
-const nowTs = ref(0);
 let timer = null;
 function updateTime() {
     const now = new Date();
     currentTime.value = now.toTimeString().slice(0, 8);
-    nowTs.value = Math.floor(now.getTime() / 1000);
 }
 
 const signStatus = computed(() => {
@@ -322,40 +320,25 @@ const signStatus = computed(() => {
     return '未签到';
 });
 
-/** 当前是否在签到窗口内（后端下发绝对时间戳，避免仅比时分的跨天误判） */
-const inSignInWindow = computed(() => {
-    const info = dashboard.value.sign_info || {};
-    if (info.sign_in_start_ts == null) return true; // 无排班/无班次：由 canSignIn 统一拦截
-    return nowTs.value >= info.sign_in_start_ts;
-});
-/** 当前是否在签退窗口内（终点为 null 表示不限制） */
-const inSignOutWindow = computed(() => {
-    const info = dashboard.value.sign_info || {};
-    if (info.sign_out_end_ts == null) return true;
-    return nowTs.value <= info.sign_out_end_ts;
-});
-
-/** 无排班 / 请假 / 窗口外状态下禁止签到 */
-const canSignIn = computed(() => signStatus.value === '未签到' && inSignInWindow.value);
-const canSignOut = computed(() => signStatus.value === '已签到' && inSignOutWindow.value);
+/** 打卡时间不设限：有排班且未请假、未签到即可签到；签退同理 */
+const canSignIn = computed(() => signStatus.value === '未签到');
+const canSignOut = computed(() => signStatus.value === '已签到');
 const signInLabel = computed(() => {
     const s = signStatus.value;
     if (s === '已签到') return '已签到';
     if (s === '请假') return '请假中';
     if (s === '今日无排班') return '今日无排班';
-    if (s === '未签到' && !inSignInWindow.value) return '未到签到时间';
     return '签到';
 });
 
-/** 可打卡时段提示文案 */
+/** 合格区间提示文案（后端按班次计划时间+宽限计算，仅提示不拦截） */
 const signWindowTip = computed(() => {
     const info = dashboard.value.sign_info || {};
     if (!info.shift_name || info.shift_name === '—') return '';
-    const early = info.check_in_early_minutes ?? 15;
-    const late = info.check_out_late_minutes ?? 15;
-    const inTips = early > 0 ? `签到：计划时间前 ${early} 分钟起` : '签到：不限时间';
-    const outTips = late > 0 ? `签退：计划时间后 ${late} 分钟内` : '签退：不限时间';
-    return `${inTips}；${outTips}`;
+    const inEnd = info.qualified_check_in_end;
+    const outStart = info.qualified_check_out_start;
+    if (!inEnd || !outStart) return '';
+    return `上班 ${inEnd} 之前、下班 ${outStart} 之后`;
 });
 
 const statusTagClass = computed(() => {
@@ -429,7 +412,7 @@ async function fetchToday() {
     }
 }
 
-/** 把 /attendance/today 的打卡窗口字段合并进 sign_info（纯同步，无竞态） */
+/** 把 /attendance/today 的合格区间字段合并进 sign_info（纯同步，无竞态） */
 function applySignInfo(d) {
     if (!d) return;
     let status = '未签到';
@@ -449,8 +432,8 @@ function applySignInfo(d) {
         status,
         check_in_early_minutes: d.check_in_early_minutes ?? 15,
         check_out_late_minutes: d.check_out_late_minutes ?? 15,
-        sign_in_start_ts: d.sign_in_start_ts ?? null,
-        sign_out_end_ts: d.sign_out_end_ts ?? null,
+        qualified_check_in_end: d.qualified_check_in_end ?? null,
+        qualified_check_out_start: d.qualified_check_out_start ?? null,
     };
 }
 

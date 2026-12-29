@@ -70,10 +70,10 @@ class AttendanceMultiDayTest extends TestCase
         $user = $this->staffUser();
         $normal = $this->makeShift('白班', '08:00:00', '18:00:00');
 
-        // 第一天：08:05 签到（迟到5）→ 18:00 签退
-        Carbon::setTestNow('2026-09-20 08:05:00');
+        // 第一天：08:20 签到（宽限 15 分内合格，超出后按计划 08:00 计迟到 20）→ 18:00 签退
+        Carbon::setTestNow('2026-09-20 08:20:00');
         $this->schedule($user, $normal, '2026-09-20');
-        $this->signIn($user)->assertOk()->assertJsonPath('data.late_minutes', 5);
+        $this->signIn($user)->assertOk()->assertJsonPath('data.late_minutes', 20);
         Carbon::setTestNow('2026-09-20 18:00:00');
         $this->signOut($user)->assertOk();
 
@@ -90,7 +90,7 @@ class AttendanceMultiDayTest extends TestCase
         $day2 = $this->recordOf('2026-09-21');
         $this->assertNotNull($day1->check_out_at);
         $this->assertNotNull($day2->check_out_at);
-        $this->assertEquals(5, $day1->late_minutes);
+        $this->assertEquals(20, $day1->late_minutes);
         $this->assertEquals(60, $day2->early_leave_minutes);
     }
 
@@ -220,9 +220,9 @@ class AttendanceMultiDayTest extends TestCase
             ->assertJsonPath('data.late_minutes', 150);
         $this->assertNotNull(AttendanceRecord::where('shift_id', $duty->id)->whereDate('date', '2026-09-20')->first());
 
-        // 07:45 夜班签退（早退 15）→ 08:00 早班签到（夜班窗口已关）
-        Carbon::setTestNow('2026-09-21 07:45:00');
-        $this->signOut($user)->assertOk()->assertJsonPath('data.early_leave_minutes', 15);
+        // 07:40 夜班签退（合格起点 07:45，超出后按计划 08:00 计早退 20）→ 08:00 早班签到
+        Carbon::setTestNow('2026-09-21 07:40:00');
+        $this->signOut($user)->assertOk()->assertJsonPath('data.early_leave_minutes', 20);
         Carbon::setTestNow('2026-09-21 08:00:00');
         $this->signIn($user)->assertOk();
         $this->assertNotNull(AttendanceRecord::where('shift_id', $morning->id)->whereDate('date', '2026-09-21')->first());
