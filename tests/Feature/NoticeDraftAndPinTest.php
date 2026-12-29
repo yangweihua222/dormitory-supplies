@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Enums\NoticeStatus;
+use App\Models\Attachment;
 use App\Models\Notice;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class NoticeDraftAndPinTest extends TestCase
@@ -117,5 +120,84 @@ class NoticeDraftAndPinTest extends TestCase
         $this->actingAs($this->staffUser())
             ->postJson("/api/notices/{$notice->id}/pin", ['is_pinned' => true])
             ->assertStatus(403);
+    }
+
+    /** 附件上传+挂接：已发布公告全员可查看与下载附件，草稿附件仅管理者可见 */
+    public function test_attachments_upload_attach_and_download(): void
+    {
+        Storage::fake('local');
+        $manager = $this->grantMenus($this->staffUser(), 'notice');
+        $plain = $this->staffUser();
+
+        $this->actingAs($plain)->postJson('/api/notices/upload', [
+            'files' => [UploadedFile::fake()->create('x.pdf', 10, 'application/pdf')],
+        ])->assertStatus(403);
+
+        $up = $this->actingAs($manager)->postJson('/api/notices/upload', [
+            'files' => [
+                UploadedFile::fake()->create('通知说明.pdf', 10, 'application/pdf'),
+                UploadedFile::fake()->image('现场照片.png', 20, 20),
+            ],
+        ])->assertOk()->assertJsonCount(2, 'data');
+        $ids = collect($up->json('data'))->pluck('id')->all();
+        $pdfId = $up->json('data.0.id');
+        $path = Attachment::find($pdfId)->path;
+
+        $created = $this->actingAs($manager)->postJson('/api/notices', [
+            'title' => '带附件公告', 'content' => '正文', 'attachment_ids' => $ids,
+        ])->assertOk()->assertJsonCount(2, 'data.attachments');
+        $noticeId = $created->json('data.id');
+        $downloadUrl = $created->json('data.attachments.0.url');
+        $this->assertSame("/api/notices/{$noticeId}/attachments/{$pdfId}/download", $downloadUrl);
+
+        // 草稿附件普通用户不可见
+        $this->actingAs($plain)->get($downloadUrl)->assertStatus(403);
+
+        $this->actingAs($manager)->postJson("/api/notices/{$noticeId}/publish")->assertOk();
+        $this->actingAs($plain)->getJson("/api/notices/{$noticeId}")
+            ->assertOk()->assertJsonPath('data.attachments.0.name', '通知说明.pdf');
+        $this->actingAs($plain)->get($downloadUrl . '?preview=1')->assertOk();
+        Storage::disk('local')->assertExists($path);
+    }
+
+    /** 编辑移除附件：附件记录与文件一并清理 */
+    public function test_edit_removes_detached_attachment_and_file(): void
+    {
+        Storage::fake('local');
+        $manager = $this->grantMenus($this->staffUser(), 'notice');
+        $up = $this->actingAs($manager)->postJson('/api/notices/upload', [
+            'files' => [UploadedFile::fake()->create('旧附件.pdf', 10, 'application/pdf')],
+        ])->assertOk();
+        $attId = $up->json('data.0.id');
+        $path = Attachment::find($attId)->path;
+        $noticeId = $this->actingAs($manager)->postJson('/api/notices', [
+            'title' => '公告', 'content' => '正文', 'attachment_ids' => [$attId],
+        ])->assertOk()->json('data.id');
+
+        $this->actingAs($manager)->putJson("/api/notices/{$noticeId}", [
+            'title' => '公告改', 'content' => '正文', 'attachment_ids' => [],
+        ])->assertOk()->assertJsonCount(0, 'data.attachments');
+
+        $this->assertNull(Attachment::find($attId));
+        Storage::disk('local')->assertMissing($path);
+    }
+
+    /** 删除公告时清理其附件记录与文件 */
+    public function test_delete_notice_cleans_attachments(): void
+    {
+        Storage::fake('local');
+        $manager = $this->grantMenus($this->staffUser(), 'notice');
+        $up = $this->actingAs($manager)->postJson('/api/notices/upload', [
+            'files' => [UploadedFile::fake()->create('待删.pdf', 10, 'application/pdf')],
+        ])->assertOk();
+        $attId = $up->json('data.0.id');
+        $path = Attachment::find($attId)->path;
+        $noticeId = $this->actingAs($manager)->postJson('/api/notices', [
+            'title' => '公告', 'content' => '正文', 'attachment_ids' => [$attId],
+        ])->assertOk()->json('data.id');
+
+        $this->actingAs($manager)->deleteJson("/api/notices/{$noticeId}")->assertOk();
+        $this->assertNull(Attachment::find($attId));
+        Storage::disk('local')->assertMissing($path);
     }
 }

@@ -178,17 +178,38 @@ class PersonalCenterController extends Controller
         $start = $today->copy()->startOfDay();
         $end = $today->copy()->endOfDay();
         $items = [];
+        // 统一条目结构：type/type_label/title/occurred_at/detail，detail 为「字段名 => 值」列表
+        $act = fn (string $type, string $typeLabel, string $title, ?string $occurredAt, array $detail): array => [
+            'type' => $type,
+            'type_label' => $typeLabel,
+            'title' => $title,
+            'occurred_at' => $occurredAt,
+            'detail' => array_values(array_filter($detail, fn ($d) => $d['value'] !== null && $d['value'] !== '')),
+        ];
 
         if ($user->hasMenu('visitor')) {
             foreach (\App\Models\VisitorRecord::where('created_by', $user->id)->whereBetween('created_at', [$start, $end])
                 ->orderByDesc('created_at')->limit(20)->get() as $row) {
-                $items[] = ['title' => '人员来访：'.$row->visitor_name, 'occurred_at' => $row->created_at?->format('Y-m-d H:i:s')];
+                $items[] = $act('visitor', '人员来访', '人员来访：'.$row->visitor_name, $row->created_at?->format('Y-m-d H:i:s'), [
+                    ['label' => '来访人', 'value' => $row->visitor_name],
+                    ['label' => '证件号', 'value' => $row->id_number],
+                    ['label' => '联系电话', 'value' => $row->phone],
+                    ['label' => '来访事由', 'value' => $row->purpose],
+                    ['label' => '来访日期', 'value' => trim(($row->visit_date?->format('Y-m-d') ?: '').' '.($row->visit_time ?: ''))],
+                    ['label' => '离开时间', 'value' => $row->leave_time],
+                    ['label' => '备注', 'value' => $row->remark],
+                ]);
             }
         }
         if ($user->hasMenu('work-record')) {
             foreach (\App\Models\WorkRecord::where('created_by', $user->id)->whereBetween('created_at', [$start, $end])
                 ->orderByDesc('created_at')->limit(20)->get() as $row) {
-                $items[] = ['title' => '工作日志：'.\Illuminate\Support\Str::limit($row->description ?: $row->record_date, 40), 'occurred_at' => $row->created_at?->format('Y-m-d H:i:s')];
+                $items[] = $act('work_record', '工作日志', '工作日志：'.\Illuminate\Support\Str::limit($row->description ?: $row->record_date, 40), $row->created_at?->format('Y-m-d H:i:s'), [
+                    ['label' => '记录日期', 'value' => $row->record_date?->format('Y-m-d')],
+                    ['label' => '日志类型', 'value' => $row->type?->label()],
+                    ['label' => '工作内容', 'value' => $row->description],
+                    ['label' => '处理情况', 'value' => $row->handling],
+                ]);
             }
         }
         if (Schema::hasTable('accommodation_events') && ($user->hasMenu('room') || $user->hasMenu('accommodation'))) {
@@ -198,7 +219,14 @@ class PersonalCenterController extends Controller
             foreach (\App\Models\AccommodationEvent::with('accommodation')->where('operator_id', $user->id)
                 ->where('action', '!=', 'handover')
                 ->whereBetween('occurred_at', [$start, $end])->orderByDesc('occurred_at')->limit(20)->get() as $row) {
-                $items[] = ['title' => ($actions[$row->action] ?? '住宿办理').'：'.$row->student_name.' '.($row->room_no ?: ''), 'occurred_at' => $row->occurred_at?->format('Y-m-d H:i:s')];
+                $actionLabel = $actions[$row->action] ?? '住宿办理';
+                $items[] = $act('accommodation', '住宿办理', $actionLabel.'：'.$row->student_name.' '.($row->room_no ?: ''), $row->occurred_at?->format('Y-m-d H:i:s'), [
+                    ['label' => '办理类型', 'value' => $actionLabel],
+                    ['label' => '学生姓名', 'value' => $row->student_name],
+                    ['label' => '学号', 'value' => $row->student_no],
+                    ['label' => '房间号', 'value' => $row->room_no],
+                    ['label' => '办理明细', 'value' => $row->detail],
+                ]);
             }
         }
         // 先取本人当天点完成的待办（来访离开、房卡归还），供下方去重与补齐共用。
@@ -220,13 +248,27 @@ class PersonalCenterController extends Controller
                     continue;
                 }
                 $who = trim(($row->student_no ?: '').' '.($row->name ?: ''));
-                $items[] = ['title' => '房卡'.$row->type->label().($who !== '' ? '：'.$who : ''), 'occurred_at' => $row->created_at?->format('Y-m-d H:i:s')];
+                $items[] = $act('room_card', '房卡'.$row->type->label(), '房卡'.$row->type->label().($who !== '' ? '：'.$who : ''), $row->created_at?->format('Y-m-d H:i:s'), [
+                    ['label' => '房卡类型', 'value' => $row->type->label()],
+                    ['label' => '学号', 'value' => $row->student_no],
+                    ['label' => '姓名', 'value' => $row->name],
+                    ['label' => '联系方式', 'value' => $row->contact],
+                    ['label' => '数量', 'value' => $row->quantity],
+                    ['label' => '发生时间', 'value' => $row->happened_at?->format('Y-m-d H:i')],
+                ]);
             }
         }
         if ($user->hasMenu('repair') && Schema::hasColumn('repairs', 'completed_at')) {
             foreach (\App\Models\Repair::where('completed_by', $user->id)->whereBetween('completed_at', [$start, $end])
                 ->orderByDesc('completed_at')->limit(20)->get() as $row) {
-                $items[] = ['title' => '报修完成：'.$row->location, 'occurred_at' => $row->completed_at?->format('Y-m-d H:i:s')];
+                $items[] = $act('repair', '报修完成', '报修完成：'.$row->location, $row->completed_at?->format('Y-m-d H:i:s'), [
+                    ['label' => '报修地点', 'value' => $row->location],
+                    ['label' => '报修类别', 'value' => trim((($row->category?->label()) ?: '').' '.($row->sub_category ?: ''))],
+                    ['label' => '故障描述', 'value' => $row->description],
+                    ['label' => '报修日期', 'value' => $row->report_date?->format('Y-m-d')],
+                    ['label' => '联系电话', 'value' => $row->contact],
+                    ['label' => '完成时间', 'value' => $row->completed_at?->format('Y-m-d H:i')],
+                ]);
             }
         }
 
@@ -241,27 +283,49 @@ class PersonalCenterController extends Controller
             }
             $type = $todo->getRawOriginal('type');
             $at = $assignee->completed_at?->format('Y-m-d H:i:s');
+            $detail = [];
             if ($type === 'visitor') {
                 $visitor = \App\Models\VisitorRecord::find($todo->source_id);
                 $name = $visitor?->visitor_name;
                 if (! $name || in_array('人员来访：'.$name, $existingTitles, true)) {
                     continue;
                 }
+                $typeLabel = '来访离开';
                 $title = '来访离开：'.$name;
+                $detail = [
+                    ['label' => '来访人', 'value' => $name],
+                    ['label' => '证件号', 'value' => $visitor->id_number],
+                    ['label' => '联系电话', 'value' => $visitor->phone],
+                    ['label' => '来访事由', 'value' => $visitor->purpose],
+                    ['label' => '离开时间', 'value' => $visitor->leave_time ?: $at],
+                    ['label' => '备注', 'value' => $visitor->remark],
+                ];
             } elseif ($type === 'card_return') {
                 $card = \App\Models\RoomCard::find($todo->source_id);
                 if (! $card) {
                     continue;
                 }
                 $who = trim(($card->student_no ?: '').' '.($card->name ?: ''));
+                $typeLabel = '房卡归还';
                 $title = '房卡归还'.($who !== '' ? '：'.$who : '');
+                $detail = [
+                    ['label' => '房卡类型', 'value' => $card->type->label()],
+                    ['label' => '学号', 'value' => $card->student_no],
+                    ['label' => '姓名', 'value' => $card->name],
+                    ['label' => '联系方式', 'value' => $card->contact],
+                    ['label' => '数量', 'value' => $card->quantity],
+                    ['label' => '归还时间', 'value' => $at],
+                ];
             } else {
                 continue;
             }
             if (in_array($title, $existingTitles, true)) {
                 continue;
             }
-            $items[] = ['title' => $title, 'occurred_at' => $at];
+            if ($todo->content) {
+                $detail[] = ['label' => '事项说明', 'value' => $todo->content];
+            }
+            $items[] = $act($type === 'visitor' ? 'visitor_leave' : 'card_return', $typeLabel, $title, $at, $detail);
             $existingTitles[] = $title;
         }
 
@@ -270,8 +334,11 @@ class PersonalCenterController extends Controller
 
         // 返回给前端仍保持 Y-m-d H:i（卡片只显示时分）
         $items = array_map(fn ($a) => [
+            'type' => $a['type'],
+            'type_label' => $a['type_label'],
             'title' => $a['title'],
             'occurred_at' => $a['occurred_at'] ? substr($a['occurred_at'], 0, 16) : null,
+            'detail' => $a['detail'],
         ], $items);
 
         return array_slice($items, 0, 20);

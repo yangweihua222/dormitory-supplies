@@ -530,4 +530,45 @@ class PersonalCenterTest extends TestCase
         $this->assertSame('工作日志：早日志', $rows[1]['title']);
         $this->assertSame('2026-12-24 12:10', $rows[0]['occurred_at'], '返回格式保持 Y-m-d H:i');
     }
+
+    /** 当日工作汇总点击弹框所需字段：事项类型 + 完整描述 + 关联业务详情（不改库） */
+    public function test_today_activity_returns_full_business_detail(): void
+    {
+        Carbon::setTestNow('2026-12-24 12:20:00');
+        $me = $this->grantMenus($this->staffUser(), ['repair', 'card', 'visitor']);
+
+        Repair::create(['report_date' => today(), 'location' => '3楼东侧水房', 'category' => 'water',
+            'sub_category' => '漏水', 'description' => '水管爆裂需更换阀门', 'reporter_id' => $me->id,
+            'follower_id' => $me->id, 'repair_status' => 'done', 'completed_at' => now(), 'completed_by' => $me->id]);
+        \App\Models\VisitorRecord::create(['visit_date' => today(), 'visit_time' => '12:00', 'visitor_name' => '王五',
+            'id_number' => '22018219940828701X', 'purpose' => '维修检查', 'created_by' => $me->id]);
+        \App\Models\RoomCard::create(['type' => 'borrow', 'happened_at' => today(), 'quantity' => 2,
+            'student_no' => '2026001', 'name' => '张三', 'is_returned' => false,
+            'pay_method' => 'wechat', 'card_status' => 'active', 'created_by' => $me->id]);
+
+        $rows = $this->actingAs($me)->getJson('/api/me/center')->assertOk()->json('data.today_activity');
+        $this->assertCount(3, $rows);
+        $byType = collect($rows)->keyBy('type');
+
+        $repair = $byType['repair'];
+        $this->assertSame('报修完成', $repair['type_label']);
+        $this->assertSame('报修完成：3楼东侧水房', $repair['title']);
+        $detail = collect($repair['detail'])->keyBy('label')->map(fn ($d) => $d['value']);
+        $this->assertSame('3楼东侧水房', $detail['报修地点']);
+        $this->assertSame('水管爆裂需更换阀门', $detail['故障描述']);
+        $this->assertSame('水工 漏水', $detail['报修类别']);
+
+        $visitor = $byType['visitor'];
+        $this->assertSame('人员来访', $visitor['type_label']);
+        $vDetail = collect($visitor['detail'])->keyBy('label')->map(fn ($d) => $d['value']);
+        $this->assertSame('王五', $vDetail['来访人']);
+        $this->assertSame('22018219940828701X', $vDetail['证件号']);
+        $this->assertSame('维修检查', $vDetail['来访事由']);
+
+        $card = $byType['room_card'];
+        $this->assertSame('房卡借用', $card['type_label']);
+        $cDetail = collect($card['detail'])->keyBy('label')->map(fn ($d) => $d['value']);
+        $this->assertSame('2026001', $cDetail['学号']);
+        $this->assertSame('张三', $cDetail['姓名']);
+    }
 }

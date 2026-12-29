@@ -116,6 +116,19 @@
           <div class="nt-detail-body-hd"><QtIcon name="list" :size="15" /> 公告正文</div>
           <div class="nt-detail-content">{{ detail.row.content }}</div>
         </div>
+
+        <div v-if="detail.row.attachments?.length" class="nt-detail-body nt-attach-block">
+          <div class="nt-detail-body-hd"><QtIcon name="download" :size="15" /> 公告附件（{{ detail.row.attachments.length }}）</div>
+          <div class="nt-attach-list">
+            <a v-for="att in detail.row.attachments" :key="att.id" class="nt-attach-item"
+              :href="att.url + '?preview=1'" target="_blank" rel="noopener">
+              <QtIcon name="leave" :size="14" />
+              <span class="nt-attach-name">{{ att.name }}</span>
+              <span class="nt-attach-size">{{ formatSize(att.size) }}</span>
+              <QtIcon name="download" :size="14" />
+            </a>
+          </div>
+        </div>
       </template>
       <template #footer>
         <el-button @click="detail.visible = false">关 闭</el-button>
@@ -134,6 +147,23 @@
         </el-form-item>
         <el-form-item label="内容" prop="content">
           <el-input v-model="form.content" type="textarea" :rows="10" placeholder="请输入公告内容" />
+        </el-form-item>
+        <el-form-item label="附件">
+          <el-upload class="nt-uploader" drag :auto-upload="false" :show-file-list="false" multiple
+            accept=".jpg,.jpeg,.png,.webp,.gif,.bmp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.rar,.7z"
+            :disabled="uploading || form.attachments.length >= 20" :on-change="onPickAttachments">
+            <div class="nt-upload-icon"><QtIcon name="upload" :size="26" /></div>
+            <div class="nt-upload-main">{{ uploading ? '正在上传附件…' : '将附件拖到此处，或点击选择文件' }}</div>
+            <div class="nt-upload-tip">支持图片 / PDF / Office / 文本 / 压缩包，单个不超过 20MB，最多 20 个</div>
+          </el-upload>
+          <div v-if="form.attachments.length" class="nt-attach-list nt-edit-attach">
+            <div v-for="(att, idx) in form.attachments" :key="att.id" class="nt-attach-item">
+              <QtIcon name="leave" :size="14" />
+              <span class="nt-attach-name">{{ att.name }}</span>
+              <span class="nt-attach-size">{{ formatSize(att.size) }}</span>
+              <el-button link type="danger" @click="form.attachments.splice(idx, 1)">移除</el-button>
+            </div>
+          </div>
         </el-form-item>
         <el-form-item label="置顶">
           <el-switch v-model="form.is_pinned" />
@@ -206,7 +236,8 @@ async function openDetail(row) {
 // ===== 新增 / 编辑 =====
 const formRef = ref();
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
-const form = reactive({ title: '', content: '', is_pinned: false });
+const form = reactive({ title: '', content: '', is_pinned: false, attachments: [] });
+const uploading = ref(false);
 const rules = {
     title: [
         { required: true, message: '请输入公告标题', trigger: 'blur' },
@@ -218,22 +249,64 @@ const rules = {
 function openCreate() {
     dialog.isEdit = false;
     dialog.editId = null;
-    Object.assign(form, { title: '', content: '', is_pinned: false });
+    Object.assign(form, { title: '', content: '', is_pinned: false, attachments: [] });
     dialog.visible = true;
 }
 
 function openEdit(row) {
     dialog.isEdit = true;
     dialog.editId = row.id;
-    Object.assign(form, { title: row.title, content: row.content, is_pinned: !!row.is_pinned });
+    Object.assign(form, {
+        title: row.title,
+        content: row.content,
+        is_pinned: !!row.is_pinned,
+        attachments: (row.attachments || []).map(a => ({ id: a.id, name: a.name, size: a.size })),
+    });
     dialog.visible = true;
+}
+
+function formatSize(bytes) {
+    if (bytes === null || bytes === undefined) return '';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** 选择附件即上传，返回附件 id 暂存于表单，保存公告时一并挂接 */
+async function onPickAttachments(uploadFile) {
+    const raw = uploadFile.raw;
+    if (!raw) return;
+    if (form.attachments.length >= 20) {
+        ElMessage.warning('最多上传 20 个附件');
+        return;
+    }
+    const fd = new FormData();
+    fd.append('files[]', raw);
+    uploading.value = true;
+    try {
+        const res = await http.post('/notices/upload', fd, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        for (const att of (res.data || [])) {
+            if (!form.attachments.some(x => x.id === att.id)) {
+                form.attachments.push(att);
+            }
+        }
+    } finally {
+        uploading.value = false;
+    }
 }
 
 async function onSave(status) {
     await formRef.value.validate();
     dialog.saving = true;
     try {
-        const payload = { title: form.title, content: form.content, is_pinned: form.is_pinned };
+        const payload = {
+            title: form.title,
+            content: form.content,
+            is_pinned: form.is_pinned,
+            attachment_ids: form.attachments.map(a => a.id),
+        };
         if (dialog.isEdit) {
             // 编辑：保存=退回草稿(status=draft)，发布=保持/置为已发布(status=published)
             await http.put(`/notices/${dialog.editId}`, { ...payload, status });
@@ -420,4 +493,22 @@ onActivated(() => {
   color: var(--text);
   font-size: 14px;
 }
+/* —— 附件上传与展示 —— */
+.nt-uploader { width: 100%; }
+.nt-uploader :deep(.el-upload-dragger) { padding: 18px 14px; border: 1px dashed var(--border); border-radius: 8px; background: var(--bg-soft); transition: border-color .2s, background .2s; }
+.nt-uploader :deep(.el-upload-dragger:hover) { border-color: var(--primary); background: var(--primary-bg); }
+.nt-upload-icon { color: var(--primary); margin-bottom: 6px; }
+.nt-upload-main { font-size: 13px; color: var(--text); }
+.nt-upload-tip { margin-top: 6px; font-size: 12px; color: var(--text-muted); }
+.nt-attach-block { margin-top: 14px; }
+.nt-attach-list { display: flex; flex-direction: column; gap: 6px; }
+.nt-edit-attach { margin-top: 10px; }
+.nt-attach-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; border: 1px solid var(--border-light); border-radius: 6px;
+  background: var(--bg-soft); font-size: 13px; color: var(--text); text-decoration: none;
+}
+a.nt-attach-item:hover { border-color: var(--primary); color: var(--primary); }
+.nt-attach-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-attach-size { flex-shrink: 0; font-size: 12px; color: var(--text-muted); }
 </style>

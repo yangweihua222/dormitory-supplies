@@ -42,4 +42,10 @@ class Notice extends Model
     {
         return $this->hasMany(NoticeRead::class);
     }
+
+    /** 该公告名下的附件（related_type='notice'） */
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(Attachment::class, 'related_id')->where('related_type', 'notice');
+    }
 }

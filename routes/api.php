@@ -358,6 +358,8 @@ Route::middleware('auth')->group(function () {
     // 公告通知：查看公告全员可用（仅已发布），menu:notice 只控制菜单可见性与发布/管理操作
     Route::get('/notices', [NoticeController::class, 'index']);
     Route::post('/notices/read-all', [NoticeController::class, 'readAll']);
+    Route::post('/notices/upload', [NoticeController::class, 'upload'])->middleware('menu:notice');
+    Route::get('/notices/{id}/attachments/{attachmentId}/download', [NoticeController::class, 'downloadAttachment']);
     Route::get('/notices/{id}', [NoticeController::class, 'show']);
     Route::post('/notices/{id}/read', [NoticeController::class, 'read']);
     Route::post('/notices', [NoticeController::class, 'store'])->middleware('menu:notice');

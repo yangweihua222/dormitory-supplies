@@ -165,7 +165,7 @@
           <span class="card-date muted">{{ dashboard.date }} {{ dashboard.weekday }}</span>
         </div>
         <div class="today-list">
-          <div v-for="(a, i) in todayActivity" :key="i" class="today-row">
+          <div v-for="(a, i) in todayActivity" :key="i" class="today-row today-row-click" @click="openActivity(a)">
             <span class="recent-dot" />
             <span class="today-row-title" :title="a.title">{{ a.title }}</span>
             <span class="muted today-row-time">{{ a.occurred_at?.slice(11) }}</span>
@@ -216,6 +216,25 @@
         </div>
       </template>
       <template #footer><el-button type="primary" @click="noticeVisible = false">关闭</el-button></template>
+    </el-dialog>
+
+    <!-- 当日工作汇总详情弹窗 -->
+    <el-dialog v-model="activityVisible" title="工作办理详情" width="620px" destroy-on-close class="act-detail-dialog">
+      <template v-if="currentActivity">
+        <div class="act-detail-head">
+          <el-tag size="small" disable-transitions>{{ currentActivity.type_label || '办理记录' }}</el-tag>
+          <span class="act-detail-title">{{ currentActivity.title }}</span>
+        </div>
+        <div class="act-detail-time"><QtIcon name="clock" :size="13" /> 办理时间：{{ currentActivity.occurred_at || '—' }}</div>
+        <div v-if="currentActivity.detail?.length" class="act-detail-list">
+          <div v-for="(d, idx) in currentActivity.detail" :key="idx" class="act-detail-row">
+            <span class="act-detail-k">{{ d.label }}</span>
+            <span class="act-detail-v">{{ d.value }}</span>
+          </div>
+        </div>
+        <div v-else class="muted act-detail-empty">暂无更多明细</div>
+      </template>
+      <template #footer><el-button type="primary" @click="activityVisible = false">关闭</el-button></template>
     </el-dialog>
 
     <!-- 签退弹窗 -->
@@ -304,6 +323,12 @@ const currentTime = ref('');
 const notices = ref([]);
 const weekSchedules = ref([]);
 const todayActivity = ref([]);
+const activityVisible = ref(false);
+const currentActivity = ref(null);
+function openActivity(a) {
+    currentActivity.value = a;
+    activityVisible.value = true;
+}
 const noticeVisible = ref(false);
 const currentNotice = ref({});
 let timer = null;
@@ -761,6 +786,17 @@ onUnmounted(() => {
 .recent-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); flex-shrink: 0; }
 .today-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .today-row-time { flex-shrink: 0; font-size: 11px; }
+.today-row-click { cursor: pointer; transition: background .15s; }
+.today-row-click:hover { background: var(--bg-soft); }
+.act-detail-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.act-detail-title { font-size: 15px; font-weight: 600; color: var(--text); word-break: break-word; }
+.act-detail-time { display: flex; align-items: center; gap: 5px; margin-top: 10px; font-size: 12px; color: var(--text-muted); }
+.act-detail-list { margin-top: 14px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.act-detail-row { display: flex; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border-light); font-size: 13px; }
+.act-detail-row:last-child { border-bottom: 0; }
+.act-detail-k { flex-shrink: 0; width: 76px; color: var(--text-muted); }
+.act-detail-v { flex: 1; min-width: 0; color: var(--text); white-space: pre-wrap; word-break: break-word; }
+.act-detail-empty { padding: 20px 0; text-align: center; font-size: 13px; }
 
 /* 通知公告卡 */
 .notice-list {

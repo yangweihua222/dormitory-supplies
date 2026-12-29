@@ -4,12 +4,15 @@ namespace App\Http\Controllers\Api;
 
 use App\Enums\NoticeStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Attachment;
 use App\Models\Notice;
 use App\Models\NoticeRead;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * 公告通知：
@@ -116,7 +119,58 @@ class NoticeController extends Controller
         return $this->ok(['count' => $ids->count()], '已全部标记为已读');
     }
 
+    /** GET /api/notices/{id}/attachments/{attachmentId}/download —— 已发布公告全员可预览/下载附件 */
+    public function downloadAttachment(Request $request, int $id, int $attachmentId)
+    {
+        $notice = Notice::findOrFail($id);
+        if (! $this->canView($request, $notice)) {
+            return $this->fail(1002, '无权限', 403);
+        }
+        $attachment = $notice->attachments()->where('id', $attachmentId)->first();
+        if (! $attachment || ! $attachment->path || ! Storage::disk('local')->exists($attachment->path)) {
+            return $this->fail(3001, '附件不存在', 404);
+        }
+
+        $name = $attachment->original_name ?: basename($attachment->path);
+        $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        $inline = $request->boolean('preview')
+            && in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'pdf'], true);
+
+        return response()->file(Storage::disk('local')->path($attachment->path), [
+            'Content-Type' => $this->attachmentMime($ext),
+            'Content-Disposition' => ($inline ? 'inline' : 'attachment')."; filename*=UTF-8''".rawurlencode($name),
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
     // —— 管理侧（menu:notice）——
+
+    /** POST /api/notices/upload —— 先传附件，返回附件 id 列表（related_id=0 待挂接） */
+    public function upload(Request $request): JsonResponse
+    {
+        $request->validate([
+            'files' => ['required', 'array', 'min:1', 'max:20'],
+            'files.*' => [
+                'file', 'max:20480',
+                'mimes:jpg,jpeg,png,webp,gif,bmp,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv,zip,rar,7z',
+            ],
+        ], [
+            'files.required' => '请选择要上传的附件',
+            'files.array' => '附件格式不正确',
+            'files.max' => '单次最多上传 20 个附件',
+            'files.*.file' => '附件格式不正确',
+            'files.*.mimes' => '附件仅支持图片、PDF、Office 文档、文本及压缩包',
+            'files.*.max' => '单个附件不能超过 20MB',
+        ]);
+
+        $items = [];
+        foreach ($request->file('files') as $file) {
+            $attachment = $this->storeUpload($file, $request->user()->id);
+            $items[] = $this->attachmentRow($attachment);
+        }
+
+        return $this->ok($items, '附件上传成功');
+    }
 
     /** POST /api/notices —— 新增，初始为草稿 */
     public function store(Request $request): JsonResponse
@@ -135,6 +189,8 @@ class NoticeController extends Controller
             'published_by' => null,
             'created_by' => $request->user()->id,
         ]);
+
+        $this->syncAttachments($notice, $data['attachment_ids'] ?? null, $request->user()->id);
 
         return $this->ok($this->toRow($notice->load('creator'), $request->user()->id, false), '已创建草稿');
     }
@@ -168,6 +224,7 @@ class NoticeController extends Controller
         }
 
         $notice->fill($fill)->save();
+        $this->syncAttachments($notice, $data['attachment_ids'] ?? null, $request->user()->id);
 
         return $this->ok($this->toRow($notice->refresh()->load(['creator', 'publisher']), $request->user()->id, false), '已保存');
     }
@@ -182,6 +239,9 @@ class NoticeController extends Controller
         $notice = Notice::findOrFail($id);
         DB::transaction(function () use ($notice) {
             NoticeRead::where('notice_id', $notice->id)->delete();
+            foreach ($notice->attachments()->get() as $attachment) {
+                $this->deleteUpload($attachment);
+            }
             $notice->delete();
         });
 
@@ -252,6 +312,8 @@ class NoticeController extends Controller
             'content' => ['required', 'string'],
             'is_pinned' => ['nullable', 'boolean'],
             'status' => ['nullable', 'string', 'in:draft,published'],
+            'attachment_ids' => ['nullable', 'array', 'max:20'],
+            'attachment_ids.*' => ['integer'],
         ], [
             'title.required' => '请输入公告标题',
             'title.max' => '标题最多 150 个字符',
@@ -299,6 +361,99 @@ class NoticeController extends Controller
             'is_read' => (bool) $isRead,
             'created_at' => $notice->created_at?->format('Y-m-d H:i'),
             'updated_at' => $notice->updated_at?->format('Y-m-d H:i'),
+            'attachments' => $notice->attachments()->orderBy('id')->get()
+                ->map(fn (Attachment $a) => $this->attachmentRow($a, $notice->id))->all(),
         ];
+    }
+
+    /** 文件落 Storage local/notices/ 并建附件记录（related_id=0 表示待挂接） */
+    private function storeUpload(UploadedFile $file, int $userId): Attachment
+    {
+        return Attachment::create([
+            'related_type' => 'notice',
+            'related_id' => 0,
+            'path' => $file->store('notices', 'local'),
+            'original_name' => $file->getClientOriginalName(),
+            'size' => $file->getSize(),
+            'uploader_id' => $userId,
+        ]);
+    }
+
+    /** 同步附件：传 null 保持不变；传数组则全量替换，移除的附件记录和文件一起清理 */
+    private function syncAttachments(Notice $notice, ?array $attachmentIds, int $userId): void
+    {
+        if ($attachmentIds === null) {
+            return;
+        }
+        $ids = array_values(array_unique(array_map('intval', $attachmentIds)));
+        $existing = $notice->attachments()->get()->keyBy('id');
+        $kept = [];
+        foreach ($ids as $id) {
+            if ($id <= 0 || isset($kept[$id])) {
+                continue;
+            }
+            if (isset($existing[$id])) {
+                $kept[$id] = $existing[$id];
+                continue;
+            }
+            $pending = Attachment::where('id', $id)
+                ->where('uploader_id', $userId)
+                ->where('related_type', 'notice')
+                ->where('related_id', 0)
+                ->first();
+            if ($pending) {
+                $pending->update(['related_id' => $notice->id]);
+                $kept[$id] = $pending;
+            }
+        }
+        foreach ($existing as $id => $attachment) {
+            if (! isset($kept[$id])) {
+                $this->deleteUpload($attachment);
+            }
+        }
+    }
+
+    private function deleteUpload(?Attachment $attachment): void
+    {
+        if (! $attachment) {
+            return;
+        }
+        if ($attachment->path && Storage::disk('local')->exists($attachment->path)) {
+            Storage::disk('local')->delete($attachment->path);
+        }
+        $attachment->delete();
+    }
+
+    private function attachmentRow(Attachment $attachment, ?int $noticeId = null): array
+    {
+        return [
+            'id' => $attachment->id,
+            'name' => $attachment->original_name,
+            'size' => $attachment->size,
+            'url' => $noticeId ? "/api/notices/{$noticeId}/attachments/{$attachment->id}/download" : null,
+        ];
+    }
+
+    private function attachmentMime(string $ext): string
+    {
+        return match ($ext) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            'gif' => 'image/gif',
+            'bmp' => 'image/bmp',
+            'pdf' => 'application/pdf',
+            'doc' => 'application/msword',
+            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'xls' => 'application/vnd.ms-excel',
+            'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'ppt' => 'application/vnd.ms-powerpoint',
+            'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            'txt', 'csv' => 'text/plain; charset=utf-8',
+            'zip' => 'application/zip',
+            'rar' => 'application/x-rar-compressed',
+            '7z' => 'application/x-7z-compressed',
+            default => 'application/octet-stream',
+        };
     }
 }
