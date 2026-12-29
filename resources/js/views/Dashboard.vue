@@ -214,6 +214,19 @@
           <div class="nt-detail-body-hd"><QtIcon name="list" :size="15" /> 公告正文</div>
           <div class="nt-detail-content">{{ currentNotice.content }}</div>
         </div>
+
+        <div v-if="currentNotice.attachments?.length" class="nt-detail-body nt-attach-block">
+          <div class="nt-detail-body-hd"><QtIcon name="download" :size="15" /> 公告附件（{{ currentNotice.attachments.length }}）</div>
+          <div class="nt-attach-list">
+            <a v-for="att in currentNotice.attachments" :key="att.id" class="nt-attach-item"
+              :href="att.url + '?preview=1'" target="_blank" rel="noopener">
+              <QtIcon name="leave" :size="14" />
+              <span class="nt-attach-name">{{ att.name }}</span>
+              <span class="nt-attach-size">{{ formatSize(att.size) }}</span>
+              <QtIcon name="download" :size="14" />
+            </a>
+          </div>
+        </div>
       </template>
       <template #footer><el-button type="primary" @click="noticeVisible = false">关闭</el-button></template>
     </el-dialog>
@@ -412,6 +425,13 @@ async function loadNotices() {
     } catch (e) {
         // error handled by interceptor
     }
+}
+
+function formatSize(bytes) {
+    if (bytes === null || bytes === undefined) return '';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 async function openNotice(n) {
@@ -892,6 +912,16 @@ onUnmounted(() => {
     white-space: pre-wrap; word-break: break-word;
     color: var(--text); font-size: 14px;
 }
+.nt-attach-block { margin-top: 14px; }
+.nt-attach-list { display: flex; flex-direction: column; gap: 6px; }
+.nt-attach-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px; border: 1px solid var(--border-light); border-radius: 6px;
+    background: var(--bg-soft); font-size: 13px; color: var(--text); text-decoration: none;
+}
+a.nt-attach-item:hover { border-color: var(--primary); color: var(--primary); }
+.nt-attach-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-attach-size { flex-shrink: 0; font-size: 12px; color: var(--text-muted); }
 
 /* 待办卡 */
 .todo-stats {
