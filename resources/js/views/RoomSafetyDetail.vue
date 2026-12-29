@@ -305,11 +305,10 @@ const hazardItems = [
 
 // 房间卫生 5 项评分（选填；综合等级由后端按 5 项分值求平均后四舍五入得出）
 const hygieneItems = [
-  { key: 'desk_floor_clean', label: '室内桌面、地面干净整洁，物品摆放整齐' },
-  { key: 'garbage_sort', label: '做好房间垃圾分类，房间无异味' },
-  { key: 'no_bed_move', label: '不私自挪动床位，不妨碍他人正常生活' },
-  { key: 'bed_tidy', label: '床面整洁、衣被叠放整齐' },
-  { key: 'bathroom_clean', label: '卫生间地面、台面、马桶、洗手池干净' },
+  { key: 'floor_clean', label: '室内及卫生间地面干净无痕' },
+  { key: 'desk_tidy', label: '桌面物品摆放整齐，无杂物' },
+  { key: 'bed_tidy', label: '床面整洁，床品叠放整齐' },
+  { key: 'trash_clean', label: '室内垃圾及时清理，无异味' },
 ];
 const hygieneGrades = [
   { value: 'excellent', label: '优秀' },

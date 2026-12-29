@@ -37,14 +37,16 @@ class SafetyCheckController extends Controller
         ['key' => 'smoke_blocked', 'label' => '遮挡烟感报警器', 'en' => 'Block smoke detector'],
     ];
 
-    /** 房间卫生 5 项评分（等级：优秀/良好/合格/不合格，选填） */
+    /** 房间卫生 4 项评分（等级：优秀/良好/合格/不合格，选填） */
     public const HYGIENE_ITEMS = [
-        ['key' => 'desk_floor_clean', 'label' => '室内桌面、地面干净整洁，物品摆放整齐'],
-        ['key' => 'garbage_sort', 'label' => '做好房间垃圾分类，房间无异味'],
-        ['key' => 'no_bed_move', 'label' => '不私自挪动床位，不妨碍他人正常生活'],
-        ['key' => 'bed_tidy', 'label' => '床面整洁、衣被叠放整齐'],
-        ['key' => 'bathroom_clean', 'label' => '卫生间地面、台面、马桶、洗手池干净'],
+        ['key' => 'floor_clean', 'label' => '室内及卫生间地面干净无痕'],
+        ['key' => 'desk_tidy', 'label' => '桌面物品摆放整齐，无杂物'],
+        ['key' => 'bed_tidy', 'label' => '床面整洁，床品叠放整齐'],
+        ['key' => 'trash_clean', 'label' => '室内垃圾及时清理，无异味'],
     ];
+
+    /** 旧 5 项评分 key（仅用于历史记录兼容映射，不再作为表单项） */
+    private const LEGACY_HYGIENE_KEYS = ['desk_floor_clean', 'garbage_sort', 'no_bed_move', 'bathroom_clean'];
 
     /** GET /api/safety-checks 列表（筛选：类别多选 / 楼层 / 检查结果 / 整改状态 / 日期） */
     public function index(Request $request): JsonResponse
@@ -466,6 +468,49 @@ class SafetyCheckController extends Controller
         ];
     }
 
+    /**
+     * 历史 5 项卫生评分映射到新 4 项（不改库数据，只做读取/保存兼容）。
+     * 旧 desk_floor_clean 同时涉及地面与桌面，bathroom_clean 涉及地面；
+     * 两者共同映射到 floor_clean 时取较低等级，避免抬高历史评分。
+     */
+    private function mapLegacyHygieneItems(?array $items): array
+    {
+        if (! $items) {
+            return [];
+        }
+
+        $grades = SafetyCheck::HYGIENE_GRADES;
+        $scores = SafetyCheck::HYGIENE_SCORES;
+        $valid = fn ($v) => is_string($v) && isset($grades[$v]);
+        $lower = fn (?string $a, ?string $b) => $a === null ? $b
+            : ($b === null ? $a : ($scores[$a] <= $scores[$b] ? $a : $b));
+        $pick = fn (string $key) => $valid($items[$key] ?? null) ? $items[$key] : null;
+
+        $newKeys = array_column(self::HYGIENE_ITEMS, 'key');
+        $hasLegacy = array_intersect(self::LEGACY_HYGIENE_KEYS, array_keys($items)) !== [];
+        if (! $hasLegacy) {
+            return array_filter(
+                array_intersect_key($items, array_flip($newKeys)),
+                $valid
+            );
+        }
+
+        $mapped = [
+            'floor_clean' => $lower($pick('desk_floor_clean'), $pick('bathroom_clean')),
+            'desk_tidy' => $pick('desk_floor_clean'),
+            'bed_tidy' => $pick('bed_tidy'),
+            'trash_clean' => $pick('garbage_sort'),
+        ];
+        // 若同时含新 key，以新 key 为准
+        foreach ($newKeys as $key) {
+            if ($pick($key) !== null) {
+                $mapped[$key] = $pick($key);
+            }
+        }
+
+        return array_filter($mapped, fn ($v) => $v !== null);
+    }
+
     /** 按类别清洗：检查类清空事件字段，事件类清空检查字段 */
     private function normalize(array $data, SafetyCategory $category): array
     {
@@ -474,8 +519,9 @@ class SafetyCheckController extends Controller
             if (($data['result'] ?? '') === 'normal') {
                 $data['rectify'] = null;
             }
-            // 房间卫生综合等级按 5 项分值求平均后四舍五入派生，选填
-            $data['hygiene_grade'] = SafetyCheck::computeHygieneGrade($data['hygiene_items'] ?? null);
+            // 房间卫生综合等级按 4 项分值求平均后四舍五入派生，选填；旧 key 兼容映射
+            $data['hygiene_items'] = $this->mapLegacyHygieneItems($data['hygiene_items'] ?? null);
+            $data['hygiene_grade'] = SafetyCheck::computeHygieneGrade($data['hygiene_items']);
             // 仅在「是否没收违规物品」选「是」时保留没收物品说明
             if (($data['rectify_measure'] ?? null) !== '是') {
                 $data['confiscated_items'] = null;
@@ -530,7 +576,7 @@ class SafetyCheckController extends Controller
             'rectify_label' => $c->rectifyLabel(),
             'rectify_measure' => $c->rectify_measure,
             'confiscated_items' => $c->confiscated_items,
-            'hygiene_items' => $c->hygiene_items ?? [],
+            'hygiene_items' => $this->mapLegacyHygieneItems($c->hygiene_items),
             'hygiene_grade' => $c->hygiene_grade,
             'hygiene_grade_label' => $c->hygieneGradeLabel(),
             'high_wattage' => $c->high_wattage,

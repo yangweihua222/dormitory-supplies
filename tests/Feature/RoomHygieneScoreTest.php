@@ -38,13 +38,12 @@ class RoomHygieneScoreTest extends TestCase
         $admin = $this->adminUser();
         $room = $this->room();
 
-        // 4 项优秀(4) + 1 项合格(2) → 平均 3.6 → 四舍五入「优秀」，result 仍为 normal（独立不联动待办）
+        // 3 项优秀(4) + 1 项合格(2) → 平均 3.5 → 四舍五入「优秀」，result 仍为 normal（独立不联动待办）
         $hygiene = [
-            'desk_floor_clean' => 'excellent',
-            'garbage_sort' => 'excellent',
-            'no_bed_move' => 'excellent',
+            'floor_clean' => 'excellent',
+            'desk_tidy' => 'excellent',
             'bed_tidy' => 'excellent',
-            'bathroom_clean' => 'pass',
+            'trash_clean' => 'pass',
         ];
         $res = $this->actingAs($admin)->postJson('/api/safety-checks', $this->payload($room, $admin, $hygiene));
         $res->assertOk()->assertJsonPath('code', 0);
@@ -61,10 +60,10 @@ class RoomHygieneScoreTest extends TestCase
         $show->assertOk()
             ->assertJsonPath('data.hygiene_grade', 'excellent')
             ->assertJsonPath('data.hygiene_grade_label', '优秀')
-            ->assertJsonPath('data.hygiene_items.bathroom_clean', 'pass')
+            ->assertJsonPath('data.hygiene_items.trash_clean', 'pass')
             ->assertJsonPath('data.result', 'normal');
 
-        // 单项不合格不会一票否决：4 优秀(4) + 1 不合格(1) → 平均 3.4 → 「良好」
+        // 单项不合格不会一票否决：3 优秀(4) + 1 不合格(1) → 平均 3.25 → 「良好」
         $hygiene['bed_tidy'] = 'fail';
         $res2 = $this->actingAs($admin)->postJson('/api/safety-checks', $this->payload($room, $admin, $hygiene));
         $res2->assertOk()->assertJsonPath('code', 0);
@@ -73,10 +72,10 @@ class RoomHygieneScoreTest extends TestCase
 
     public function test_compute_hygiene_grade_rounds_average_of_rated_items(): void
     {
-        // 截图 306 的组合：优秀/优秀/良好/良好/合格 → (4+4+3+3+2)/5 = 3.2 → 良好
+        // 4 项组合：优秀/优秀/良好/合格 → (4+4+3+2)/4 = 3.25 → 良好
         $this->assertSame('good', SafetyCheck::computeHygieneGrade([
-            'desk_floor_clean' => 'excellent', 'garbage_sort' => 'excellent',
-            'no_bed_move' => 'good', 'bed_tidy' => 'good', 'bathroom_clean' => 'pass',
+            'floor_clean' => 'excellent', 'desk_tidy' => 'excellent',
+            'bed_tidy' => 'good', 'trash_clean' => 'pass',
         ]));
         $this->assertSame('pass', SafetyCheck::computeHygieneGrade(['a' => 'pass', 'b' => 'pass', 'c' => 'fail'])); // 1.67 → 合格
         $this->assertSame('fail', SafetyCheck::computeHygieneGrade(['a' => 'fail', 'b' => 'fail', 'c' => 'fail'])); // 1 → 不合格
@@ -101,7 +100,7 @@ class RoomHygieneScoreTest extends TestCase
 
         // 非法等级被拒
         $bad = $this->actingAs($admin)->postJson('/api/safety-checks',
-            $this->payload($room, $admin, ['desk_floor_clean' => 'perfect']));
+            $this->payload($room, $admin, ['floor_clean' => 'perfect']));
         $bad->assertStatus(422)->assertJsonPath('code', 2001);
     }
 
@@ -112,11 +111,10 @@ class RoomHygieneScoreTest extends TestCase
 
         // 旧一次：优秀；新一次：良好 → 卡片应显示最新的「良好」
         $this->actingAs($admin)->postJson('/api/safety-checks', $this->payload($room, $admin, [
-            'desk_floor_clean' => 'excellent', 'garbage_sort' => 'excellent',
+            'floor_clean' => 'excellent', 'desk_tidy' => 'excellent',
         ], '2026-12-20'));
         $this->actingAs($admin)->postJson('/api/safety-checks', $this->payload($room, $admin, [
-            'desk_floor_clean' => 'good', 'garbage_sort' => 'good', 'no_bed_move' => 'good',
-            'bed_tidy' => 'good', 'bathroom_clean' => 'excellent',
+            'floor_clean' => 'good', 'desk_tidy' => 'good', 'bed_tidy' => 'good', 'trash_clean' => 'excellent',
         ], '2026-12-25'));
 
         $res = $this->actingAs($admin)->getJson('/api/room-safety/grid');
@@ -132,7 +130,7 @@ class RoomHygieneScoreTest extends TestCase
         $admin = $this->adminUser();
         $room = $this->room();
         $this->actingAs($admin)->postJson('/api/safety-checks', $this->payload($room, $admin, [
-            'desk_floor_clean' => 'fail', 'bathroom_clean' => 'fail',
+            'floor_clean' => 'fail', 'trash_clean' => 'fail',
         ]));
 
         $res = $this->actingAs($admin)->get("/api/room-safety/checks/export?room_id={$room->id}");
@@ -165,5 +163,42 @@ class RoomHygieneScoreTest extends TestCase
         $this->actingAs($admin)->putJson("/api/safety-checks/{$id}", $base + [
             'rectify_measure' => '否', 'confiscated_items' => '电煮锅、插线板',
         ])->assertOk()->assertJsonPath('data.confiscated_items', null);
+    }
+
+    /** 历史 5 项评分记录按语义映射到新 4 项回显，不改库数据、不重算综合等级 */
+    public function test_legacy_five_hygiene_items_map_to_new_four_on_read(): void
+    {
+        $admin = $this->adminUser();
+        $room = $this->room();
+        $check = SafetyCheck::create([
+            'category' => 'dorm_fire',
+            'check_date' => '2026-12-20',
+            'room_id' => $room->id,
+            'inspector_ids' => [$admin->id],
+            'result' => 'normal',
+            'created_by' => $admin->id,
+            'hygiene_items' => [
+                'desk_floor_clean' => 'excellent',
+                'garbage_sort' => 'excellent',
+                'no_bed_move' => 'good',
+                'bed_tidy' => 'good',
+                'bathroom_clean' => 'pass',
+            ],
+            'hygiene_grade' => 'good',
+        ]);
+
+        $this->actingAs($admin)->getJson("/api/room-safety/checks/{$check->id}")
+            ->assertOk()
+            ->assertJsonPath('data.hygiene_grade', 'good')
+            ->assertJsonPath('data.hygiene_items.floor_clean', 'pass')
+            ->assertJsonPath('data.hygiene_items.desk_tidy', 'excellent')
+            ->assertJsonPath('data.hygiene_items.bed_tidy', 'good')
+            ->assertJsonPath('data.hygiene_items.trash_clean', 'excellent')
+            ->assertJsonCount(4, 'data.hygiene_items');
+
+        $this->actingAs($admin)->getJson('/api/safety-checks/options')
+            ->assertOk()
+            ->assertJsonCount(4, 'data.hygiene_items')
+            ->assertJsonPath('data.hygiene_items.0.label', '室内及卫生间地面干净无痕');
     }
 }
