@@ -30,7 +30,7 @@ class SafetyCheckController extends Controller
     /** 6 项用电安全检查（key / 标签与原型表单一致） */
     public const FIRE_ITEMS = [
         ['key' => 'private_wiring', 'label' => '是否私拉乱接电线', 'en' => 'Private wiring'],
-        ['key' => 'strip_overload', 'label' => '插线板是否过载', 'en' => 'Power strip overload'],
+        ['key' => 'strip_overload', 'label' => '插线板是否串联', 'en' => 'Power strip daisy-chaining'],
         ['key' => 'high_wattage', 'label' => '是否使用大于或者等于1000瓦电器设备', 'en' => 'High-wattage appliance (≥1000W)'],
         ['key' => 'power_off', 'label' => '是否人走断电', 'en' => 'Power-off on leaving'],
         ['key' => 'trash_at_door', 'label' => '门口是否存放垃圾、废旧物品', 'en' => 'Block fire exit with trash'],

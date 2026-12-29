@@ -295,7 +295,7 @@ const visible = ref(false);
 
 const electricItems = [
   { key: 'private_wiring', label: '是否私拉乱接' },
-  { key: 'strip_overload', label: '插线板过载' },
+  { key: 'strip_overload', label: '插线板串联' },
   { key: 'power_off', label: '人走断电' },
 ];
 const hazardItems = [

@@ -2,7 +2,7 @@
   <section class="personal-center">
     <div class="pc-grid">
       <div class="qt-card pc-card pc-work">
-        <div class="pc-title"><QtIcon name="chart" :size="16" /> 工作完成情况 <span class="muted">{{ center.work?.month }}</span></div>
+        <div class="pc-title"><QtIcon name="chart" :size="16" /> 个人工作汇总 <span class="muted">{{ center.work?.month }}</span></div>
         <div class="work-stats">
           <div v-for="s in center.work?.statistics || []" :key="s.key" class="work-stat">
             <span>{{ s.label }}</span><b>{{ s.count }}<i>个</i></b>
