@@ -7,6 +7,7 @@ use App\Enums\ScheduleStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ScheduleBatchRequest;
 use App\Http\Requests\ScheduleStoreRequest;
+use App\Models\Holiday;
 use App\Models\Schedule;
 use App\Models\Shift;
 use App\Models\User;
@@ -218,14 +219,21 @@ class ScheduleController extends Controller
         $schedules = $query->get()
             ->groupBy(fn ($s) => $s->date->format('Y-m-d'));
 
+        // 当月假期仅用于日历标注；手动排班不过滤假期
+        $holidays = Holiday::overlapping($start->format('Y-m-d'), $end->format('Y-m-d'))
+            ->orderBy('start_date')->orderBy('id')->get();
+
         $days = [];
         for ($date = $start->copy(); $date->lte($end); $date->addDay()) {
             $dateStr = $date->format('Y-m-d');
             $daySchedules = $schedules->get($dateStr, collect());
             $sorted = $daySchedules->sortBy(fn ($s) => $s->shift->check_in_time)->values();
+            $dayHolidays = $holidays->filter(fn (Holiday $h) => $h->containsDate($dateStr))
+                ->pluck('name')->all();
 
             $days[] = [
                 'date' => $dateStr,
+                'holiday' => $dayHolidays ? implode('、', $dayHolidays) : null,
                 'cells' => $sorted->map(fn ($s) => [
                     'id' => $s->id,
                     'user_id' => $s->user_id,
@@ -241,6 +249,12 @@ class ScheduleController extends Controller
         return $this->ok([
             'year' => $year,
             'month' => $month,
+            'holidays' => $holidays->map(fn (Holiday $h) => [
+                'id' => $h->id,
+                'name' => $h->name,
+                'start_date' => $h->start_date?->format('Y-m-d'),
+                'end_date' => $h->end_date?->format('Y-m-d'),
+            ])->all(),
             'days' => $days,
         ]);
     }

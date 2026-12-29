@@ -21,17 +21,17 @@
       </div>
       <el-button type="primary" @click="load"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
       <el-button v-if="!isStaff" @click="onExport"><QtIcon name="download" :size="13" />&nbsp;导出 Excel</el-button>
-      <el-button v-if="!isStaff" type="primary" style="margin-left:auto;" @click="openBatch">
+      <el-button v-if="!isStaff" @click="openImport">
+        <QtIcon name="upload" :size="13" />&nbsp;导入 Excel
+      </el-button>
+      <el-button style="margin-left:auto;" @click="openHolidayDialog">
+        <QtIcon name="calendar" :size="13" />&nbsp;寒暑假
+      </el-button>
+      <el-button v-if="!isStaff" type="primary" @click="openBatch">
         <QtIcon name="plus" :size="13" />&nbsp;批量排班
       </el-button>
       <el-button v-if="!isStaff" type="primary" @click="openCreate()">
         <QtIcon name="plus" :size="13" />&nbsp;新增排班
-      </el-button>
-      <el-button v-if="!isStaff" @click="downloadTemplate">
-        <QtIcon name="download" :size="13" />&nbsp;下载模板
-      </el-button>
-      <el-button v-if="!isStaff" @click="openImport">
-        <QtIcon name="upload" :size="13" />&nbsp;导入 Excel
       </el-button>
       <span v-if="isStaff" class="staff-hint">排班由管理员统一安排，如需调整请联系管理员</span>
     </div>
@@ -56,7 +56,7 @@
           <!-- 1 号前的空位：纯空白格，不显示任何日期与数据 -->
           <div v-for="n in leadingBlanks" :key="'blank-' + n" class="cal-day cal-blank"></div>
           <div v-for="day in calendarDays" :key="day.date" class="cal-day"
-            :class="{ 'is-today': day.isToday, 'is-past': day.isPast, 'is-selected': day.isSelected }">
+            :class="{ 'is-today': day.isToday, 'is-past': day.isPast, 'is-selected': day.isSelected, 'is-holiday': !!day.holiday }">
             <div class="cal-strip" :class="day.dayOfWeek === 0 ? 'is-sun' : (day.dayOfWeek === 6 ? 'is-sat' : 'is-week')">
               <span class="cal-daynum" @click="openDayDetail(day)">{{ String(day.dayOfMonth).padStart(2, '0') }}</span>
               <span v-if="day.isToday" class="cal-today-mark">今</span>
@@ -66,6 +66,7 @@
               </span>
             </div>
             <div class="cal-body">
+              <div v-if="day.holiday" class="cal-holiday-tag" :title="day.holiday">{{ day.holiday }}</div>
               <template v-if="day.cells.length">
                 <div v-for="cell in day.cells.slice(0, 4)" :key="cell.id" class="cal-cell"
                   @click="isStaff ? openDayDetail(day) : openEdit(cell, day.date)">
@@ -175,6 +176,46 @@
         <el-button type="primary" :loading="importDialog.saving" :disabled="!importFile" @click="onImport">开始导入</el-button>
       </template>
     </el-dialog>
+
+    <!-- 寒暑假列表弹窗（所有人可查看，管理员可增删改） -->
+    <el-dialog v-model="holidayDialog.visible" title="寒暑假" width="680px" :close-on-click-modal="false" destroy-on-close>
+      <div class="holiday-toolbar">
+        <el-button v-if="!isStaff" type="primary" @click="openHolidayCreate">
+          <QtIcon name="plus" :size="13" />&nbsp;添加
+        </el-button>
+      </div>
+      <el-table :data="holidays" v-loading="holidayDialog.loading" border size="small">
+        <el-table-column prop="name" label="假期名称" min-width="150" />
+        <el-table-column label="时间范围" min-width="240">
+          <template #default="{ row }">{{ row.start_date }} ~ {{ row.end_date }}</template>
+        </el-table-column>
+        <el-table-column v-if="!isStaff" label="操作" width="140">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openHolidayEdit(row)">编辑</el-button>
+            <el-button link type="danger" @click="onHolidayDelete(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div v-if="!holidays.length && !holidayDialog.loading" class="holiday-empty">暂无寒暑假记录</div>
+    </el-dialog>
+
+    <!-- 添加 / 编辑假期弹窗 -->
+    <el-dialog v-model="holidayForm.visible" :title="holidayForm.isEdit ? '编辑假期' : '添加假期'"
+      width="480px" :close-on-click-modal="false" destroy-on-close>
+      <el-form ref="holidayFormRef" :model="holidayForm.data" :rules="holidayRules" label-width="90px">
+        <el-form-item label="假期名称" prop="name">
+          <el-input v-model.trim="holidayForm.data.name" maxlength="100" placeholder="如：寒假、暑假" />
+        </el-form-item>
+        <el-form-item label="时间范围" prop="range">
+          <el-date-picker v-model="holidayForm.data.range" type="daterange" value-format="YYYY-MM-DD"
+            start-placeholder="开始日期" end-placeholder="结束日期" style="width:100%" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="holidayForm.visible = false">取 消</el-button>
+        <el-button type="primary" :loading="holidayForm.saving" @click="onHolidaySave">保 存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -221,6 +262,7 @@ const calendarDays = computed(() => {
             isToday,
             isPast: dayjs(dateStr).isBefore(dayjs(), 'day'),
             isSelected: isToday, // 当前日期默认选中
+            holiday: d.holiday || null, // 所属假期（仅日历标注，不过滤手动排班）
             cells,
         });
     }
@@ -253,6 +295,71 @@ async function load() {
     } finally {
         loading.value = false;
     }
+}
+
+// ===== 寒暑假 =====
+const holidays = ref([]);
+const holidayDialog = reactive({ visible: false, loading: false });
+const holidayForm = reactive({ visible: false, isEdit: false, editId: null, saving: false, data: { name: '', range: [] } });
+const holidayFormRef = ref();
+const holidayRules = {
+    name: [{ required: true, message: '请输入假期名称', trigger: 'blur' }],
+    range: [{ required: true, type: 'array', len: 2, message: '请选择开始和结束日期', trigger: 'change' }],
+};
+
+async function loadHolidays() {
+    holidayDialog.loading = true;
+    try {
+        const res = await http.get('/holidays');
+        holidays.value = res.data || [];
+    } finally {
+        holidayDialog.loading = false;
+    }
+}
+
+function openHolidayDialog() {
+    holidayDialog.visible = true;
+    loadHolidays();
+}
+
+function openHolidayCreate() {
+    holidayForm.isEdit = false;
+    holidayForm.editId = null;
+    Object.assign(holidayForm.data, { name: '', range: [] });
+    holidayForm.visible = true;
+}
+
+function openHolidayEdit(row) {
+    holidayForm.isEdit = true;
+    holidayForm.editId = row.id;
+    Object.assign(holidayForm.data, { name: row.name, range: [row.start_date, row.end_date] });
+    holidayForm.visible = true;
+}
+
+async function onHolidaySave() {
+    await holidayFormRef.value.validate();
+    const [start_date, end_date] = holidayForm.data.range || [];
+    holidayForm.saving = true;
+    try {
+        const payload = { name: holidayForm.data.name, start_date, end_date };
+        if (holidayForm.isEdit) {
+            await http.put(`/holidays/${holidayForm.editId}`, payload);
+        } else {
+            await http.post('/holidays', payload);
+        }
+        ElMessage.success('已保存');
+        holidayForm.visible = false;
+        await Promise.all([loadHolidays(), load()]);
+    } finally {
+        holidayForm.saving = false;
+    }
+}
+
+async function onHolidayDelete(row) {
+    await ElMessageBox.confirm(`确定删除假期「${row.name}」吗？`, '提示', { type: 'warning' });
+    await http.delete(`/holidays/${row.id}`);
+    ElMessage.success('已删除');
+    await Promise.all([loadHolidays(), load()]);
 }
 
 // 导出用当前月份的起止日期
@@ -810,6 +917,42 @@ onActivated(() => {
 .staff-hint {
     margin-left: auto;
     font-size: 12px;
+    color: var(--text-muted);
+}
+
+/* 假期日期标注：浅色底纹 + 假期名标签，不影响手动排班展示 */
+.cal-day.is-holiday {
+    background: #fffaf0;
+    border-color: #f0d9a8;
+}
+.cal-day.is-past.is-holiday {
+    background: #fbf7ee;
+    border-color: #e8dec9;
+}
+.cal-holiday-tag {
+    display: inline-block;
+    margin: 4px 6px 2px;
+    padding: 1px 6px;
+    max-width: calc(100% - 12px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    line-height: 15px;
+    border-radius: 3px;
+    background: #fff0d4;
+    color: #b26a00;
+    border: 1px solid #f5d9a6;
+}
+.holiday-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 12px;
+}
+.holiday-empty {
+    text-align: center;
+    padding: 32px 0;
+    font-size: 13px;
     color: var(--text-muted);
 }
 </style>

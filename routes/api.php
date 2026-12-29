@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\FireTrainingController;
 use App\Http\Controllers\Api\FireVolunteerController;
+use App\Http\Controllers\Api\HolidayController;
 use App\Http\Controllers\Api\LeaveBalanceController;
 use App\Http\Controllers\Api\LeaveController;
 use App\Http\Controllers\Api\EnvCleaningController;
@@ -92,6 +93,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/schedules/import', [ScheduleController::class, 'import'])->middleware('menu:schedule');
     // 日历数据并入排班管理页，统一用「排班管理」权限
     Route::get('/schedules/calendar', [ScheduleController::class, 'calendar'])->middleware('menu:schedule');
+
+    // 寒暑假假期（列表值班日历所有人可查看；增删改工作人员只读，由控制器拦截）
+    Route::get('/holidays', [HolidayController::class, 'index'])->middleware('menu:schedule');
+    Route::post('/holidays', [HolidayController::class, 'store'])->middleware('menu:schedule');
+    Route::put('/holidays/{holiday}', [HolidayController::class, 'update'])->middleware('menu:schedule');
+    Route::delete('/holidays/{holiday}', [HolidayController::class, 'destroy'])->middleware('menu:schedule');
 
     // 值班管理：人员来访 / 工作日志（独立于已下线的值班日志）
     Route::get('/visitor-records', [VisitorRecordController::class, 'index'])->middleware('menu:visitor');
