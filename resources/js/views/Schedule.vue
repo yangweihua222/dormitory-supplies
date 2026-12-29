@@ -220,112 +220,129 @@
       </template>
     </el-dialog>
 
-    <!-- 自动排班规则列表（仅管理员） -->
-    <el-dialog v-model="autoRuleDialog.visible" title="自动排班" width="900px" :close-on-click-modal="false" destroy-on-close>
-      <div class="holiday-toolbar">
-        <el-button type="primary" @click="openAutoRuleCreate">
-          <QtIcon name="plus" :size="13" />&nbsp;新增
-        </el-button>
-      </div>
-      <el-table :data="autoRules" v-loading="autoRuleDialog.loading" border size="small">
-        <el-table-column label="长白班时间范围" min-width="210">
-          <template #default="{ row }">{{ row.start_date }} ~ {{ row.end_date }}</template>
-        </el-table-column>
-        <el-table-column label="长白班班次" min-width="130">
-          <template #default="{ row }">{{ row.long_white_shift_name }}</template>
-        </el-table-column>
-        <el-table-column label="人员顺序" min-width="240">
-          <template #default="{ row }">{{ (row.members || []).map(m => m.username).join(' → ') }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="180">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openAutoRuleEdit(row)">编辑</el-button>
-            <el-button link type="primary" @click="openAutoRuleGenerate(row)">生成</el-button>
-            <el-button link type="danger" @click="onAutoRuleDelete(row)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <div v-if="!autoRules.length && !autoRuleDialog.loading" class="holiday-empty">暂无自动排班规则</div>
-    </el-dialog>
-
-    <!-- 新增 / 编辑自动排班规则 -->
-    <el-dialog v-model="autoRuleForm.visible" :title="autoRuleForm.isEdit ? '编辑自动排班规则' : '新增自动排班规则'"
-      width="920px" :close-on-click-modal="false" destroy-on-close>
-      <el-form ref="autoRuleFormRef" :model="autoRuleForm.data" :rules="autoRuleRules" label-width="110px">
-        <div class="auto-section">
-          <div class="auto-section-title">长白班设置<span>有开始 / 结束时间</span></div>
-          <div class="auto-grid-3">
-            <el-form-item label="长白班班次" prop="long_white_shift_id">
-              <el-select v-model="autoRuleForm.data.long_white_shift_id" placeholder="请选择班次" style="width:100%">
-                <el-option v-for="s in shifts" :key="s.id" :label="s.name" :value="s.id" />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="开始日期" prop="start_date">
-              <el-date-picker v-model="autoRuleForm.data.start_date" type="date" value-format="YYYY-MM-DD" style="width:100%" />
-            </el-form-item>
-            <el-form-item label="结束日期" prop="end_date">
-              <el-date-picker v-model="autoRuleForm.data.end_date" type="date" value-format="YYYY-MM-DD" style="width:100%" />
-            </el-form-item>
+    <!-- 自动排班配置页（仅管理员） -->
+    <el-dialog v-model="autoRuleForm.visible" width="1120px" top="3vh"
+      class="auto-rule-page-dialog" :close-on-click-modal="false" :close-on-press-escape="false"
+      destroy-on-close>
+      <template #header>
+        <div class="auto-page-head">
+          <div>
+            <h3>{{ autoRuleForm.isEdit ? '编辑自动排班' : '新增自动排班' }}</h3>
+            <p>配置长白班轮换与个人循环班，保存后可随时生成或重新生成排班。</p>
           </div>
-          <el-form-item label="人员顺序" prop="members">
-            <div class="auto-member-order">
-              <div v-for="(m, idx) in autoRuleForm.data.members" :key="m.user_id" class="auto-member-chip">
-                <span>{{ idx + 1 }}. {{ userName(m.user_id) }}</span>
-                <el-button link type="primary" :disabled="idx === 0" @click="moveAutoMember(idx, -1)">上移</el-button>
-                <el-button link type="primary" :disabled="idx === autoRuleForm.data.members.length - 1" @click="moveAutoMember(idx, 1)">下移</el-button>
-                <el-button link type="danger" @click="removeAutoMember(idx)">移除</el-button>
-              </div>
-            </div>
-            <el-select v-model="autoRuleSelectedUser" filterable placeholder="添加人员" style="width:220px;margin-top:8px" @change="addAutoMember">
-              <el-option v-for="u in availableAutoUsers" :key="u.id" :label="u.username" :value="u.id" />
-            </el-select>
-          </el-form-item>
-          <div class="auto-note">按自然月轮换：首月从开始日至月底，下月 1 日换下一位，之后循环；假期不推迟换人。长白班周一至周五执行，周末休息。</div>
+          <el-tag v-if="autoRuleForm.lastGeneratedAt" type="success" effect="light">
+            最近生成：{{ autoRuleForm.lastGeneratedAt }}
+          </el-tag>
+          <el-tag v-else type="info" effect="light">尚未生成排班</el-tag>
         </div>
-
-        <div class="auto-section">
-          <div class="auto-section-title">循环班设置<span>无结束时间，每个人独立周期</span></div>
-          <div class="auto-note auto-note-top">从长白班开始日期起算；人员顺序不影响循环班。假期暂停周期，结束后顺延；长白班当天覆盖循环班。</div>
-          <div v-for="m in autoRuleForm.data.members" :key="m.user_id" class="auto-cycle-person">
-            <div class="auto-cycle-hd">
-              <span>{{ userName(m.user_id) }}</span>
-              <span class="auto-muted">独立周期</span>
-            </div>
-            <div class="auto-cycle-row">
-              <div v-for="(shiftId, idx) in m.cycle" :key="idx" class="auto-cycle-item">
-                <span class="auto-cycle-day">第 {{ idx + 1 }} 天</span>
-                <el-select v-model="m.cycle[idx]" size="small" style="width:120px">
-                  <el-option v-for="s in shifts" :key="s.id" :label="s.name" :value="s.id" />
-                  <el-option label="休息" :value="null" />
-                </el-select>
-                <el-button link type="danger" :disabled="m.cycle.length <= 1" @click="removeCycleDay(m, idx)">删除</el-button>
-              </div>
-              <el-button size="small" @click="addCycleDay(m)">＋ 增加一天</el-button>
-            </div>
-          </div>
-          <div v-if="!autoRuleForm.data.members.length" class="holiday-empty">请先添加人员</div>
-        </div>
-      </el-form>
-      <template #footer>
-        <el-button @click="autoRuleForm.visible = false">取 消</el-button>
-        <el-button type="primary" :loading="autoRuleForm.saving" @click="onAutoRuleSave">保存规则</el-button>
       </template>
-    </el-dialog>
 
-    <!-- 生成确认 -->
-    <el-dialog v-model="autoRuleGenerate.visible" title="生成排班" width="560px" :close-on-click-modal="false" destroy-on-close>
-      <el-form label-width="130px">
-        <el-form-item label="本次生成截止日期">
-          <el-date-picker v-model="autoRuleGenerate.generateUntil" type="date" value-format="YYYY-MM-DD" style="width:100%" />
-        </el-form-item>
-        <el-form-item label="生成方式">
-          <el-input value="重新生成本规则数据" readonly />
-        </el-form-item>
-      </el-form>
-      <div class="auto-note">重新生成时，仅替换本规则生成的旧排班；手动排班、其他规则数据全部保留。生成后可在值班日历中查看。</div>
+      <div v-loading="autoRulePageLoading" class="auto-page-body">
+        <el-form ref="autoRuleFormRef" :model="autoRuleForm.data" :rules="autoRuleRules" label-position="top">
+          <section class="auto-section">
+            <div class="auto-section-title">
+              <span class="auto-step">01</span>
+              <div class="auto-section-heading">
+                <strong>长白班设置</strong>
+                <span>按自然月轮换，周一至周五执行</span>
+              </div>
+            </div>
+            <div class="auto-grid-3">
+              <el-form-item label="长白班班次" prop="long_white_shift_id">
+                <el-select v-model="autoRuleForm.data.long_white_shift_id" placeholder="请选择班次" style="width:100%">
+                  <el-option v-for="s in shifts" :key="s.id" :label="s.name" :value="s.id" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="开始日期" prop="start_date">
+                <el-date-picker v-model="autoRuleForm.data.start_date" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+              </el-form-item>
+              <el-form-item label="结束日期" prop="end_date">
+                <el-date-picker v-model="autoRuleForm.data.end_date" type="date" value-format="YYYY-MM-DD"
+                  style="width:100%" @change="onLongWhiteEndChange" />
+              </el-form-item>
+            </div>
+            <div class="auto-note">首月从开始日至月底，下月 1 日换下一位，之后循环；假期不推迟换人，周末休息。</div>
+          </section>
+
+          <section class="auto-section">
+            <div class="auto-section-title">
+              <span class="auto-step">02</span>
+              <div class="auto-section-heading">
+                <strong>人员顺序</strong>
+                <span>按此顺序轮换长白班，可上移或下移</span>
+              </div>
+            </div>
+            <div class="auto-member-order">
+              <div v-for="(m, idx) in autoRuleForm.data.members" :key="m.user_id" class="auto-member-row">
+                <span class="auto-member-index">{{ idx + 1 }}</span>
+                <span class="auto-member-name">{{ userName(m.user_id) }}</span>
+                <div class="auto-member-actions">
+                  <el-button link type="primary" :disabled="idx === 0" @click="moveAutoMember(idx, -1)">上移</el-button>
+                  <el-button link type="primary" :disabled="idx === autoRuleForm.data.members.length - 1" @click="moveAutoMember(idx, 1)">下移</el-button>
+                  <el-button link type="danger" @click="removeAutoMember(idx)">移除</el-button>
+                </div>
+              </div>
+              <el-empty v-if="!autoRuleForm.data.members.length" description="请先添加参与自动排班的人员" :image-size="70" />
+            </div>
+            <div class="auto-member-add">
+              <el-select v-model="autoRuleSelectedUser" filterable placeholder="选择并添加人员" style="width:240px" @change="addAutoMember">
+                <el-option v-for="u in availableAutoUsers" :key="u.id" :label="u.username" :value="u.id" />
+              </el-select>
+              <span>添加后可在下方配置该人员的循环班周期</span>
+            </div>
+          </section>
+
+          <section class="auto-section">
+            <div class="auto-section-title">
+              <span class="auto-step">03</span>
+              <div class="auto-section-heading">
+                <strong>循环班设置</strong>
+                <span>每个人独立周期，无结束时间</span>
+              </div>
+            </div>
+            <div class="auto-note auto-note-top">从长白班开始日期起算；人员顺序不影响循环班。假期暂停周期，结束后顺延；长白班当天覆盖循环班。</div>
+            <div v-for="m in autoRuleForm.data.members" :key="m.user_id" class="auto-cycle-person">
+              <div class="auto-cycle-hd">
+                <span class="auto-cycle-name">{{ userName(m.user_id) }}</span>
+                <span class="auto-muted">独立周期</span>
+              </div>
+              <div class="auto-cycle-row">
+                <div v-for="(shiftId, idx) in m.cycle" :key="idx" class="auto-cycle-item">
+                  <span class="auto-cycle-day">第 {{ idx + 1 }} 天</span>
+                  <el-select v-model="m.cycle[idx]" size="small" style="width:120px">
+                    <el-option v-for="s in shifts" :key="s.id" :label="s.name" :value="s.id" />
+                    <el-option label="休息" :value="null" />
+                  </el-select>
+                  <el-button link type="danger" :disabled="m.cycle.length <= 1" @click="removeCycleDay(m, idx)">删除</el-button>
+                </div>
+                <el-button size="small" plain @click="addCycleDay(m)">＋ 增加一天</el-button>
+              </div>
+            </div>
+            <div v-if="!autoRuleForm.data.members.length" class="auto-inline-empty">添加人员后，在这里配置循环班。</div>
+          </section>
+
+          <section class="auto-generate-panel">
+            <div class="auto-generate-copy">
+              <strong>生成排班</strong>
+              <span>点击生成时会先保存当前配置，再按本规则替换旧自动排班；手动排班和其他规则数据会保留。</span>
+            </div>
+            <div class="auto-generate-field">
+              <label>本次生成截止日期</label>
+              <el-date-picker v-model="autoRuleForm.generateUntil" type="date" value-format="YYYY-MM-DD"
+                placeholder="默认长白班结束日期" style="width:220px" />
+            </div>
+          </section>
+        </el-form>
+      </div>
+
       <template #footer>
-        <el-button @click="autoRuleGenerate.visible = false">取 消</el-button>
-        <el-button type="primary" :loading="autoRuleGenerate.saving" @click="onAutoRuleGenerate">确认生成</el-button>
+        <el-button v-if="autoRuleForm.isEdit" type="danger" plain :disabled="autoRuleForm.saving"
+          style="margin-right:auto" @click="onAutoRuleDelete">删除规则</el-button>
+        <el-button :disabled="autoRuleForm.saving" @click="autoRuleForm.visible = false">取 消</el-button>
+        <el-button type="primary" plain :loading="autoRuleForm.saving" @click="onAutoRuleSave">保存规则</el-button>
+        <el-button type="primary" :loading="autoRuleForm.saving" @click="onAutoRuleGenerate">
+          <QtIcon name="calendar" :size="13" />&nbsp;生成排班
+        </el-button>
       </template>
     </el-dialog>
   </div>
@@ -478,9 +495,10 @@ async function onHolidayDelete(row) {
 // ===== 自动排班 =====
 const autoRules = ref([]);
 const autoRuleSelectedUser = ref(null);
-const autoRuleDialog = reactive({ visible: false, loading: false });
+const autoRulePageLoading = ref(false);
 const autoRuleForm = reactive({
     visible: false, isEdit: false, editId: null, saving: false,
+    generateUntil: '', lastGeneratedAt: '',
     data: { long_white_shift_id: null, start_date: '', end_date: '', members: [] },
 });
 const autoRuleFormRef = ref();
@@ -490,7 +508,6 @@ const autoRuleRules = {
     end_date: [{ required: true, message: '请选择结束日期', trigger: 'change' }],
     members: [{ required: true, type: 'array', min: 1, message: '请至少添加一名人员', trigger: 'change' }],
 };
-const autoRuleGenerate = reactive({ visible: false, ruleId: null, generateUntil: '', saving: false });
 
 const availableAutoUsers = computed(() => {
     const selected = new Set(autoRuleForm.data.members.map(m => m.user_id));
@@ -502,23 +519,31 @@ function userName(userId) {
 }
 
 async function loadAutoRules() {
-    autoRuleDialog.loading = true;
+    autoRulePageLoading.value = true;
     try {
         const res = await scheduleApi.autoRules();
         autoRules.value = res.data || [];
+        return autoRules.value;
     } finally {
-        autoRuleDialog.loading = false;
+        autoRulePageLoading.value = false;
     }
 }
 
-function openAutoRuleDialog() {
-    autoRuleDialog.visible = true;
-    loadAutoRules();
+async function openAutoRuleDialog() {
+    autoRuleForm.visible = true;
+    const rows = await loadAutoRules();
+    if (rows.length) {
+        openAutoRuleEdit(rows[0]);
+    } else {
+        openAutoRuleCreate();
+    }
 }
 
 function openAutoRuleCreate() {
     autoRuleForm.isEdit = false;
     autoRuleForm.editId = null;
+    autoRuleForm.generateUntil = '';
+    autoRuleForm.lastGeneratedAt = '';
     Object.assign(autoRuleForm.data, { long_white_shift_id: null, start_date: '', end_date: '', members: [] });
     autoRuleSelectedUser.value = null;
     autoRuleForm.visible = true;
@@ -527,6 +552,8 @@ function openAutoRuleCreate() {
 function openAutoRuleEdit(row) {
     autoRuleForm.isEdit = true;
     autoRuleForm.editId = row.id;
+    autoRuleForm.generateUntil = row.end_date || '';
+    autoRuleForm.lastGeneratedAt = row.last_generated_at || '';
     Object.assign(autoRuleForm.data, {
         long_white_shift_id: row.long_white_shift_id,
         start_date: row.start_date,
@@ -535,6 +562,10 @@ function openAutoRuleEdit(row) {
     });
     autoRuleSelectedUser.value = null;
     autoRuleForm.visible = true;
+}
+
+function onLongWhiteEndChange(value) {
+    autoRuleForm.generateUntil = value || '';
 }
 
 function addAutoMember(userId) {
@@ -563,66 +594,99 @@ function removeCycleDay(member, index) {
     member.cycle.splice(index, 1);
 }
 
-async function onAutoRuleSave() {
-    await autoRuleFormRef.value.validate();
+async function buildAutoRulePayload() {
+    const valid = await autoRuleFormRef.value.validate().catch(() => false);
+    if (!valid) return null;
     if (!autoRuleForm.data.members.length) {
         ElMessage.warning('请至少添加一名人员');
-        return;
+        return null;
     }
     if (autoRuleForm.data.end_date < autoRuleForm.data.start_date) {
         ElMessage.warning('结束日期不能早于开始日期');
-        return;
+        return null;
     }
+    return {
+        long_white_shift_id: autoRuleForm.data.long_white_shift_id,
+        start_date: autoRuleForm.data.start_date,
+        end_date: autoRuleForm.data.end_date,
+        members: autoRuleForm.data.members.map(m => ({
+            user_id: m.user_id,
+            cycle: m.cycle.map(id => (id === '' ? null : id)),
+        })),
+    };
+}
+
+async function persistAutoRule(showMessage = true) {
+    const payload = await buildAutoRulePayload();
+    if (!payload) return null;
+    const wasEdit = autoRuleForm.isEdit;
+    const res = wasEdit
+        ? await scheduleApi.updateAutoRule(autoRuleForm.editId, payload)
+        : await scheduleApi.createAutoRule(payload);
+    const row = res.data;
+    autoRuleForm.isEdit = true;
+    autoRuleForm.editId = row.id;
+    autoRuleForm.lastGeneratedAt = row.last_generated_at || autoRuleForm.lastGeneratedAt;
+    if (showMessage) {
+        ElMessage.success(wasEdit ? '规则已更新' : '规则已保存');
+    }
+    return row;
+}
+
+async function onAutoRuleSave() {
     autoRuleForm.saving = true;
     try {
-        const payload = {
-            long_white_shift_id: autoRuleForm.data.long_white_shift_id,
-            start_date: autoRuleForm.data.start_date,
-            end_date: autoRuleForm.data.end_date,
-            members: autoRuleForm.data.members.map(m => ({
-                user_id: m.user_id,
-                cycle: m.cycle.map(id => (id === '' ? null : id)),
-            })),
-        };
-        if (autoRuleForm.isEdit) {
-            await scheduleApi.updateAutoRule(autoRuleForm.editId, payload);
-        } else {
-            await scheduleApi.createAutoRule(payload);
-        }
-        ElMessage.success('规则已保存');
-        autoRuleForm.visible = false;
-        await loadAutoRules();
+        await persistAutoRule();
     } finally {
         autoRuleForm.saving = false;
     }
 }
 
-async function onAutoRuleDelete(row) {
-    await ElMessageBox.confirm('确定删除该自动排班规则吗？已生成的排班会保留。', '提示', { type: 'warning' });
-    await scheduleApi.deleteAutoRule(row.id);
-    ElMessage.success('规则已删除');
-    await loadAutoRules();
-}
-
-function openAutoRuleGenerate(row) {
-    autoRuleGenerate.ruleId = row.id;
-    autoRuleGenerate.generateUntil = row.end_date;
-    autoRuleGenerate.visible = true;
+async function onAutoRuleDelete() {
+    try {
+        await ElMessageBox.confirm('确定删除该自动排班规则吗？已生成的排班会保留。', '提示', { type: 'warning' });
+    } catch {
+        return;
+    }
+    autoRuleForm.saving = true;
+    try {
+        await scheduleApi.deleteAutoRule(autoRuleForm.editId);
+        ElMessage.success('规则已删除');
+        autoRuleForm.visible = false;
+        await load();
+    } finally {
+        autoRuleForm.saving = false;
+    }
 }
 
 async function onAutoRuleGenerate() {
-    if (!autoRuleGenerate.generateUntil) {
+    if (!autoRuleForm.generateUntil) {
         ElMessage.warning('请选择本次生成截止日期');
         return;
     }
-    autoRuleGenerate.saving = true;
+    if (autoRuleForm.data.start_date && autoRuleForm.generateUntil < autoRuleForm.data.start_date) {
+        ElMessage.warning('生成截止日期不能早于开始日期');
+        return;
+    }
     try {
-        await scheduleApi.generateAutoRule(autoRuleGenerate.ruleId, { generate_until: autoRuleGenerate.generateUntil });
+        await ElMessageBox.confirm(
+            '生成将替换本规则已生成的旧排班，手动排班和其他规则数据会保留。是否继续？',
+            '生成确认',
+            { type: 'warning', confirmButtonText: '确认生成', cancelButtonText: '取消' },
+        );
+    } catch {
+        return;
+    }
+    autoRuleForm.saving = true;
+    try {
+        const row = await persistAutoRule(false);
+        if (!row) return;
+        await scheduleApi.generateAutoRule(row.id, { generate_until: autoRuleForm.generateUntil });
         ElMessage.success('排班生成完成');
-        autoRuleGenerate.visible = false;
+        autoRuleForm.visible = false;
         await load();
     } finally {
-        autoRuleGenerate.saving = false;
+        autoRuleForm.saving = false;
     }
 }
 
@@ -1220,85 +1284,265 @@ onActivated(() => {
     color: var(--text-muted);
 }
 
-/* 自动排班规则配置 */
+/* 自动排班配置页 */
+:global(.auto-rule-page-dialog) {
+    display: flex;
+    flex-direction: column;
+    max-height: 94vh;
+    border-radius: 12px;
+    overflow: hidden;
+}
+:global(.auto-rule-page-dialog .el-dialog__header) {
+    margin-right: 0;
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid var(--border);
+}
+:global(.auto-rule-page-dialog .el-dialog__body) {
+    padding: 0 24px 20px;
+    overflow: auto;
+}
+:global(.auto-rule-page-dialog .el-dialog__footer) {
+    padding: 14px 24px;
+    border-top: 1px solid var(--border);
+    background: #fff;
+}
+.auto-page-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+.auto-page-head h3 {
+    margin: 0 0 6px;
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--text);
+}
+.auto-page-head p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-muted);
+}
+.auto-page-body {
+    min-height: 320px;
+    padding-top: 18px;
+}
 .auto-section {
     border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 16px;
+    border-radius: 10px;
+    padding: 18px 20px;
     margin-bottom: 16px;
+    background: #fff;
 }
-.auto-section:last-child { margin-bottom: 0; }
 .auto-section-title {
     display: flex;
     align-items: center;
-    gap: 10px;
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--text);
-    margin-bottom: 14px;
+    gap: 12px;
+    margin-bottom: 16px;
 }
-.auto-section-title span {
+.auto-step {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    border-radius: 9px;
+    background: var(--primary-bg);
+    color: var(--primary);
+    font-size: 13px;
+    font-weight: 600;
+}
+.auto-section-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+}
+.auto-section-heading strong {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+}
+.auto-section-heading span {
     font-size: 12px;
-    font-weight: 400;
     color: var(--text-muted);
 }
 .auto-grid-3 {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
+    gap: 16px;
+}
+.auto-grid-3 :deep(.el-form-item) {
+    margin-bottom: 4px;
+}
+.auto-grid-3 :deep(.el-form-item__label) {
+    padding-bottom: 6px;
+    line-height: 20px;
+    color: var(--text-secondary);
 }
 .auto-note {
-    padding: 8px 10px;
-    border-radius: 6px;
+    margin-top: 14px;
+    padding: 10px 12px;
+    border-radius: 7px;
     background: var(--bg-soft);
     color: var(--text-muted);
     font-size: 12px;
-    line-height: 1.6;
+    line-height: 1.7;
 }
-.auto-note-top { margin-bottom: 12px; }
+.auto-note-top {
+    margin-top: 0;
+    margin-bottom: 14px;
+}
 .auto-member-order {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
 }
-.auto-member-chip {
+.auto-member-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-soft);
+}
+.auto-member-index {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 8px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: #fff;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--primary-bg);
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 600;
+}
+.auto-member-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 13px;
+    color: var(--text);
+}
+.auto-member-actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 2px;
+}
+.auto-member-add {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+}
+.auto-member-add > span {
+    font-size: 12px;
+    color: var(--text-muted);
 }
 .auto-cycle-person {
     border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 12px;
-    margin-bottom: 10px;
-    background: #fff;
+    border-radius: 9px;
+    padding: 14px;
+    margin-bottom: 12px;
+    background: var(--bg-soft);
 }
-.auto-cycle-person:last-child { margin-bottom: 0; }
+.auto-cycle-person:last-child {
+    margin-bottom: 0;
+}
 .auto-cycle-hd {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 9px;
-    font-weight: 500;
+    margin-bottom: 12px;
 }
-.auto-muted { font-size: 12px; color: var(--text-muted); font-weight: 400; }
-.auto-cycle-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.auto-cycle-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+}
+.auto-muted {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 400;
+}
+.auto-cycle-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
 .auto-cycle-item {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 4px 7px;
+    padding: 5px 8px;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 7px;
     background: #fff;
 }
-.auto-cycle-day { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
-@media (max-width: 720px) {
-    .auto-grid-3 { grid-template-columns: 1fr; }
+.auto-cycle-day {
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+.auto-inline-empty {
+    padding: 28px 0;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+.auto-generate-panel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 16px 20px;
+    border: 1px solid #d9ecff;
+    border-radius: 10px;
+    background: var(--primary-bg);
+}
+.auto-generate-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 680px;
+}
+.auto-generate-copy strong {
+    font-size: 14px;
+    color: var(--primary-dark);
+}
+.auto-generate-copy span {
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--text-secondary);
+}
+.auto-generate-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex-shrink: 0;
+}
+.auto-generate-field label {
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+@media (max-width: 900px) {
+    :global(.auto-rule-page-dialog) {
+        width: 96% !important;
+    }
+    .auto-grid-3,
+    .auto-member-order {
+        grid-template-columns: 1fr;
+    }
+    .auto-generate-panel {
+        align-items: flex-start;
+        flex-direction: column;
+    }
 }
 </style>
