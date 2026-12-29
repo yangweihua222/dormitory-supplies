@@ -258,7 +258,7 @@
               </el-form-item>
               <el-form-item label="结束日期" prop="end_date">
                 <el-date-picker v-model="autoRuleForm.data.end_date" type="date" value-format="YYYY-MM-DD"
-                  style="width:100%" @change="onLongWhiteEndChange" />
+                  style="width:100%" />
               </el-form-item>
             </div>
             <div class="auto-note">首月从开始日至月底，下月 1 日换下一位，之后循环；假期不推迟换人，周末休息。</div>
@@ -324,12 +324,7 @@
           <section class="auto-generate-panel">
             <div class="auto-generate-copy">
               <strong>生成排班</strong>
-              <span>点击生成时会先保存当前配置，再按本规则替换旧自动排班；手动排班和其他规则数据会保留。</span>
-            </div>
-            <div class="auto-generate-field">
-              <label>本次生成截止日期</label>
-              <el-date-picker v-model="autoRuleForm.generateUntil" type="date" value-format="YYYY-MM-DD"
-                placeholder="默认长白班结束日期" style="width:220px" />
+              <span>生成范围为长白班开始日期至结束日期。点击生成时会先保存当前配置，再替换本规则旧自动排班；手动排班和其他规则数据会保留。</span>
             </div>
           </section>
         </el-form>
@@ -498,7 +493,7 @@ const autoRuleSelectedUser = ref(null);
 const autoRulePageLoading = ref(false);
 const autoRuleForm = reactive({
     visible: false, isEdit: false, editId: null, saving: false,
-    generateUntil: '', lastGeneratedAt: '',
+    lastGeneratedAt: '',
     data: { long_white_shift_id: null, start_date: '', end_date: '', members: [] },
 });
 const autoRuleFormRef = ref();
@@ -542,7 +537,6 @@ async function openAutoRuleDialog() {
 function openAutoRuleCreate() {
     autoRuleForm.isEdit = false;
     autoRuleForm.editId = null;
-    autoRuleForm.generateUntil = '';
     autoRuleForm.lastGeneratedAt = '';
     Object.assign(autoRuleForm.data, { long_white_shift_id: null, start_date: '', end_date: '', members: [] });
     autoRuleSelectedUser.value = null;
@@ -552,7 +546,6 @@ function openAutoRuleCreate() {
 function openAutoRuleEdit(row) {
     autoRuleForm.isEdit = true;
     autoRuleForm.editId = row.id;
-    autoRuleForm.generateUntil = row.end_date || '';
     autoRuleForm.lastGeneratedAt = row.last_generated_at || '';
     Object.assign(autoRuleForm.data, {
         long_white_shift_id: row.long_white_shift_id,
@@ -565,10 +558,6 @@ function openAutoRuleEdit(row) {
     });
     autoRuleSelectedUser.value = null;
     autoRuleForm.visible = true;
-}
-
-function onLongWhiteEndChange(value) {
-    autoRuleForm.generateUntil = value || '';
 }
 
 function addAutoMember(userId) {
@@ -663,17 +652,9 @@ async function onAutoRuleDelete() {
 }
 
 async function onAutoRuleGenerate() {
-    if (!autoRuleForm.generateUntil) {
-        ElMessage.warning('请选择本次生成截止日期');
-        return;
-    }
-    if (autoRuleForm.data.start_date && autoRuleForm.generateUntil < autoRuleForm.data.start_date) {
-        ElMessage.warning('生成截止日期不能早于开始日期');
-        return;
-    }
     try {
         await ElMessageBox.confirm(
-            '生成将替换本规则已生成的旧排班，手动排班和其他规则数据会保留。是否继续？',
+            '将按长白班开始日期至结束日期生成排班，并替换本规则已生成的旧排班；手动排班和其他规则数据会保留。是否继续？',
             '生成确认',
             { type: 'warning', confirmButtonText: '确认生成', cancelButtonText: '取消' },
         );
@@ -684,7 +665,7 @@ async function onAutoRuleGenerate() {
     try {
         const row = await persistAutoRule(false);
         if (!row) return;
-        await scheduleApi.generateAutoRule(row.id, { generate_until: autoRuleForm.generateUntil });
+        await scheduleApi.generateAutoRule(row.id, { generate_until: row.end_date });
         ElMessage.success('排班生成完成');
         autoRuleForm.visible = false;
         await load();
@@ -1522,16 +1503,6 @@ onActivated(() => {
 .auto-generate-copy span {
     font-size: 12px;
     line-height: 1.6;
-    color: var(--text-secondary);
-}
-.auto-generate-field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    flex-shrink: 0;
-}
-.auto-generate-field label {
-    font-size: 12px;
     color: var(--text-secondary);
 }
 @media (max-width: 900px) {
