@@ -171,8 +171,8 @@
       </el-form>
       <template #footer>
         <el-button @click="dialog.visible = false">取 消</el-button>
-        <el-button :loading="dialog.saving" @click="onSave('draft')">保 存</el-button>
-        <el-button type="primary" :loading="dialog.saving" @click="onSave('published')">发 布</el-button>
+        <el-button :loading="dialog.saving" :disabled="uploading" @click="onSave('draft')">保 存</el-button>
+        <el-button type="primary" :loading="dialog.saving" :disabled="uploading" @click="onSave('published')">发 布</el-button>
       </template>
     </el-dialog>
   </div>
@@ -292,12 +292,18 @@ async function onPickAttachments(uploadFile) {
                 form.attachments.push(att);
             }
         }
+    } catch (e) {
+        ElMessage.error(e?.message || '附件上传失败，请检查格式或大小后重试');
     } finally {
         uploading.value = false;
     }
 }
 
 async function onSave(status) {
+    if (uploading.value) {
+        ElMessage.warning('附件正在上传中，请稍候再保存');
+        return;
+    }
     await formRef.value.validate();
     dialog.saving = true;
     try {
