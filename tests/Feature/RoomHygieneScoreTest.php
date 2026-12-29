@@ -143,4 +143,27 @@ class RoomHygieneScoreTest extends TestCase
         $this->assertSame('房间卫生等级', $rows[1]['F']);
         $this->assertSame('不合格', $rows[2]['F']);
     }
+
+    public function test_confiscated_items_saved_only_when_measure_is_yes(): void
+    {
+        $admin = $this->adminUser();
+        $room = $this->room();
+        $base = [
+            'category' => 'dorm_fire', 'check_date' => '2026-12-29',
+            'room_id' => $room->id, 'inspector_ids' => [$admin->id],
+            'result' => 'abnormal', 'rectify' => 'pending',
+        ];
+
+        $id = $this->actingAs($admin)->postJson('/api/safety-checks', $base + [
+            'rectify_measure' => '是', 'confiscated_items' => '电煮锅、插线板',
+        ])->assertOk()->assertJsonPath('code', 0)->json('data.id');
+        $this->assertDatabaseHas('safety_checks', ['id' => $id, 'confiscated_items' => '电煮锅、插线板']);
+        $this->actingAs($admin)->getJson("/api/room-safety/checks/{$id}")
+            ->assertOk()->assertJsonPath('data.confiscated_items', '电煮锅、插线板');
+
+        // 改为「否」时后端清空物品说明
+        $this->actingAs($admin)->putJson("/api/safety-checks/{$id}", $base + [
+            'rectify_measure' => '否', 'confiscated_items' => '电煮锅、插线板',
+        ])->assertOk()->assertJsonPath('data.confiscated_items', null);
+    }
 }

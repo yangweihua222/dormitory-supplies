@@ -71,10 +71,15 @@
             <div class="rs-check-items">
               <div class="rs-check-item rs-check-item-form">
                 <span class="rs-check-item-label">是否没收违规物品</span>
-                <el-radio-group v-model="checkForm.rectify_measure" size="small">
+                <el-radio-group v-model="checkForm.rectify_measure" size="small" @change="onMeasureChange">
                   <el-radio value="是">是</el-radio>
                   <el-radio value="否">否</el-radio>
                 </el-radio-group>
+              </div>
+              <div v-if="checkForm.rectify_measure === '是'" class="rs-confiscated-field">
+                <span class="rs-check-item-label">没收了什么违禁物品</span>
+                <el-input v-model.trim="checkForm.confiscated_items" type="textarea" :rows="2"
+                  maxlength="500" placeholder="选填，请填写没收的违禁物品" />
               </div>
             </div>
           </div>
@@ -135,7 +140,9 @@
           <template #default="{ row }">{{ row.inspectors_text || '—' }}</template>
         </el-table-column>
         <el-table-column prop="remark" label="隐患问题描述" min-width="150" show-overflow-tooltip />
-        <el-table-column prop="rectify_measure" label="采取措施" min-width="160" show-overflow-tooltip />
+        <el-table-column label="采取措施" min-width="160" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.rectify_measure }}{{ row.confiscated_items ? '（没收：' + row.confiscated_items + '）' : '' }}</template>
+        </el-table-column>
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
             <el-tag :type="row.rectify === 'done' ? 'success' : 'warning'" size="small" disable-transitions>
@@ -242,6 +249,10 @@
                     <el-radio value="是">是</el-radio>
                     <el-radio value="否">否</el-radio>
                   </el-radio-group>
+                </div>
+                <div v-if="showRow.rectify_measure === '是'" class="rs-confiscated-readonly">
+                  <span class="rs-check-item-label">没收了什么违禁物品</span>
+                  <div class="rs-readonly-text">{{ showRow.confiscated_items || '—' }}</div>
                 </div>
               </div>
             </div>
@@ -399,7 +410,7 @@ function blankCheck() {
   const f = {
     check_date: today(), inspector_ids: auth.user?.id ? [auth.user.id] : [],
     high_wattage: null, other_appliance: null,
-    remark: '', rectify_measure: '', rectify: 'pending', images: [],
+    remark: '', rectify_measure: '', confiscated_items: '', rectify: 'pending', images: [],
     hygiene_items: {},
   };
   electricItems.forEach((it) => { f[it.key] = null; });
@@ -407,6 +418,7 @@ function blankCheck() {
   return f;
 }
 const checkRules = {};
+function onMeasureChange(val) { if (val !== '是') checkForm.confiscated_items = ''; }
 const hasHygieneScore = computed(() => hygieneItems.some((it) => checkForm.hygiene_items?.[it.key]));
 function clearHygiene() { checkForm.hygiene_items = {}; }
 
@@ -426,6 +438,7 @@ async function openCheckEdit(row) {
   f.other_appliance = d.other_appliance ?? null;
   f.remark = d.remark || '';
   f.rectify_measure = d.rectify_measure || '';
+  f.confiscated_items = d.confiscated_items || '';
   f.rectify = d.rectify || 'pending';
   f.images = d.images || [];
   f.hygiene_items = { ...(d.hygiene_items || {}) };
@@ -457,6 +470,7 @@ async function onSaveCheck() {
     other_appliance: checkForm.other_appliance ?? null,
     remark: checkForm.remark || null,
     rectify_measure: checkForm.rectify_measure || null,
+    confiscated_items: checkForm.rectify_measure === '是' ? (checkForm.confiscated_items || null) : null,
     rectify: checkForm.rectify || null,
     result: hasIssue ? 'abnormal' : 'normal',
     hygiene_items: checkForm.hygiene_items || {},
@@ -671,6 +685,8 @@ defineExpose({ open });
 .rs-section-measure :deep(.el-radio:last-child){margin-right:0}
 .rs-check-groups :deep(.el-radio__label),
 .rs-section-measure :deep(.el-radio__label){font-size:12px}
+.rs-confiscated-field,.rs-confiscated-readonly{padding:8px 9px;border-top:1px solid var(--line,#ebeef5);background:#fff}
+.rs-confiscated-field .rs-check-item-label,.rs-confiscated-readonly .rs-check-item-label{display:block;margin-bottom:6px;font-weight:600}
 :deep(.el-upload--picture-card),:deep(.el-upload-list--picture-card .el-upload-list__item){width:48px;height:48px;line-height:48px}
 /* 房间卫生 5 项：标签左、4 档评分右对齐，选项横排不换行 */
 .rs-section-hygiene{margin-bottom:8px}

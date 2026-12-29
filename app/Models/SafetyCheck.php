@@ -50,7 +50,7 @@ class SafetyCheck extends Model
     protected $fillable = [
         'category', 'check_date', 'room_id',
         'private_wiring', 'strip_overload', 'high_wattage', 'other_appliance', 'power_off', 'trash_at_door', 'smoke_blocked',
-        'rectify', 'rectify_measure', 'hygiene_items', 'hygiene_grade', 'external_inspector',
+        'rectify', 'rectify_measure', 'confiscated_items', 'hygiene_items', 'hygiene_grade', 'external_inspector',
         'result', 'remark', 'inspector_ids', 'images',
         'event_desc', 'event_time', 'place', 'person', 'process', 'images',
         'event_category', 'created_by',

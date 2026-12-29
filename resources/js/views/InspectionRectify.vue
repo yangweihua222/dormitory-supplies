@@ -95,6 +95,7 @@
         <div class="ir-sec-title">采取措施 / 隐患描述</div>
         <div class="ir-readonly">
           <div><span class="ir-rl">是否没收违规物品</span><span class="ir-rv">{{ showRow.rectify_measure || '—' }}</span></div>
+          <div v-if="showRow.rectify_measure === '是'"><span class="ir-rl">没收了什么违禁物品</span><span class="ir-rv">{{ showRow.confiscated_items || '—' }}</span></div>
           <div><span class="ir-rl">隐患问题描述</span><span class="ir-rv">{{ showRow.remark || '—' }}</span></div>
         </div>
         <div class="ir-sec-title">现场图片</div>

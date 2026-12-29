@@ -230,7 +230,7 @@ class SafetyCheckController extends Controller
                     $c->check_date?->format('Y-m-d'),
                     implode('、', $c->inspectorNames()),
                     $c->remark,
-                    $c->rectify_measure,
+                    $c->rectify_measure.($c->confiscated_items ? '（没收：'.$c->confiscated_items.'）' : ''),
                     $c->hygieneGradeLabel() ?? '—',
                     $c->rectifyLabel(),
                 ];
@@ -269,7 +269,7 @@ class SafetyCheckController extends Controller
                 $c->check_date?->format('Y-m-d'),
                 implode('、', $c->inspectorNames()),
                 $c->remark,
-                $c->rectify_measure,
+                $c->rectify_measure.($c->confiscated_items ? '（没收：'.$c->confiscated_items.'）' : ''),
                 $c->rectifyLabel(),
             ])->all();
 
@@ -426,6 +426,7 @@ class SafetyCheckController extends Controller
                 'trash_at_door' => ['nullable', 'boolean'],
                 'smoke_blocked' => ['nullable', 'boolean'],
                 'rectify_measure' => ['nullable', 'string', 'max:1000'],
+                'confiscated_items' => ['nullable', 'string', 'max:500'],
                 'hygiene_items' => ['nullable', 'array'],
                 'hygiene_items.*' => ['nullable', 'in:'.implode(',', array_keys(SafetyCheck::HYGIENE_GRADES))],
                 'images' => ['nullable', 'array'],
@@ -475,13 +476,17 @@ class SafetyCheckController extends Controller
             }
             // 房间卫生综合等级按 5 项分值求平均后四舍五入派生，选填
             $data['hygiene_grade'] = SafetyCheck::computeHygieneGrade($data['hygiene_items'] ?? null);
+            // 仅在「是否没收违规物品」选「是」时保留没收物品说明
+            if (($data['rectify_measure'] ?? null) !== '是') {
+                $data['confiscated_items'] = null;
+            }
             $nulls = [
                 'event_desc', 'event_time', 'place', 'person', 'process', 'event_category',
                 'scope_range', 'location', 'content', 'summary',
             ];
         } else {
             $nulls = [
-                'room_id', 'external_inspector', 'rectify', 'rectify_measure', 'hygiene_items', 'hygiene_grade', 'other_appliance',
+                'room_id', 'external_inspector', 'rectify', 'rectify_measure', 'confiscated_items', 'hygiene_items', 'hygiene_grade', 'other_appliance',
                 'private_wiring', 'strip_overload', 'high_wattage', 'power_off', 'trash_at_door', 'smoke_blocked',
                 'scope_range', 'location', 'content', 'result', 'summary', 'inspector_ids',
             ];
@@ -524,6 +529,7 @@ class SafetyCheckController extends Controller
             'rectify' => $c->rectify,
             'rectify_label' => $c->rectifyLabel(),
             'rectify_measure' => $c->rectify_measure,
+            'confiscated_items' => $c->confiscated_items,
             'hygiene_items' => $c->hygiene_items ?? [],
             'hygiene_grade' => $c->hygiene_grade,
             'hygiene_grade_label' => $c->hygieneGradeLabel(),
