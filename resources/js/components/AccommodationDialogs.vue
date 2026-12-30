@@ -91,44 +91,46 @@
             <el-radio-group v-model="personForm.gender"><el-radio value="male">男</el-radio><el-radio value="female">女</el-radio></el-radio-group>
           </el-form-item>
         </el-col>
-        <el-col :span="12">
-          <el-form-item label="学生类别">
-            <el-select v-model="personForm.student_category" clearable placeholder="选填" style="width:100%">
-              <el-option v-for="v in ['本科','硕士','博士','非学历']" :key="v" :label="v" :value="v" />
-            </el-select>
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="学生状态">
-            <el-select v-model="personForm.student_status" clearable placeholder="选填" style="width:100%">
-              <el-option v-for="v in ['在读','复学']" :key="v" :label="v" :value="v" />
-            </el-select>
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="年级"><el-input v-model.trim="personForm.grade" placeholder="选填，如 2026" /></el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="离校年度"><el-input v-model.trim="personForm.leave_year" placeholder="选填，如 2029" /></el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="国籍"><el-input v-model.trim="personForm.nationality" placeholder="选填" /></el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="护照号"><el-input v-model.trim="personForm.passport_no" placeholder="选填" /></el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="联系方式"><el-input v-model.trim="personForm.contact" placeholder="选填" /></el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="学院"><el-input v-model.trim="personForm.college" placeholder="选填" /></el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="专业"><el-input v-model.trim="personForm.major" placeholder="选填" /></el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="班级"><el-input v-model.trim="personForm.class_name" placeholder="选填" /></el-form-item>
-        </el-col>
+        <template v-if="!processCheckinCompact">
+          <el-col :span="12">
+            <el-form-item label="学生类别">
+              <el-select v-model="personForm.student_category" clearable placeholder="选填" style="width:100%">
+                <el-option v-for="v in ['本科','硕士','博士','非学历']" :key="v" :label="v" :value="v" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="学生状态">
+              <el-select v-model="personForm.student_status" clearable placeholder="选填" style="width:100%">
+                <el-option v-for="v in ['在读','复学']" :key="v" :label="v" :value="v" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="年级"><el-input v-model.trim="personForm.grade" placeholder="选填，如 2026" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="离校年度"><el-input v-model.trim="personForm.leave_year" placeholder="选填，如 2029" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="国籍"><el-input v-model.trim="personForm.nationality" placeholder="选填" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="护照号"><el-input v-model.trim="personForm.passport_no" placeholder="选填" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="联系方式"><el-input v-model.trim="personForm.contact" placeholder="选填" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="学院"><el-input v-model.trim="personForm.college" placeholder="选填" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="专业"><el-input v-model.trim="personForm.major" placeholder="选填" /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="班级"><el-input v-model.trim="personForm.class_name" placeholder="选填" /></el-form-item>
+          </el-col>
+        </template>
         <!-- 房间信息：楼层→房间号→床位号联动；编辑时可改房间（换房直接改这条记录） -->
         <el-col :span="24"><div class="form-sec-title">房间信息</div></el-col>
         <el-col :span="12">
@@ -152,22 +154,24 @@
             </el-select>
           </el-form-item>
         </el-col>
-        <el-col :span="12">
-          <el-form-item label="房间编码"><el-input :model-value="selectedRoom.room_code || ''" placeholder="选择房间后带出" disabled /></el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="床位标准"><el-input :model-value="selectedRoom.lodging_standard ?? ''" placeholder="选择房间后带出" disabled /></el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="房间类型"><el-input :model-value="selectedRoom.dorm_type || ''" placeholder="选择房间后带出" disabled /></el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="经费来源">
-            <el-select v-model="personForm.funding_source" clearable placeholder="选填" style="width:100%">
-              <el-option v-for="v in ['自费','奖学金生']" :key="v" :label="v" :value="v" />
-            </el-select>
-          </el-form-item>
-        </el-col>
+        <template v-if="!processCheckinCompact">
+          <el-col :span="12">
+            <el-form-item label="房间编码"><el-input :model-value="selectedRoom.room_code || ''" placeholder="选择房间后带出" disabled /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="床位标准"><el-input :model-value="selectedRoom.lodging_standard ?? ''" placeholder="选择房间后带出" disabled /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="房间类型"><el-input :model-value="selectedRoom.dorm_type || ''" placeholder="选择房间后带出" disabled /></el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="经费来源">
+              <el-select v-model="personForm.funding_source" clearable placeholder="选填" style="width:100%">
+                <el-option v-for="v in ['自费','奖学金生']" :key="v" :label="v" :value="v" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </template>
         <el-col :span="12">
           <el-form-item label="住宿状态">
             <el-select v-model="personForm.stay_status" placeholder="请选择" style="width:100%">
@@ -175,16 +179,18 @@
             </el-select>
           </el-form-item>
         </el-col>
-        <el-col :span="12">
-          <el-form-item label="入住时间" prop="check_in_at">
-            <el-date-picker v-model="personForm.check_in_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
-          </el-form-item>
-        </el-col>
-        <el-col v-if="!showCheckoutInfo" :span="12">
-          <el-form-item label="退宿时间" prop="check_out_at">
-            <el-date-picker v-model="personForm.check_out_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
-          </el-form-item>
-        </el-col>
+        <template v-if="!processCheckinCompact">
+          <el-col :span="12">
+            <el-form-item label="入住时间" prop="check_in_at">
+              <el-date-picker v-model="personForm.check_in_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+            </el-form-item>
+          </el-col>
+          <el-col v-if="!showCheckoutInfo" :span="12">
+            <el-form-item label="退宿时间" prop="check_out_at">
+              <el-date-picker v-model="personForm.check_out_at" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+            </el-form-item>
+          </el-col>
+        </template>
 
         <!-- 调宿信息：办过调宿即展示（含退宿后再编辑） -->
         <template v-if="mode === 'edit' && showTransferInfo">
@@ -493,6 +499,7 @@ const processingRequest = ref(null);  // 住宿办理：当前正在办理的预
 const formTitle = ref('');
 const personFormRef = ref();
 const compactEdit = ref(false); // 房源管理的人员编辑：隐藏下方办理字段
+const processCheckinCompact = ref(false); // 住宿办理的入住：只保留指定字段和办理信息
 function clearPersonValidation() {
     nextTick(() => personFormRef.value?.clearValidate());
 }
@@ -679,10 +686,11 @@ async function openPreCheckin({ room = null, bedNo = null } = {}) {
 }
 
 /** 安排入住：room 存在则带出房间号；bedNo 存在则预置空闲床位 */
-async function openCheckin({ room = null, bedNo = null } = {}, targetMode = 'checkin') {
+async function openCheckin({ room = null, bedNo = null } = {}, targetMode = 'checkin', compactProcess = false) {
     await ensureRooms();
     processingRequest.value = null;
     compactEdit.value = false;
+    processCheckinCompact.value = compactProcess;
     mode.value = targetMode;
     bizType.value = 'checkin';
     editId.value = null;
@@ -706,6 +714,7 @@ async function openCheckin({ room = null, bedNo = null } = {}, targetMode = 'che
 async function openEdit(record, options = {}) {
     await ensureRooms();
     compactEdit.value = !!options.compact;
+    processCheckinCompact.value = false;
     const res = await accommodationApi.show(record.id);
     const d = res.data || {};
     mode.value = 'edit';
@@ -805,7 +814,7 @@ async function openProcess(request) {
     const label = request.type_label || '';
     if (type === 'checkin') {
         const room = allRooms.value.find((r) => r.id === request.room_id) || null;
-        await openCheckin({ room: room ? { ...room, room_no: request.room_no } : null, bedNo: null });
+        await openCheckin({ room: room ? { ...room, room_no: request.room_no } : null, bedNo: null }, 'checkin', true);
         // 预安排入住已占该床位（bedOptions 里为 occupied），办理入住即补完本人这条记录，
         // 故解除本人床位禁用并预置床位号，让用户看到预安排时选好的床位。
         if (request.bed_no) {
