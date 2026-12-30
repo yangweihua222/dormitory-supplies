@@ -7,6 +7,7 @@ use App\Enums\ScheduleStatus;
 use App\Http\Controllers\Controller;
 use App\Models\AutoScheduleRule;
 use App\Models\AutoScheduleRuleMember;
+use App\Models\AutoScheduleRestDay;
 use App\Models\Holiday;
 use App\Models\Schedule;
 use App\Support\ApiResponse;
@@ -104,11 +105,12 @@ class AutoScheduleRuleController extends Controller
             }
 
             Schedule::where('auto_rule_id', $locked->id)->delete();
+            AutoScheduleRestDay::where('rule_id', $locked->id)->delete();
 
             $start = $locked->start_date->copy()->startOfDay();
             $until = Carbon::parse($data['generate_until'])->startOfDay();
             $holidayDates = $this->holidayDates($start, $until);
-            $existing = Schedule::whereBetween('date', [$start->format('Y-m-d'), $until->format('Y-m-d')])
+            $existing = Schedule::whereBetween('date', [$start, $until->copy()->endOfDay()])
                 ->get(['user_id', 'date'])
                 ->mapWithKeys(function (Schedule $schedule) {
                     $date = $schedule->date instanceof Carbon
@@ -145,20 +147,31 @@ class AutoScheduleRuleController extends Controller
                         continue;
                     }
 
+                    $isRest = false;
                     if ($userId === $longWhiteUserId && $inLongWhitePeriod) {
                         if ($date->isWeekend()) {
-                            continue;
+                            $isRest = true;
                         }
                         $shiftId = $locked->long_white_shift_id;
                     } else {
                         $shiftId = $cycle[$cycleIndex];
-                        if ($shiftId === null || $shiftId === '') {
-                            continue;
-                        }
+                        $isRest = $shiftId === null || $shiftId === '';
                     }
 
                     $key = $userId.'|'.$dateStr;
                     if (isset($existing[$key])) {
+                        continue;
+                    }
+
+                    if ($isRest) {
+                        AutoScheduleRestDay::create([
+                            'rule_id' => $locked->id,
+                            'batch_id' => $batchId,
+                            'user_id' => $userId,
+                            'date' => $dateStr,
+                        ]);
+                        $existing[$key] = true;
+
                         continue;
                     }
 
@@ -215,8 +228,8 @@ class AutoScheduleRuleController extends Controller
     private function holidayDates(Carbon $start, Carbon $end): array
     {
         $dates = [];
-        $ranges = Holiday::where('start_date', '<=', $end->format('Y-m-d'))
-            ->where('end_date', '>=', $start->format('Y-m-d'))
+        $ranges = Holiday::where('start_date', '<=', $end->copy()->endOfDay())
+            ->where('end_date', '>=', $start)
             ->get(['start_date', 'end_date']);
 
         foreach ($ranges as $range) {

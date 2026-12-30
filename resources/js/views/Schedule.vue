@@ -80,6 +80,11 @@
                   还有 {{ day.cells.length - 4 }} 人 · 详情
                 </div>
               </template>
+              <div v-if="day.restMembers.length" class="cal-rest" @click="openDayDetail(day)"
+                :title="`休息：${day.restMembers.map((u) => u.username).join('、')}`">
+                <span class="cal-rest-label">休息</span>
+                <span class="cal-rest-names">{{ day.restMembers.map((u) => u.username).join('、') }}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -98,7 +103,15 @@
           </span>
         </div>
       </div>
-      <el-empty v-else description="当天暂无排班" />
+      <div v-if="dayDialog.restMembers.length" class="day-rest-section">
+        <div class="day-rest-title">休息人员（{{ dayDialog.restMembers.length }} 人）</div>
+        <div class="day-rest-list">
+          <span v-for="member in dayDialog.restMembers" :key="member.user_id" class="day-rest-item">
+            {{ member.username }}
+          </span>
+        </div>
+      </div>
+      <el-empty v-if="!dayDialog.cells.length && !dayDialog.restMembers.length" description="当天暂无排班" />
       <template #footer>
         <el-button @click="dayDialog.visible = false">关 闭</el-button>
         <el-button v-if="!isStaff" type="primary" @click="openCreate(dayDialog.date)">新增排班</el-button>
@@ -377,6 +390,9 @@ const calendarDays = computed(() => {
             (!query.user_id || c.user_id === query.user_id) &&
             (!query.shift_id || c.shift_id === query.shift_id)
         );
+        const restMembers = (raw.rest_members || []).filter((member) =>
+            !query.user_id || member.user_id === query.user_id
+        );
         const isToday = dayjs(dateStr).isSame(dayjs(), 'day');
         result.push({
             date: dateStr,
@@ -389,6 +405,7 @@ const calendarDays = computed(() => {
             isSelected: isToday, // 当前日期默认选中
             holiday: raw.holiday || null, // 所属假期（仅日历标注，不过滤手动排班）
             cells,
+            restMembers,
         });
     }
     return result;
@@ -636,7 +653,7 @@ async function onAutoRuleSave() {
 
 async function onAutoRuleDelete() {
     try {
-        await ElMessageBox.confirm('确定删除该自动排班规则吗？已生成的排班会保留。', '提示', { type: 'warning' });
+        await ElMessageBox.confirm('确定删除该自动排班规则吗？已生成的排班和休息结果会保留。', '提示', { type: 'warning' });
     } catch {
         return;
     }
@@ -654,7 +671,7 @@ async function onAutoRuleDelete() {
 async function onAutoRuleGenerate() {
     try {
         await ElMessageBox.confirm(
-            '将按长白班开始日期至结束日期生成排班，并替换本规则已生成的旧排班；手动排班和其他规则数据会保留。是否继续？',
+            '将按长白班开始日期至结束日期生成排班和休息结果，并替换本规则已生成的旧结果；手动排班和其他规则数据会保留。是否继续？',
             '生成确认',
             { type: 'warning', confirmButtonText: '确认生成', cancelButtonText: '取消' },
         );
@@ -715,11 +732,13 @@ async function loadOptions() {
 }
 
 // ===== 当天详情 =====
-const dayDialog = reactive({ visible: false, date: '', title: '', cells: [] });
+const dayDialog = reactive({ visible: false, date: '', title: '', cells: [], restMembers: [] });
 function openDayDetail(day) {
     dayDialog.date = day.date;
-    dayDialog.title = `${day.dayOfMonth} 日排班详情（共 ${day.cells.length} 人）`;
+    const restCount = day.restMembers.length;
+    dayDialog.title = `${day.dayOfMonth} 日排班详情（排班 ${day.cells.length} 人${restCount ? ` · 休息 ${restCount} 人` : ''}）`;
     dayDialog.cells = day.cells;
+    dayDialog.restMembers = day.restMembers;
     dayDialog.visible = true;
 }
 
@@ -803,7 +822,11 @@ function refreshDayDialog() {
         (!query.user_id || c.user_id === query.user_id) &&
         (!query.shift_id || c.shift_id === query.shift_id)
     ));
-    dayDialog.title = `${Number(dayDialog.date.slice(-2))} 日排班详情（共 ${dayDialog.cells.length} 人）`;
+    dayDialog.restMembers = (hit?.rest_members || []).filter((member) =>
+        !query.user_id || member.user_id === query.user_id
+    );
+    const restCount = dayDialog.restMembers.length;
+    dayDialog.title = `${Number(dayDialog.date.slice(-2))} 日排班详情（排班 ${dayDialog.cells.length} 人${restCount ? ` · 休息 ${restCount} 人` : ''}）`;
 }
 
 const batchFormRef = ref();
@@ -1163,6 +1186,41 @@ onActivated(() => {
     text-decoration: underline;
 }
 
+.cal-rest {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 22px;
+    margin-top: 3px;
+    padding: 2px 6px;
+    border: 1px dashed #c8cdd4;
+    border-radius: 3px;
+    background: #f4f5f7;
+    color: #7c8490;
+    font-size: 11px;
+    cursor: pointer;
+    overflow: hidden;
+}
+
+.cal-rest:hover {
+    background: #eceef1;
+}
+
+.cal-rest-label {
+    flex: none;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: #e1e4e8;
+    color: #6b7280;
+    font-weight: 600;
+}
+
+.cal-rest-names {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .cal-cell :deep(.el-tag) {
     height: 18px;
     padding: 0 5px;
@@ -1224,6 +1282,33 @@ onActivated(() => {
     display: flex;
     gap: 12px;
     white-space: nowrap;
+}
+
+.day-rest-section {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+}
+
+.day-rest-title {
+    margin-bottom: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.day-rest-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.day-rest-item {
+    padding: 4px 10px;
+    border-radius: 4px;
+    background: #f4f5f7;
+    color: var(--text-muted);
+    font-size: 12px;
 }
 
 .staff-hint {

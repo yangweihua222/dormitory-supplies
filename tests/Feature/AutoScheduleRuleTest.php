@@ -73,6 +73,130 @@ class AutoScheduleRuleTest extends TestCase
         $this->assertScheduleExists($a->id, '2027-02-02', $early->id);
     }
 
+    public function test_generate_records_cycle_and_long_white_weekend_rest_for_calendar(): void
+    {
+        $admin = $this->adminUser();
+        $early = Shift::factory()->create(['name' => '早班']);
+        $late = Shift::factory()->create(['name' => '晚班']);
+        $long = Shift::factory()->create(['name' => '长白班']);
+        $longWhiteUser = User::factory()->create();
+        $cycleUser = User::factory()->create();
+        $workingUser = User::factory()->create();
+
+        $ruleId = $this->createRule($admin, $long->id, [
+            ['user_id' => $longWhiteUser->id, 'cycle' => [null]],
+            ['user_id' => $cycleUser->id, 'cycle' => [$late->id, null]],
+            ['user_id' => $workingUser->id, 'cycle' => [$early->id]],
+        ], '2027-01-01', '2027-01-31');
+
+        $this->actingAs($admin)->postJson("/api/auto-schedule-rules/{$ruleId}/generate", [
+            'generate_until' => '2027-01-02',
+        ])->assertStatus(200);
+
+        $this->assertDatabaseHas('auto_schedule_rest_days', [
+            'rule_id' => $ruleId,
+            'user_id' => $longWhiteUser->id,
+            'date' => '2027-01-02',
+        ]);
+        $this->assertDatabaseHas('auto_schedule_rest_days', [
+            'rule_id' => $ruleId,
+            'user_id' => $cycleUser->id,
+            'date' => '2027-01-02',
+        ]);
+        $this->assertDatabaseMissing('auto_schedule_rest_days', [
+            'rule_id' => $ruleId,
+            'user_id' => $cycleUser->id,
+            'date' => '2027-01-01',
+        ]);
+
+        $response = $this->actingAs($admin)->getJson('/api/schedules/calendar?year=2027&month=1')
+            ->assertOk();
+        $day = collect($response->json('data.days'))->firstWhere('date', '2027-01-02');
+        $this->assertEqualsCanonicalizing(
+            [$longWhiteUser->id, $cycleUser->id],
+            array_column($day['rest_members'], 'user_id'),
+        );
+        $this->assertSame([$workingUser->id], array_column($day['cells'], 'user_id'));
+    }
+
+    public function test_manual_schedule_takes_precedence_over_generated_rest(): void
+    {
+        $admin = $this->adminUser();
+        $early = Shift::factory()->create(['name' => '早班']);
+        $long = Shift::factory()->create(['name' => '长白班']);
+        $longWhiteUser = User::factory()->create();
+        $cycleUser = User::factory()->create();
+        $manual = Schedule::create([
+            'user_id' => $cycleUser->id,
+            'date' => '2027-01-01',
+            'shift_id' => $early->id,
+            'status' => 'normal',
+        ]);
+
+        $ruleId = $this->createRule($admin, $long->id, [
+            ['user_id' => $longWhiteUser->id, 'cycle' => [null]],
+            ['user_id' => $cycleUser->id, 'cycle' => [null]],
+        ], '2027-01-01', '2027-01-31');
+
+        $this->actingAs($admin)->postJson("/api/auto-schedule-rules/{$ruleId}/generate", [
+            'generate_until' => '2027-01-01',
+        ])->assertStatus(200);
+
+        $this->assertDatabaseMissing('auto_schedule_rest_days', [
+            'rule_id' => $ruleId,
+            'user_id' => $cycleUser->id,
+            'date' => '2027-01-01',
+        ]);
+        $response = $this->actingAs($admin)->getJson('/api/schedules/calendar?year=2027&month=1')
+            ->assertOk();
+        $day = collect($response->json('data.days'))->firstWhere('date', '2027-01-01');
+        $this->assertSame([], $day['rest_members']);
+        $this->assertContains($manual->id, array_column($day['cells'], 'id'));
+        $this->assertCount(2, $day['cells']);
+    }
+
+    public function test_regenerate_replaces_previous_rest_results(): void
+    {
+        $admin = $this->adminUser();
+        $early = Shift::factory()->create(['name' => '早班']);
+        $long = Shift::factory()->create(['name' => '长白班']);
+        $longWhiteUser = User::factory()->create();
+        $cycleUser = User::factory()->create();
+        $ruleId = $this->createRule($admin, $long->id, [
+            ['user_id' => $longWhiteUser->id, 'cycle' => [null]],
+            ['user_id' => $cycleUser->id, 'cycle' => [null]],
+        ], '2027-01-01', '2027-01-31');
+
+        $this->actingAs($admin)->postJson("/api/auto-schedule-rules/{$ruleId}/generate", [
+            'generate_until' => '2027-01-01',
+        ])->assertStatus(200);
+        $this->assertDatabaseHas('auto_schedule_rest_days', [
+            'rule_id' => $ruleId,
+            'user_id' => $cycleUser->id,
+            'date' => '2027-01-01',
+        ]);
+
+        $this->actingAs($admin)->putJson("/api/auto-schedule-rules/{$ruleId}", [
+            'long_white_shift_id' => $long->id,
+            'start_date' => '2027-01-01',
+            'end_date' => '2027-01-31',
+            'members' => [
+                ['user_id' => $longWhiteUser->id, 'cycle' => [null]],
+                ['user_id' => $cycleUser->id, 'cycle' => [$early->id]],
+            ],
+        ])->assertStatus(200);
+        $this->actingAs($admin)->postJson("/api/auto-schedule-rules/{$ruleId}/generate", [
+            'generate_until' => '2027-01-01',
+        ])->assertStatus(200);
+
+        $this->assertDatabaseMissing('auto_schedule_rest_days', [
+            'rule_id' => $ruleId,
+            'user_id' => $cycleUser->id,
+            'date' => '2027-01-01',
+        ]);
+        $this->assertScheduleExists($cycleUser->id, '2027-01-01', $early->id, $ruleId);
+    }
+
     public function test_holiday_pauses_cycle_and_resumes_after_holiday(): void
     {
         $admin = $this->adminUser();
@@ -96,8 +220,21 @@ class AutoScheduleRuleTest extends TestCase
         $this->assertScheduleExists($b->id, '2027-01-02', $late->id);
         $this->assertScheduleMissing($b->id, '2027-01-03');
         $this->assertScheduleMissing($b->id, '2027-01-06');
+        $this->assertDatabaseMissing('auto_schedule_rest_days', [
+            'user_id' => $b->id,
+            'date' => '2027-01-03',
+        ]);
+        $this->assertDatabaseHas('auto_schedule_rest_days', [
+            'user_id' => $b->id,
+            'date' => '2027-01-06',
+        ]);
         $this->assertScheduleExists($b->id, '2027-01-07', $early->id);
         $this->assertScheduleExists($b->id, '2027-01-08', $late->id);
+
+        $response = $this->actingAs($admin)->getJson('/api/schedules/calendar?year=2027&month=1')
+            ->assertOk();
+        $holidayDay = collect($response->json('data.days'))->firstWhere('date', '2027-01-03');
+        $this->assertSame([], $holidayDay['rest_members']);
     }
 
     public function test_regenerate_replaces_only_rule_data_and_keeps_manual_schedule(): void
