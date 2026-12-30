@@ -149,19 +149,21 @@ class DashboardTest extends TestCase
         $this->assertSame(0, $entries['attendance']['pending_count']);
     }
 
-    public function test_quick_entry_pending_counts_follow_todo_visibility(): void
+    public function test_menu_badge_counts_are_shared_by_users_with_menu_permission(): void
     {
         $staff = $this->grantMenus(User::factory()->create(), ['accommodation', 'card', 'repair']);
         $other = User::factory()->create();
-        $this->createTodo(TodoType::REPAIR, ['user_id' => $staff->id]);
         $this->createTodo(TodoType::REPAIR, ['user_id' => $other->id]);
-        $this->createTodo(TodoType::CARD_RETURN); // 未指派给任何人，普通员工不可见
+        $this->createTodo(TodoType::CARD_RETURN); // 未指派给当前员工也计入菜单角标
 
+        // 有菜单权限即可看到全部未完成数，不再只统计指派给自己的待办。
         $entries = collect($this->actingAs($staff)->getJson('/api/dashboard')->assertOk()->json('data.quick_entries'))->keyBy('key');
-
         $this->assertSame(1, $entries['repair']['pending_count']);
-        $this->assertSame(0, $entries['card']['pending_count']);
+        $this->assertSame(1, $entries['card']['pending_count']);
         $this->assertSame(0, $entries['accommodation']['pending_count']);
+
+        // 待办列表仍只展示指派给本人的数据，不能通过共享角标看到他人待办。
+        $this->actingAs($staff)->getJson('/api/todos')->assertOk()->assertJsonCount(0, 'data.list');
     }
 
     public function test_quick_entry_without_menu_permission_is_not_returned(): void

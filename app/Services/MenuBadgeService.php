@@ -11,7 +11,8 @@ use App\Models\User;
 /**
  * 侧边栏菜单数字角标（快捷入口迁移到导航后共用）。
  *
- * 口径与待办流一致（Todo::visibleTo）：staff 只看本人，管理员/主管看全部。
+ * 角标按菜单共享：统计该模块全部未完成待办，不按当前用户指派关系过滤。
+ * 前端仅在用户拥有对应菜单权限时展示；待办列表仍按各自的指派范围展示。
  * 仅三类挂角标：住宿办理（住宿交接待办）、房卡借售（房卡归还）、设施报修（报修）。
  * 只统计未完成；交接按来源模块归类（source_type=Accommodation）。
  */
@@ -21,7 +22,6 @@ class MenuBadgeService
     public static function counts(User $user): array
     {
         $counts = Todo::query()
-            ->visibleTo($user)
             ->where('status', TodoStatus::PENDING)
             ->where(function ($q) {
                 $q->where(function ($repair) {
