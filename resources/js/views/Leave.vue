@@ -85,62 +85,7 @@
       </div>
     </div>
 
-    <!-- 申请/编辑弹窗 -->
-    <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? '编辑请假' : '请假申请'"
-      width="720px" :close-on-click-modal="false" destroy-on-close>
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
-        <div class="form-grid-2">
-          <el-form-item label="请假人" prop="user_id">
-            <el-select v-model="form.user_id" placeholder="请选择" style="width:100%" filterable
-              :disabled="!isAdmin">
-              <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.id" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="类型" prop="type">
-            <el-select v-model="form.type" placeholder="请选择" style="width:100%">
-              <el-option v-for="t in types" :key="t.value" :label="t.label" :value="t.value" />
-              <el-option v-if="dialog.isEdit && form.type === 'annual'" label="年假（历史记录）" value="annual" disabled />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="申请时间" prop="applied_at">
-            <el-date-picker v-model="form.applied_at" type="datetime" placeholder="选择时间"
-              value-format="YYYY-MM-DD HH:mm" style="width:100%" />
-          </el-form-item>
-          <el-form-item label="替班人员" prop="substitute_user_id">
-            <el-select v-model="form.substitute_user_id" placeholder="请选择" clearable filterable style="width:100%">
-              <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.id" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="开始时间" prop="start_date">
-            <el-date-picker v-model="form.start_date" type="date" placeholder="选择日期"
-              value-format="YYYY-MM-DD" style="width:100%" />
-          </el-form-item>
-          <el-form-item label="结束时间" prop="end_date">
-            <el-date-picker v-model="form.end_date" type="date" placeholder="选择日期"
-              value-format="YYYY-MM-DD" style="width:100%" />
-          </el-form-item>
-        </div>
-
-        <el-form-item label="理由" prop="reason">
-          <el-input v-model.trim="form.reason" type="textarea" :rows="3" placeholder="请输入请假理由" />
-        </el-form-item>
-
-        <el-form-item label="图片">
-          <div class="lv-upload">
-            <el-upload list-type="picture-card" :file-list="imageList" accept="image/jpeg,image/png"
-              :limit="9" :http-request="doUploadImage" :on-remove="onRemoveImage"
-              :before-upload="beforeUploadImage">
-              <QtIcon name="plus" :size="18" />
-            </el-upload>
-            <div class="lv-upload-tip">支持 jpg / png，单张不超过 5MB，最多 9 张</div>
-          </div>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="dialog.visible = false">取 消</el-button>
-        <el-button type="primary" :loading="dialog.saving" @click="onSave">保 存</el-button>
-      </template>
-    </el-dialog>
+    <LeaveFormDialog ref="leaveFormRef" @saved="load(query.page)" />
 
     <!-- 请假详情（只读） -->
     <el-dialog v-model="detailDialog.visible" title="请假详情" width="640px" destroy-on-close>
@@ -173,15 +118,14 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref, onActivated} from 'vue';
-import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { leaveApi } from '../api/leave';
 import { useAuthStore } from '../stores/auth';
 import QtIcon from '../components/QtIcon.vue';
-import dayjs from 'dayjs';
+import LeaveFormDialog from '../components/LeaveFormDialog.vue';
 
 const auth = useAuthStore();
-const route = useRoute();
+const leaveFormRef = ref();
 const isAdmin = computed(() => !!auth.user?.is_admin);
 // 数据范围：工作人员只看本人，管理员与主管看全部
 const isStaff = computed(() => auth.user?.identity === 'staff');
@@ -190,7 +134,6 @@ const rows = ref([]);
 const total = ref(0);
 const loading = ref(false);
 const users = ref([]);
-const types = ref([]);
 const statuses = ref([]);
 const query = reactive({ user_id: '', status: '', applied_date: '', page: 1, pageSize: 10 });
 
@@ -241,12 +184,12 @@ async function onExport() {
 async function loadOptions() {
     const res = await leaveApi.options();
     users.value = res.data.users || [];
-    types.value = res.data.types || [];
     statuses.value = res.data.statuses || [];
 }
 
-const formRef = ref();
-const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
+function openCreate() { leaveFormRef.value?.openCreate(); }
+function openEdit(row) { leaveFormRef.value?.openEdit(row); }
+
 const detailDialog = reactive({ visible: false });
 const detailRow = ref(null);
 
@@ -254,88 +197,6 @@ function openDetail(row) {
     detailRow.value = row;
     detailDialog.visible = true;
 }
-const form = reactive({
-    user_id: '',
-    type: 'personal',
-    applied_at: '',
-    start_date: '',
-    end_date: '',
-    reason: '',
-    substitute_user_id: '',
-    images: [],
-});
-
-const rules = {
-    user_id: [{ required: true, message: '请选择请假人', trigger: 'change' }],
-    type: [{ required: true, message: '请选择类型', trigger: 'change' }],
-    applied_at: [{ required: true, message: '请选择申请时间', trigger: 'change' }],
-    start_date: [{ required: true, message: '请选择开始时间', trigger: 'change' }],
-    end_date: [{ required: true, message: '请选择结束时间', trigger: 'change' }],
-    reason: [{ required: true, message: '请填写请假理由', trigger: 'blur' }],
-};
-
-function openCreate() {
-    dialog.isEdit = false;
-    dialog.editId = null;
-    // 默认带出当前登录人；若其不在可选名单（如超级管理员被业务排除），则不预填，避免出现裸数字 id
-    const defaultUserId = users.value.some((u) => u.id === auth.user?.id) ? auth.user.id : '';
-    Object.assign(form, {
-        user_id: defaultUserId,
-        type: 'personal',
-        applied_at: dayjs().format('YYYY-MM-DD HH:mm'),
-        start_date: dayjs().format('YYYY-MM-DD'),
-        end_date: dayjs().format('YYYY-MM-DD'),
-        reason: '',
-        substitute_user_id: '',
-        images: [],
-    });
-    dialog.visible = true;
-}
-
-function openEdit(row) {
-    dialog.isEdit = true;
-    dialog.editId = row.id;
-    Object.assign(form, {
-        user_id: row.user_id,
-        type: row.type,
-        applied_at: row.applied_at,
-        start_date: row.start_date,
-        end_date: row.end_date,
-        reason: row.reason || '',
-        substitute_user_id: row.substitute_user_id || '',
-        images: extractNames(row.images),
-    });
-    dialog.visible = true;
-}
-
-async function onSave() {
-    await formRef.value.validate();
-    dialog.saving = true;
-    try {
-        const payload = {
-            user_id: form.user_id,
-            type: form.type,
-            applied_at: form.applied_at,
-            start_date: form.start_date,
-            end_date: form.end_date,
-            reason: form.reason,
-            substitute_user_id: form.substitute_user_id || null,
-            images: form.images,
-        };
-        if (dialog.isEdit) {
-            const res = await leaveApi.update(dialog.editId, payload);
-            ElMessage.success(res.message || '已保存');
-        } else {
-            const res = await leaveApi.store(payload);
-            ElMessage.success(res.message || '已提交申请');
-        }
-        dialog.visible = false;
-        load(query.page);
-    } finally {
-        dialog.saving = false;
-    }
-}
-
 async function onApprove(row) {
     await ElMessageBox.confirm(
         `同意 ${row.username} 的${row.type_label}（${row.time_range}）？通过后其排班状态将置为「请假」。`,
@@ -360,93 +221,26 @@ async function onDelete(row) {
     load(query.page);
 }
 
-// ===== 图片 =====
-function extractNames(urls) {
-    return (urls || []).map((u) => (u.split('name=')[1] || u));
-}
-
-const imageList = computed(() => (Array.isArray(form.images) ? form.images : [])
-    .map((n) => ({ name: n, url: `/api/leaves/image?name=${n}` })));
-
-function beforeUploadImage(file) {
-    if (!['image/jpeg', 'image/png'].includes(file.type)) {
-        ElMessage.error('仅支持 jpg / png 图片');
-        return false;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-        ElMessage.error('单张图片不能超过 5MB');
-        return false;
-    }
-    return true;
-}
-
-async function doUploadImage({ file, onSuccess, onError }) {
-    const fd = new FormData();
-    fd.append('file', file);
-    try {
-        if (form.images.length >= 9) {
-            ElMessage.warning('最多上传 9 张图片');
-            onError?.(new Error('limit'));
-            return;
-        }
-        const res = await leaveApi.upload(fd);
-        form.images.push(res.data.name);
-        onSuccess?.(res);
-    } catch (e) {
-        onError?.(e);
-    }
-}
-
-function onRemoveImage(file) {
-    const name = file?.name || (file?.url || '').split('name=')[1];
-    form.images = form.images.filter((n) => n !== name);
-}
-
-async function openCreateFromRoute(optionsLoaded = false) {
-    if (route.query.apply !== '1') return;
-    if (!optionsLoaded) await loadOptions();
-    openCreate();
-    await route.replace({ path: '/leave', query: {} });
-}
-
 onMounted(async () => {
     await loadOptions();
     load();
-    await openCreateFromRoute(true);
 });
 
-// keep-alive 缓存页再次激活时静默刷新数据；从个人中心带入 apply=1 时打开申请弹窗
+// keep-alive 缓存页再次激活时静默刷新数据
 let _qtActivated = false;
-onActivated(async () => {
+onActivated(() => {
     if (!_qtActivated) { _qtActivated = true; return; }
     load();
-    await openCreateFromRoute();
 });
 </script>
 
 <style scoped>
-.form-grid-2 {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    column-gap: 20px;
-}
-
-.form-grid-2 :deep(.el-form-item) {
-    min-width: 0;
-}
-
 .lv-thumb {
     width: 34px;
     height: 34px;
     border-radius: 4px;
     margin-right: 4px;
     vertical-align: middle;
-}
-
-.lv-upload-tip {
-    font-size: 12px;
-    color: var(--text-muted);
-    margin-top: 4px;
 }
 
 /* 请假列表：隐藏横向滚动条视觉（保留滚动能力，小屏仍可横向滑动看全列） */

@@ -21,7 +21,7 @@
       <div class="qt-card pc-card">
         <div class="pc-title">
           <QtIcon name="clock" :size="16" /> 出勤率 <span class="muted">{{ center.attendance?.month }}</span>
-          <el-button size="small" type="primary" plain @click="goApplyLeave">申请请假</el-button>
+          <el-button size="small" type="primary" plain @click="openApplyLeave">申请请假</el-button>
         </div>
         <div class="attendance-rates">
           <div class="attendance-rate"><b>{{ center.attendance?.rate || 0 }}%</b><span class="rate-label">出勤率 · 已签到 {{ center.attendance?.actual || 0 }} / 应到 {{ center.attendance?.expected || 0 }}</span></div>
@@ -165,6 +165,8 @@
       <template #footer><el-button type="primary" @click="summaryDetailVisible = false">关闭</el-button></template>
     </el-dialog>
 
+    <LeaveFormDialog ref="leaveFormRef" @saved="loadAll" />
+
     <!-- 当日值班详情 -->
     <el-dialog v-model="dutyDayVisible" :title="dutyDayTitle" width="480px">
       <div v-if="dutyDayCells.length" class="duty-detail-list">
@@ -187,19 +189,19 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref, onActivated} from 'vue';
-import { useRouter } from 'vue-router';
 import dayjs from 'dayjs';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
+import LeaveFormDialog from '../components/LeaveFormDialog.vue';
 import ScheduleCalendar from './ScheduleCalendar.vue';
 import http from '../api';
 import { useAuthStore } from '../stores/auth';
 
 const auth = useAuthStore();
-const router = useRouter();
+const leaveFormRef = ref();
 const isAdmin = computed(() => !!auth.user?.is_admin);
-function goApplyLeave() {
-    router.push({ path: '/leave', query: { apply: '1' } });
+function openApplyLeave() {
+    leaveFormRef.value?.openCreate();
 }
 const center = ref({ work: {} });
 
