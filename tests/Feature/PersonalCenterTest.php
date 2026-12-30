@@ -454,6 +454,30 @@ class PersonalCenterTest extends TestCase
         $this->assertContains('来访离开：李四', $titles, '跨日来访今日离开应补齐');
     }
 
+    /** 所有当天点击完成的待办都进入当日汇总，即使没有对应业务记录或菜单权限 */
+    public function test_today_activity_includes_every_completed_todo(): void
+    {
+        Carbon::setTestNow('2026-12-10 15:00:00');
+        $me = $this->staffUser();
+        $todo = Todo::create([
+            'type' => TodoType::HANDOVER,
+            'title' => '交接：张三 101',
+            'content' => '交给下一班继续处理',
+            'status' => TodoStatus::PENDING,
+            'source_type' => Repair::class,
+            'source_id' => 0,
+            'created_by' => $me->id,
+        ]);
+        TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $me->id]);
+
+        $this->actingAs($me)->postJson("/api/todos/{$todo->id}/complete")->assertOk()->assertJsonPath('code', 0);
+        $this->actingAs($me)->getJson('/api/me/center')->assertOk()
+            ->assertJsonPath('data.today_activity.0.type', 'handover')
+            ->assertJsonPath('data.today_activity.0.type_label', '交接完成')
+            ->assertJsonPath('data.today_activity.0.title', '交接：张三 101')
+            ->assertJsonPath('data.today_activity.0.detail.0.value', '交给下一班继续处理');
+    }
+
     /** 当日工作汇总只收办结动作：交接是发起移交，不得出现；入住办理等办结动作仍保留 */
     public function test_today_activity_excludes_handover_but_keeps_completed_accommodation_actions(): void
     {

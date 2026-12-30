@@ -231,7 +231,7 @@ class PersonalCenterController extends Controller
         }
         // 先取本人当天点完成的待办（来访离开、房卡归还），供下方去重与补齐共用。
         // 口径：本人、当日、todo 已完成，与上方业务记录属同一「本人当日」口径。
-        $doneTodos = \App\Models\TodoAssignee::with(['todo' => fn ($q) => $q->select('id', 'type', 'title', 'source_type', 'source_id', 'status')])
+        $doneTodos = \App\Models\TodoAssignee::with(['todo' => fn ($q) => $q->select('id', 'type', 'title', 'content', 'source_type', 'source_id', 'status')])
             ->where('user_id', $user->id)
             ->whereBetween('completed_at', [$start, $end])
             ->whereHas('todo', fn ($q) => $q->where('status', \App\Enums\TodoStatus::COMPLETED))
@@ -272,9 +272,9 @@ class PersonalCenterController extends Controller
             }
         }
 
-        // 补齐「当天完成」的业务动作缺口（来访离开、房卡归还）：
-        // 维修完成 / 入住办理已由上方业务表覆盖，不重复；同一次来访当天已登记也不再追加离开条目；
-        // 同一次房卡当天借出且当天归还已在上方按归还去重，跨日归还在此补「房卡归还」。
+        // 补齐「当天点击完成」的待办：所有类型都进入当日工作汇总。
+        // 来访离开 / 房卡归还 / 维修完成优先使用上方业务记录，按标题去重；其余类型在这里统一兜底，
+        // 避免来源记录缺失、被删除或本人没有对应菜单权限时，待办完成后汇总却没有条目。
         $existingTitles = array_column($items, 'title');
         foreach ($doneTodos as $assignee) {
             $todo = $assignee->todo;
@@ -317,7 +317,13 @@ class PersonalCenterController extends Controller
                     ['label' => '归还时间', 'value' => $at],
                 ];
             } else {
-                continue;
+                $typeLabel = $todo->type->label().'完成';
+                $title = $type === 'repair'
+                    ? preg_replace('/^维修待办：/', '维修完成：', $todo->title)
+                    : $todo->title;
+                if (in_array($title, $existingTitles, true)) {
+                    continue;
+                }
             }
             if (in_array($title, $existingTitles, true)) {
                 continue;
@@ -325,7 +331,7 @@ class PersonalCenterController extends Controller
             if ($todo->content) {
                 $detail[] = ['label' => '事项说明', 'value' => $todo->content];
             }
-            $items[] = $act($type === 'visitor' ? 'visitor_leave' : 'card_return', $typeLabel, $title, $at, $detail);
+            $items[] = $act($type === 'visitor' ? 'visitor_leave' : $type, $typeLabel, $title, $at, $detail);
             $existingTitles[] = $title;
         }
 
