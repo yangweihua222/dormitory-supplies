@@ -89,8 +89,25 @@ const calendarDays = computed(() => {
 
 <style scoped>
 .calendar-scroll { overflow-x: auto; }
-.calendar-scroll.is-compact { overflow: hidden; }
-.calendar-scroll.is-compact .cal-sheet { min-width: 0; width: 238.1%; zoom: .42; margin: -10px -12px 0; }
+.calendar-scroll.is-compact { overflow: hidden; height: 100%; min-height: 0; }
+.calendar-scroll.is-compact .cal-sheet { display: flex; flex-direction: column; min-width: 0; width: 100%; height: 100%; margin: 0; padding-bottom: 4px; }
+.calendar-scroll.is-compact .cal-title { flex: none; gap: 6px; padding: 4px 8px; }
+.calendar-scroll.is-compact .cal-title-year { font-size: 13px; letter-spacing: 1px; }
+.calendar-scroll.is-compact .cal-title-month { font-size: 15px; }
+.calendar-scroll.is-compact .cal-title-sub { font-size: 8px; }
+.calendar-scroll.is-compact .cal-weekbar { flex: none; gap: 2px; padding: 0 4px 3px; }
+.calendar-scroll.is-compact .cal-wkh { gap: 2px; padding: 2px 4px; font-size: 8px; }
+.calendar-scroll.is-compact .cal-wkh i { font-size: 6px; }
+.calendar-scroll.is-compact .cal-grid { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); gap: 2px; padding: 0 4px; }
+.calendar-scroll.is-compact .cal-day { min-height: 0; }
+.calendar-scroll.is-compact .cal-strip { gap: 2px; padding: 1px 3px; }
+.calendar-scroll.is-compact .cal-daynum { font-size: 9px; line-height: 11px; letter-spacing: 0; }
+.calendar-scroll.is-compact .cal-today-mark { height: 8px; line-height: 8px; margin-right: auto; padding: 0 3px; font-size: 6px; }
+.calendar-scroll.is-compact .cal-total { font-size: 6px; }
+.calendar-scroll.is-compact .cal-body { min-height: 0; padding: 1px 2px; background-image: none; }
+.calendar-scroll.is-compact .cal-cell { gap: 3px; height: 7px; margin-bottom: 0; padding: 0 2px; font-size: 7px; border-radius: 1px; }
+.calendar-scroll.is-compact .cal-more { margin-top: 0; padding: 0; font-size: 6px; line-height: 7px; }
+.calendar-scroll.is-compact .cal-holiday-tag { margin: 0 0 1px; padding: 0 2px; max-width: 100%; font-size: 6px; line-height: 7px; border-radius: 1px; }
 .cal-sheet { min-width: 700px; margin: -6px -8px 0; padding-bottom: 14px; border-radius: 6px; background: #edf4fa; overflow: auto; }
 .cal-title { display: flex; align-items: baseline; gap: 10px; padding: 14px 20px 10px; background: linear-gradient(180deg, #dbeaf7 0%, #edf4fa 100%); }
 .cal-title-year { font-size: 24px; font-weight: 700; letter-spacing: 2px; color: #b3ccdf; }

@@ -422,6 +422,7 @@ onActivated(() => {
 .attendance-bar.normal { background: #67c23a; }
 /* 值班日历卡片：恢复原网格位置，卡片内等比缩小月历 */
 .pc-calendar { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.pc-calendar :deep(.calendar-scroll) { flex: 1; min-height: 0; }
 .duty-nav { display: flex; align-items: center; gap: 2px; margin-left: auto; font-size: 13px; font-weight: 500; white-space: nowrap; }
 .duty-nav b { min-width: 80px; text-align: center; font-weight: 600; color: var(--text-main); }
 .duty-nav .el-button { margin-left: 0; padding: 3px 5px; }
