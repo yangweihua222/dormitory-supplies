@@ -1,5 +1,5 @@
 <template>
-  <div class="calendar-scroll" v-loading="loading">
+  <div class="calendar-scroll" :class="{ 'is-compact': compact }" v-loading="loading">
     <div class="cal-sheet">
       <div class="cal-title">
         <span class="cal-title-year">{{ year }}</span>
@@ -51,6 +51,7 @@ import { computed } from 'vue';
 import dayjs from 'dayjs';
 
 const props = defineProps({
+  compact: { type: Boolean, default: false },
   year: { type: Number, required: true },
   month: { type: Number, required: true },
   days: { type: Array, default: () => [] },
@@ -88,6 +89,8 @@ const calendarDays = computed(() => {
 
 <style scoped>
 .calendar-scroll { overflow-x: auto; }
+.calendar-scroll.is-compact { overflow: hidden; }
+.calendar-scroll.is-compact .cal-sheet { min-width: 0; width: 181.82%; zoom: .55; margin: -8px -10px 0; }
 .cal-sheet { min-width: 700px; margin: -6px -8px 0; padding-bottom: 14px; border-radius: 6px; background: #edf4fa; overflow: auto; }
 .cal-title { display: flex; align-items: baseline; gap: 10px; padding: 14px 20px 10px; background: linear-gradient(180deg, #dbeaf7 0%, #edf4fa 100%); }
 .cal-title-year { font-size: 24px; font-weight: 700; letter-spacing: 2px; color: #b3ccdf; }

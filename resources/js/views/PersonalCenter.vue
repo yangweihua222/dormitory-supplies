@@ -45,7 +45,7 @@
             <el-button link type="primary" size="small" @click="gotoDutyToday">今天</el-button>
           </span>
         </div>
-        <ScheduleCalendar :year="dutyYear" :month="dutyMonth" :days="dutyDays" :loading="dutyLoading" @day="openDutyDay" />
+        <ScheduleCalendar compact :year="dutyYear" :month="dutyMonth" :days="dutyDays" :loading="dutyLoading" @day="openDutyDay" />
       </div>
 
       <div class="qt-card pc-card">
@@ -351,7 +351,7 @@ onActivated(() => {
 <style scoped>
 .personal-center { display: flex; flex-direction: column; gap: 16px; padding: 14px 20px 20px; min-height: 100%; }
 /* 大屏两行铺满；行高下限 260px 且允许内容撑开，避免矮屏把出勤率等卡片裁切，超出时整页滚动 */
-.pc-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: minmax(260px, auto); gap: 16px; align-items: stretch; flex: 1; min-height: 0; }
+.pc-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(2, minmax(260px, auto)); gap: 16px; align-items: stretch; flex: 1; min-height: 0; }
 .pc-card { min-width: 0; padding: 20px; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, .04); }
 .pc-work { grid-row: span 2; display: flex; flex-direction: column; }
 .pc-title { display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 600; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border-light); }
@@ -420,8 +420,8 @@ onActivated(() => {
 .attendance-bar.early { background: #f56c6c; }
 .attendance-bar.absent { background: #909399; }
 .attendance-bar.normal { background: #67c23a; }
-/* 值班日历卡片：与菜单值班日历同款，整行展示 */
-.pc-calendar { display: flex; flex-direction: column; min-height: 0; grid-column: 1 / -1; }
+/* 值班日历卡片：恢复原网格位置，卡片内等比缩小月历 */
+.pc-calendar { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .duty-nav { display: flex; align-items: center; gap: 2px; margin-left: auto; font-size: 13px; font-weight: 500; white-space: nowrap; }
 .duty-nav b { min-width: 80px; text-align: center; font-weight: 600; color: var(--text-main); }
 .duty-nav .el-button { margin-left: 0; padding: 3px 5px; }
