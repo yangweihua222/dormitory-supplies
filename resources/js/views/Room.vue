@@ -436,7 +436,7 @@ async function onDelete(row) {
 const accDialogs = ref();
 function openArrangeCheckin(room = null, bedNo = null) { accDialogs.value.openPreCheckin({ room, bedNo }); }
 function openPersonShow(student) { accDialogs.value.openDetail(student); }
-function openPersonEdit(student) { accDialogs.value.openEdit(student); }
+function openPersonEdit(student) { accDialogs.value.openEdit(student, { compact: true }); }
 function openPersonTransfer(student, room) { accDialogs.value.openPreTransfer(student, room); }
 function openPersonCheckout(student, room) { accDialogs.value.openPreCheckout(student, room); }
 function onAccSaved() { refreshBeds(); }

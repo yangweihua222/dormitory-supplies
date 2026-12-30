@@ -75,7 +75,7 @@
   <!-- 住宿登记弹窗（安排入住 / 编辑 / 调宿 / 退宿 复用）——两页共用同一套表单 -->
   <el-dialog v-model="formVisible" :title="formTitle"
     :width="(mode === 'checkin' || mode === 'edit' || mode === 'preCheckin') ? '960px' : '640px'"
-    :close-on-click-modal="false" destroy-on-close>
+    :close-on-click-modal="false" destroy-on-close @opened="clearPersonValidation">
     <el-form ref="personFormRef" :model="personForm" :rules="personRules" label-width="132px">
       <!-- 安排入住 / 编辑 / 预安排入住：全字段，按 基本信息 / 房间信息 / 签署协议 / 备注 分组 -->
       <el-row v-if="mode === 'checkin' || mode === 'edit' || mode === 'preCheckin'" :gutter="16">
@@ -234,8 +234,8 @@
           </el-col>
         </template>
 
-        <!-- 物品与门禁 / 办理信息 / 备注：仅真办理展示，预安排入住不显示 -->
-        <template v-if="mode !== 'preCheckin'">
+        <!-- 物品与门禁 / 办理信息 / 备注：安排入住和住宿办理展示；房源管理编辑仅保留基本信息和房间信息 -->
+        <template v-if="mode !== 'preCheckin' && !(mode === 'edit' && compactEdit)">
         <el-col :span="24"><div class="form-sec-title">物品与门禁</div></el-col>
         <el-col :span="12">
           <el-form-item label="门禁系统">
@@ -445,7 +445,7 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, nextTick, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { accommodationApi } from '../api/accommodation';
 import { accommodationRequestApi } from '../api/accommodationRequest';
@@ -492,6 +492,10 @@ const bizType = ref('checkin');       // 编辑时保留原记录 biz_type
 const processingRequest = ref(null);  // 住宿办理：当前正在办理的预操作单（非空则走 process 接口）
 const formTitle = ref('');
 const personFormRef = ref();
+const compactEdit = ref(false); // 房源管理的人员编辑：隐藏下方办理字段
+function clearPersonValidation() {
+    nextTick(() => personFormRef.value?.clearValidate());
+}
 
 // 房间/楼层选项（首次打开时加载一次）
 const allRooms = ref([]);
@@ -671,19 +675,18 @@ function fillPersonForm(d) {
 
 /** 预安排入住：房源管理入口，只填基本信息+房间信息，提交只写申请单 */
 async function openPreCheckin({ room = null, bedNo = null } = {}) {
-    await openCheckin({ room, bedNo });
-    mode.value = 'preCheckin';
-    formTitle.value = '预安排入住';
+    await openCheckin({ room, bedNo }, 'preCheckin');
 }
 
 /** 安排入住：room 存在则带出房间号；bedNo 存在则预置空闲床位 */
-async function openCheckin({ room = null, bedNo = null } = {}) {
+async function openCheckin({ room = null, bedNo = null } = {}, targetMode = 'checkin') {
     await ensureRooms();
     processingRequest.value = null;
-    mode.value = 'checkin';
+    compactEdit.value = false;
+    mode.value = targetMode;
     bizType.value = 'checkin';
     editId.value = null;
-    formTitle.value = '安排入住';
+    formTitle.value = targetMode === 'preCheckin' ? '预安排入住' : '安排入住';
     resetPersonForm();
     // 入住时间默认留空，由用户自行填写
     if (room) {
@@ -700,8 +703,9 @@ async function openCheckin({ room = null, bedNo = null } = {}) {
 }
 
 /** 编辑：复用 update 接口，带回全部档案字段（与房源管理编辑完全同构） */
-async function openEdit(record) {
+async function openEdit(record, options = {}) {
     await ensureRooms();
+    compactEdit.value = !!options.compact;
     const res = await accommodationApi.show(record.id);
     const d = res.data || {};
     mode.value = 'edit';
