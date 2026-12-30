@@ -57,7 +57,7 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="130" fixed="right">
+        <el-table-column label="操作" min-width="180">
           <template #default="{ row }">
             <a v-if="row.status !== 'processed'" class="qt-link" @click="onProcess(row)"><QtIcon name="check" :size="13" /> {{ processLabel(row.type) }}</a>
             <span v-else class="qt-muted">已办理<span v-if="row.processed_at"> · {{ row.processed_at }}</span></span>
