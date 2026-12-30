@@ -26,7 +26,7 @@
           <div class="cal-body" :title="day.holiday ? `${day.holiday}，点击查看当天详情` : '点击查看当天详情'">
             <template v-if="compact">
               <div v-for="entry in compactEntries(day)" :key="entry.key" class="cal-cell"
-                :class="{ 'cal-rest-cell': entry.rest }">
+                :class="{ 'cal-rest-cell': entry.rest }" @click="$emit('day', day)">
                 <span class="cal-name">{{ entry.name }}</span>
                 <span class="cal-shift">{{ entry.shift }}</span>
               </div>
