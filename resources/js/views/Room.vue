@@ -226,11 +226,13 @@
     <el-dialog v-model="accommodationHistory.visible" title="住宿历史" width="1080px" :close-on-click-modal="false" destroy-on-close>
       <div class="th-filter">
         <el-input v-model.trim="accommodationHistory.q.keyword" placeholder="学号 / 姓名 / 房间号 / 操作人" clearable style="width:240px" @keyup.enter="loadAccommodationHistory(1)" />
-        <el-select v-model="accommodationHistory.q.action" placeholder="全部业务" clearable style="width:120px">
-          <el-option label="入住" value="checkin" /><el-option label="调宿" value="transfer" /><el-option label="退宿" value="checkout" />
-        </el-select>
-        <el-select v-model="accommodationHistory.q.stage" placeholder="全部环节" clearable style="width:120px">
-          <el-option label="预安排" value="pre" /><el-option label="正式办理" value="complete" />
+        <el-select v-model="accommodationHistory.q.type" placeholder="全部环节" clearable style="width:150px">
+          <el-option label="预安排入住" value="pre_checkin" />
+          <el-option label="预安排调宿" value="pre_transfer" />
+          <el-option label="预安排退宿" value="pre_checkout" />
+          <el-option label="办理入住" value="complete_checkin" />
+          <el-option label="办理调宿" value="complete_transfer" />
+          <el-option label="办理退宿" value="complete_checkout" />
         </el-select>
         <el-button type="primary" @click="loadAccommodationHistory(1)"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
         <el-button style="margin-left:auto" @click="onAccommodationHistoryExport"><QtIcon name="download" :size="13" />&nbsp;导出</el-button>
@@ -591,7 +593,7 @@ async function onBatchCheckoutConfirm() {
 // ---------- 住宿历史 ----------
 const accommodationHistory = reactive({
     visible: false, loading: false, rows: [], total: 0,
-    q: { keyword: '', action: '', stage: '', page: 1, pageSize: 10 },
+    q: { keyword: '', type: '', page: 1, pageSize: 10 },
 });
 function openAccommodationHistory() {
     accommodationHistory.visible = true;
@@ -602,8 +604,7 @@ async function loadAccommodationHistory(page = 1) {
     accommodationHistory.loading = true;
     try {
         const params = { ...accommodationHistory.q };
-        if (!params.action) delete params.action;
-        if (!params.stage) delete params.stage;
+        if (!params.type) delete params.type;
         const res = await accommodationFlowApi.index(params);
         const data = res.data || {};
         accommodationHistory.rows = data.list || [];
@@ -614,8 +615,7 @@ async function onAccommodationHistoryExport() {
     try {
         const params = { ...accommodationHistory.q };
         delete params.page; delete params.pageSize;
-        if (!params.action) delete params.action;
-        if (!params.stage) delete params.stage;
+        if (!params.type) delete params.type;
         const res = await accommodationFlowApi.export(params);
         const blob = res instanceof Blob ? res : new Blob([res]);
         const url = URL.createObjectURL(blob);

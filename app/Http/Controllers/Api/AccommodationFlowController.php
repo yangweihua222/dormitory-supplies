@@ -112,6 +112,18 @@ class AccommodationFlowController extends Controller
     private function filteredQuery(Request $request)
     {
         $query = AccommodationFlow::query();
+        if ($type = $request->input('type')) {
+            $stages = [
+                'pre_checkin' => ['pre', 'checkin'], 'pre_transfer' => ['pre', 'transfer'],
+                'pre_checkout' => ['pre', 'checkout'], 'complete_checkin' => ['complete', 'checkin'],
+                'complete_transfer' => ['complete', 'transfer'], 'complete_checkout' => ['complete', 'checkout'],
+            ];
+            if (! isset($stages[$type])) {
+                abort(422, '无效的住宿历史环节');
+            }
+            [$stage, $action] = $stages[$type];
+            $query->where('stage', $stage)->where('action', $action);
+        }
         if ($action = $request->input('action')) {
             $query->where('action', $action);
         }
@@ -173,7 +185,7 @@ class AccommodationFlowController extends Controller
     {
         $action = self::ACTION_LABELS[$flow->action] ?? $flow->action;
         if (($flow->stage ?: 'complete') === 'pre') {
-            return $flow->action === 'checkin' ? '预安排入住' : '预'.$action;
+            return '预安排'.$action;
         }
 
         return '办理'.$action;
