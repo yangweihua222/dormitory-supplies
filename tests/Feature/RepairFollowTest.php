@@ -6,6 +6,7 @@ use App\Models\Menu;
 use App\Models\RepairFollow;
 use App\Models\User;
 use Carbon\Carbon;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -129,6 +130,51 @@ class RepairFollowTest extends TestCase
 
         $this->actingAs($staff)->getJson('/api/repair-follows')
             ->assertOk()->assertJsonPath('code', 0);
+    }
+
+    public function test_staff_only_sees_last_three_days_in_list_and_export(): void
+    {
+        Carbon::setTestNow('2026-12-20 12:00:00');
+        $staff = $this->grantMenus($this->staffUser(), 'repair-follow');
+        $old = RepairFollow::create([
+            'type' => 'pole', 'check_at' => '2026-12-17 23:59:59', 'status' => 'pending', 'remark' => '历史记录',
+        ]);
+        $boundary = RepairFollow::create([
+            'type' => 'pole', 'check_at' => '2026-12-18 00:00:00', 'status' => 'pending', 'remark' => '三天内记录',
+        ]);
+
+        $res = $this->actingAs($staff)->getJson('/api/repair-follows');
+        $res->assertOk()->assertJsonPath('code', 0);
+        $ids = array_column($res->json('data.list'), 'id');
+        $this->assertContains($boundary->id, $ids);
+        $this->assertNotContains($old->id, $ids);
+
+        $export = $this->actingAs($staff)->get('/api/repair-follows/export');
+        $export->assertOk();
+        $base = $export->baseResponse ?? $export;
+        $tmp = tempnam(sys_get_temp_dir(), 'repair-follow-xlsx').'.xlsx';
+        file_put_contents($tmp, (string) $base->getContent());
+        $text = collect(IOFactory::load($tmp)->getActiveSheet()->toArray())->flatten()->implode(' | ');
+        $this->assertStringContainsString('三天内记录', $text);
+        $this->assertStringNotContainsString('历史记录', $text);
+    }
+
+    public function test_supervisor_and_admin_see_all_history(): void
+    {
+        Carbon::setTestNow('2026-12-20 12:00:00');
+        $old = RepairFollow::create([
+            'type' => 'pole', 'check_at' => '2026-01-01 09:00:00', 'status' => 'pending',
+        ]);
+        $users = [
+            $this->grantMenus(User::factory()->supervisor()->create(), 'repair-follow'),
+            $this->adminWithMenu(),
+        ];
+
+        foreach ($users as $user) {
+            $res = $this->actingAs($user)->getJson('/api/repair-follows');
+            $res->assertOk()->assertJsonPath('code', 0);
+            $this->assertContains($old->id, array_column($res->json('data.list'), 'id'));
+        }
     }
 
     public function test_staff_without_menu_is_forbidden(): void

@@ -16,10 +16,19 @@ class RepairFollowController extends Controller
 {
     use ApiResponse, ExportsExcel;
 
+    /** 时间维度数据权限与设施报修一致：工作人员/内保仅看近 3 天，管理员/主管看全部历史 */
+    private function applyDateScope($query, Request $request): void
+    {
+        if (! $request->user()->canSeeFullHistory()) {
+            $query->where('check_at', '>=', now()->subDays(2)->startOfDay());
+        }
+    }
+
     /** GET /api/repair-follows 列表（筛选：type/status/日期/关键词） */
     public function index(Request $request): JsonResponse
     {
         $query = RepairFollow::with('reporter');
+        $this->applyDateScope($query, $request);
         $this->applyFilters($query, $request);
         $paginator = $query->orderByDesc('check_at')->orderByDesc('id')
             ->paginate((int) $request->input('pageSize', 10));
@@ -71,6 +80,7 @@ class RepairFollowController extends Controller
     public function export(Request $request)
     {
         $query = RepairFollow::with('reporter');
+        $this->applyDateScope($query, $request);
         $this->applyFilters($query, $request);
         $rows = $query->orderByDesc('check_at')->orderByDesc('id')->get()->map(fn ($r) => [
             $r->check_at?->format('Y-m-d H:i:s'),
