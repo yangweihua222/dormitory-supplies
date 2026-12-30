@@ -26,7 +26,7 @@
         <el-table :data="rows" v-loading="loading" style="width:100%">
           <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
           <el-table-column prop="happened_at" label="日期" min-width="120" />
-          <el-table-column prop="total_card" label="房间总卡" min-width="120" />
+          <el-table-column prop="total_card" label="房间卡" min-width="120" />
           <el-table-column prop="room_no" label="房间号" min-width="140" />
           <el-table-column prop="name" label="借卡人姓名" min-width="130" />
           <el-table-column prop="student_no" label="学号" min-width="130" />
@@ -116,7 +116,7 @@
             placeholder="请选择日期" style="width:100%" />
         </el-form-item>
 
-        <el-form-item v-if="formTab === 'borrow'" label="房间总卡" prop="total_card">
+        <el-form-item v-if="formTab === 'borrow'" label="房间卡" prop="total_card">
           <el-radio-group v-model="form.total_card">
             <el-radio value="是">是</el-radio>
             <el-radio value="否">否</el-radio>
@@ -273,7 +273,7 @@ const rules = {
     happened_at: [{ required: true, message: '请选择日期', trigger: 'change' }],
     room_id: [{ required: true, message: '请选择房间号', trigger: 'change' }],
     student_no: [{ required: true, message: '请填写学号', trigger: 'blur' }],
-    total_card: [{ required: true, message: '请选择房间总卡', trigger: 'change' }],
+    total_card: [{ required: true, message: '请选择房间卡', trigger: 'change' }],
     name: [{ required: true, message: '请填写借卡人姓名', trigger: 'blur' }],
     pay_method: [{ required: true, message: '请选择支付方式', trigger: 'change' }],
     quantity: [{ required: true, message: '请填写数量', trigger: 'change' }],

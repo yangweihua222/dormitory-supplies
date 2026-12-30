@@ -252,13 +252,13 @@
 
     <!-- 签退弹窗 -->
     <el-dialog v-model="signOutVisible" title="签退确认" width="460px" :close-on-click-modal="false">
-      <div class="signout-tip">请如实确认房卡与钥匙归还情况</div>
+      <div class="signout-tip">请如实确认总卡与钥匙归还情况</div>
       <div class="signout-items">
         <div class="signout-item">
           <div class="signout-item-left">
             <QtIcon name="card" :size="24" />
             <div>
-              <div class="signout-item-label">房卡</div>
+              <div class="signout-item-label">总卡</div>
               <div class="signout-item-desc">应归还数量：{{ signOutForm.returned_cards }}</div>
             </div>
           </div>

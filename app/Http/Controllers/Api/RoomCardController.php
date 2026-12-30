@@ -316,7 +316,7 @@ class RoomCardController extends Controller
             'happened_at.required' => '请选择日期',
             'room_id.required' => '请选择房间号',
             'student_no.required' => '请填写学号',
-            'total_card.required' => '请选择房间总卡',
+            'total_card.required' => '请选择房间卡',
             'name.required' => '请填写借卡人姓名',
             'is_returned.required' => '请选择房卡交回情况',
             'pay_method.required' => '请选择支付方式',

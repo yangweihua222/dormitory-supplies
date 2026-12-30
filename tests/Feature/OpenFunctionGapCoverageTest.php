@@ -157,16 +157,15 @@ class OpenFunctionGapCoverageTest extends TestCase
     }
 
     // 2. 工作日志下拉选项
-    public function test_work_record_options_lists_all_types_and_requires_menu(): void
+    public function test_work_record_options_exclude_retired_facility_type_and_require_menu(): void
     {
         $user = $this->grantMenus(User::factory()->create(), 'work-record');
 
         $res = $this->actingAs($user)->getJson('/api/work-records/options')
-            ->assertOk()->assertJsonPath('code', 0)->assertJsonCount(6, 'data.types');
+            ->assertOk()->assertJsonPath('code', 0)->assertJsonCount(5, 'data.types');
         $this->assertSame([
             ['value' => 'inspection', 'label' => '上级视察'],
             ['value' => 'emergency', 'label' => '应急处置'],
-            ['value' => 'facility', 'label' => '设施保障'],
             ['value' => 'public_health', 'label' => '公共卫生'],
             ['value' => 'lost_found', 'label' => '失物招领'],
             ['value' => 'other', 'label' => '其他'],

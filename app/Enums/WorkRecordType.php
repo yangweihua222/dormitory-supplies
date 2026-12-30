@@ -25,6 +25,10 @@ enum WorkRecordType: string
 
     public static function options(): array
     {
-        return array_map(fn ($case) => ['value' => $case->value, 'label' => $case->label()], self::cases());
+        // 设施保障已停用，不再出现在新增/编辑下拉；保留枚举值以兼容历史记录与导出。
+        return array_map(
+            fn ($case) => ['value' => $case->value, 'label' => $case->label()],
+            array_values(array_filter(self::cases(), fn ($case) => $case !== self::FACILITY)),
+        );
     }
 }
