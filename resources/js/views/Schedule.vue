@@ -80,10 +80,10 @@
                   还有 {{ day.cells.length - 4 }} 人 · 详情
                 </div>
               </template>
-              <div v-if="day.restMembers.length" class="cal-rest" @click="openDayDetail(day)"
-                :title="`休息：${day.restMembers.map((u) => u.username).join('、')}`">
-                <span class="cal-rest-names">{{ day.restMembers.map((u) => u.username).join('、') }}</span>
-                <span class="cal-rest-label">休息</span>
+              <div v-for="member in day.restMembers" :key="`rest-${member.user_id}`"
+                class="cal-cell cal-rest-cell" @click="openDayDetail(day)">
+                <span class="cal-name">{{ member.username }}</span>
+                <span class="cal-shift">休息</span>
               </div>
             </div>
           </div>
@@ -1186,39 +1186,13 @@ onActivated(() => {
     text-decoration: underline;
 }
 
-.cal-rest {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    min-height: 22px;
-    margin-top: 3px;
-    padding: 2px 6px;
-    border: 1px dashed #c8cdd4;
-    border-radius: 3px;
+.cal-cell.cal-rest-cell {
     background: #f4f5f7;
     color: #7c8490;
-    font-size: 11px;
-    cursor: pointer;
-    overflow: hidden;
 }
 
-.cal-rest:hover {
+.cal-cell.cal-rest-cell:hover {
     background: #eceef1;
-}
-
-.cal-rest-label {
-    flex: none;
-    padding: 0 4px;
-    border-radius: 3px;
-    background: #e1e4e8;
-    color: #6b7280;
-    font-weight: 600;
-}
-
-.cal-rest-names {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .cal-cell :deep(.el-tag) {
