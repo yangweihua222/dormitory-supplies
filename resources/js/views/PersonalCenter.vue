@@ -351,7 +351,7 @@ onActivated(() => {
 <style scoped>
 .personal-center { display: flex; flex-direction: column; gap: 16px; padding: 14px 20px 20px; min-height: 100%; }
 /* 大屏两行铺满；行高下限 260px 且允许内容撑开，避免矮屏把出勤率等卡片裁切，超出时整页滚动 */
-.pc-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(2, minmax(260px, auto)); gap: 16px; align-items: stretch; flex: 1; min-height: 0; }
+.pc-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.7fr) minmax(0, 1fr); grid-template-rows: repeat(2, minmax(260px, auto)); gap: 16px; align-items: stretch; flex: 1; min-height: 0; }
 .pc-card { min-width: 0; padding: 20px; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, .04); }
 .pc-work { grid-row: span 2; display: flex; flex-direction: column; }
 .pc-title { display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 600; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border-light); }
