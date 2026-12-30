@@ -23,22 +23,31 @@
               <span v-if="day.cells.length" class="cal-total" @click="$emit('day', day)" title="当天排班总人数">共 {{ day.cells.length }} 人</span>
             </span>
           </div>
-          <div class="cal-body">
-            <div v-if="day.holiday" class="cal-holiday-tag" :title="day.holiday">{{ day.holiday }}</div>
-            <template v-if="day.cells.length">
-              <div v-for="cell in day.cells.slice(0, 4)" :key="cell.id" class="cal-cell" @click="$emit('day', day)">
-                <span class="cal-name">{{ cell.username }}</span>
-                <span class="cal-shift">{{ cell.shift_name }}</span>
-              </div>
-              <div v-if="day.cells.length > 4" class="cal-more" @click="$emit('day', day)">
-                还有 {{ day.cells.length - 4 }} 人 · 详情
+          <div class="cal-body" :title="day.holiday ? `${day.holiday}，点击查看当天详情` : '点击查看当天详情'">
+            <template v-if="compact">
+              <div v-for="entry in compactEntries(day)" :key="entry.key" class="cal-cell"
+                :class="{ 'cal-rest-cell': entry.rest }" @click="$emit('day', day)">
+                <span class="cal-name">{{ entry.name }}</span>
+                <span class="cal-shift">{{ entry.shift }}</span>
               </div>
             </template>
-            <div v-for="member in day.restMembers" :key="`rest-${member.user_id}`"
-              class="cal-cell cal-rest-cell" @click="$emit('day', day)">
-              <span class="cal-name">{{ member.username }}</span>
-              <span class="cal-shift">休息</span>
-            </div>
+            <template v-else>
+              <div v-if="day.holiday" class="cal-holiday-tag" :title="day.holiday">{{ day.holiday }}</div>
+              <template v-if="day.cells.length">
+                <div v-for="cell in day.cells.slice(0, 4)" :key="cell.id" class="cal-cell" @click="$emit('day', day)">
+                  <span class="cal-name">{{ cell.username }}</span>
+                  <span class="cal-shift">{{ cell.shift_name }}</span>
+                </div>
+                <div v-if="day.cells.length > 4" class="cal-more" @click="$emit('day', day)">
+                  还有 {{ day.cells.length - 4 }} 人 · 详情
+                </div>
+              </template>
+              <div v-for="member in day.restMembers" :key="`rest-${member.user_id}`"
+                class="cal-cell cal-rest-cell" @click="$emit('day', day)">
+                <span class="cal-name">{{ member.username }}</span>
+                <span class="cal-shift">休息</span>
+              </div>
+            </template>
           </div>
         </div>
       </div>
@@ -66,6 +75,12 @@ const weekHeads = [
 ];
 const first = computed(() => dayjs(`${props.year}-${String(props.month).padStart(2, '0')}-01`));
 const leadingBlanks = computed(() => (first.value.day() + 6) % 7);
+function compactEntries(day) {
+  return [
+    ...day.cells.map((cell) => ({ key: `schedule-${cell.id}`, name: cell.username, shift: cell.shift_name, rest: false })),
+    ...day.restMembers.map((member) => ({ key: `rest-${member.user_id}`, name: member.username, shift: '休息', rest: true })),
+  ].slice(0, 2);
+}
 const calendarDays = computed(() => {
   const prefix = first.value.format('YYYY-MM');
   const map = new Map((props.days || []).map((d) => [d.date, d]));
@@ -96,18 +111,18 @@ const calendarDays = computed(() => {
 .calendar-scroll.is-compact .cal-title-month { font-size: 15px; }
 .calendar-scroll.is-compact .cal-title-sub { font-size: 8px; }
 .calendar-scroll.is-compact .cal-weekbar { flex: none; gap: 2px; padding: 0 4px 3px; }
-.calendar-scroll.is-compact .cal-wkh { gap: 2px; padding: 2px 4px; font-size: 8px; }
-.calendar-scroll.is-compact .cal-wkh i { font-size: 6px; }
+.calendar-scroll.is-compact .cal-wkh { gap: 3px; padding: 2px 4px; font-size: 9px; }
+.calendar-scroll.is-compact .cal-wkh i { font-size: 7px; }
 .calendar-scroll.is-compact .cal-grid { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); gap: 2px; padding: 0 4px; }
 .calendar-scroll.is-compact .cal-day { min-height: 0; }
 .calendar-scroll.is-compact .cal-strip { gap: 2px; padding: 1px 3px; }
-.calendar-scroll.is-compact .cal-daynum { font-size: 9px; line-height: 11px; letter-spacing: 0; }
-.calendar-scroll.is-compact .cal-today-mark { height: 8px; line-height: 8px; margin-right: auto; padding: 0 3px; font-size: 6px; }
-.calendar-scroll.is-compact .cal-total { font-size: 6px; }
+.calendar-scroll.is-compact .cal-daynum { font-size: 11px; line-height: 13px; letter-spacing: 0; }
+.calendar-scroll.is-compact .cal-today-mark { height: 10px; line-height: 10px; margin-right: auto; padding: 0 3px; font-size: 7px; }
+.calendar-scroll.is-compact .cal-total { font-size: 8px; }
 .calendar-scroll.is-compact .cal-body { min-height: 0; padding: 1px 2px; background-image: none; }
-.calendar-scroll.is-compact .cal-cell { gap: 3px; height: 7px; margin-bottom: 0; padding: 0 2px; font-size: 7px; border-radius: 1px; }
-.calendar-scroll.is-compact .cal-more { margin-top: 0; padding: 0; font-size: 6px; line-height: 7px; }
-.calendar-scroll.is-compact .cal-holiday-tag { margin: 0 0 1px; padding: 0 2px; max-width: 100%; font-size: 6px; line-height: 7px; border-radius: 1px; }
+.calendar-scroll.is-compact .cal-cell { gap: 3px; height: 11px; margin-bottom: 1px; padding: 0 3px; font-size: 9px; border-radius: 1px; }
+.calendar-scroll.is-compact .cal-more { margin-top: 0; padding: 0; font-size: 7px; line-height: 8px; }
+.calendar-scroll.is-compact .cal-holiday-tag { display: none; }
 .cal-sheet { min-width: 700px; margin: -6px -8px 0; padding-bottom: 14px; border-radius: 6px; background: #edf4fa; overflow: auto; }
 .cal-title { display: flex; align-items: baseline; gap: 10px; padding: 14px 20px 10px; background: linear-gradient(180deg, #dbeaf7 0%, #edf4fa 100%); }
 .cal-title-year { font-size: 24px; font-weight: 700; letter-spacing: 2px; color: #b3ccdf; }
