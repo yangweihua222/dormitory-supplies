@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Enums\AccommodationStatus;
 use App\Http\Controllers\Api\AccommodationController;
 use App\Models\Accommodation;
+use App\Models\AccommodationFlow;
 use App\Models\Room;
 use App\Models\User;
 use App\Services\RoomVacancyService;
@@ -152,6 +153,10 @@ class ExecuteScheduledAccommodationsCommand extends Command
                     'from_room_no' => $fromRoomNo,
                     'room_no' => $target->room_no,
                     'bed_no' => $a->bed_no,
+                    '_source_flow_id' => Schema::hasColumn('accommodation_flows', 'stage')
+                        ? AccommodationFlow::where('accommodation_id', $a->id)
+                            ->where('action', 'transfer')->where('stage', 'pre')->latest('id')->value('id')
+                        : null,
                 ], self::SYSTEM_OPERATOR);
                 WorkloadRecorder::accommodation($a, 'transfer', $operator);
 

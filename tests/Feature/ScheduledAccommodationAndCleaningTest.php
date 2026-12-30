@@ -87,7 +87,7 @@ class ScheduledAccommodationAndCleaningTest extends TestCase
         $a = $this->living($from, 'S2', '计划调宿', null);
         $a->update(['created_by_name' => $admin->username]);
 
-        // 登记计划调宿（未来日期）→ 不立即换房、不写流水
+        // 登记计划调宿（未来日期）→ 不立即换房、不写工作量，但写预调宿流水
         $res = $this->actingAs($admin)->postJson("/api/accommodations/{$a->id}/transfer", [
             'room_id' => $to->id, 'check_in_at' => '2026-12-25', 'bed_no' => 2,
             'planned_transfer_at' => '2026-12-28',
@@ -95,7 +95,8 @@ class ScheduledAccommodationAndCleaningTest extends TestCase
         $res->assertOk()->assertJsonPath('code', 0);
         $this->assertSame($from->id, $a->fresh()->room_id);
         $this->assertDatabaseHas('accommodations', ['id' => $a->id, 'planned_room_id' => $to->id, 'planned_bed_no' => 2]);
-        $this->assertDatabaseCount('accommodation_flows', 0);
+        $this->assertDatabaseCount('accommodation_flows', 1);
+        $this->assertDatabaseHas('accommodation_flows', ['accommodation_id' => $a->id, 'action' => 'transfer', 'stage' => 'pre', 'from_room_no' => '401', 'room_no' => '402']);
 
         // 未到计划日不执行
         $this->artisan('qiantai:execute-scheduled-accommodations')->assertExitCode(0);
@@ -110,6 +111,8 @@ class ScheduledAccommodationAndCleaningTest extends TestCase
         ]);
         $this->assertNull($a->fresh()->planned_transfer_at);
         $this->assertDatabaseHas('accommodation_flows', ['accommodation_id' => $a->id, 'action' => 'transfer', 'from_room_no' => '401', 'room_no' => '402']);
+        $preFlow = AccommodationFlow::where('accommodation_id', $a->id)->where('stage', 'pre')->firstOrFail();
+        $this->assertDatabaseHas('accommodation_flows', ['accommodation_id' => $a->id, 'action' => 'transfer', 'stage' => 'complete', 'source_flow_id' => $preFlow->id]);
         $this->assertDatabaseHas('accommodation_events', ['accommodation_id' => $a->id, 'action' => 'transfer', 'operator_id' => $admin->id]);
         $this->assertNotNull($from->fresh()->last_vacated_at); // 原房间腾空触发待保洁
         $this->assertDatabaseCount('todos', 0);

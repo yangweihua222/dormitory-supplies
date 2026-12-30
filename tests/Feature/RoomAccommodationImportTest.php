@@ -475,7 +475,7 @@ class RoomAccommodationImportTest extends TestCase
         $res->assertOk()->assertJsonPath('code', 0);
         $this->assertDatabaseHas('accommodation_flows', [
             'accommodation_id' => $res->json('data.id'), 'student_no' => 'I1',
-            'action' => 'checkin', 'action_label' => '入住', 'operator' => $admin->username,
+            'action' => 'checkin', 'stage' => 'complete', 'action_label' => '办理入住', 'operator' => $admin->username,
         ]);
     }
 

@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\AccommodationFlow;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Schema;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -14,44 +13,69 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
- * 住宿流水只读查询（房源管理「调宿历史」入口）。
- * 数据源为 accommodation_flows 中 action=transfer 的流水记录，
- * 由入住/调宿/退宿办理及到期定时任务统一写入，无需另建历史表。
+ * 住宿历史只读查询：覆盖预安排入住/调宿/退宿与正式办理入住/调宿/退宿。
+ * 按学生分组展示完整时间线，导出保留逐条流水。
  */
 class AccommodationFlowController extends Controller
 {
     use ApiResponse;
 
-    /** GET /api/accommodation-flows/transfers 调宿历史（分页 + 筛选） */
-    public function transfers(Request $request)
+    private const ACTION_LABELS = ['checkin' => '入住', 'transfer' => '调宿', 'checkout' => '退宿'];
+
+    /** GET /api/accommodation-flows 住宿历史（按学生分组分页） */
+    public function index(Request $request)
     {
-        $query = $this->transferQuery($request);
-        $withBedNo = Schema::hasColumn('accommodation_flows', 'bed_no');
-        $paginator = $query->orderByDesc('id')
-            ->paginate((int) $request->input('pageSize', 10));
-        $paginator->setCollection($paginator->getCollection()
-            ->map(fn (AccommodationFlow $f) => $this->toRow($f, $withBedNo)));
+        $pageSize = max(1, min(100, (int) $request->input('pageSize', 10)));
+        $studentQuery = $this->filteredQuery($request)
+            ->select('student_no')->selectRaw('MAX(id) as latest_id')
+            ->groupBy('student_no')->orderByDesc('latest_id');
+        $paginator = $studentQuery->paginate($pageSize);
+
+        $studentNumbers = $paginator->getCollection()->pluck('student_no');
+        $events = $this->filteredQuery($request)
+            ->whereIn('student_no', $studentNumbers)
+            ->orderBy('id')->get()
+            ->groupBy('student_no');
+
+        $groups = $paginator->getCollection()->map(function ($student) use ($events) {
+            $rows = $events->get($student->student_no, collect());
+            $latest = $rows->last();
+
+            return [
+                'student_no' => $student->student_no,
+                'name' => $latest?->name,
+                'latest_at' => $latest ? $this->formatActionAt($latest->action_at) : null,
+                'events' => $rows->map(fn (AccommodationFlow $flow) => $this->toRow($flow))->values()->all(),
+            ];
+        })->values();
+        $paginator->setCollection($groups);
 
         return $this->page($paginator);
     }
 
-    /** GET /api/accommodation-flows/transfers/export 调宿历史导出 */
-    public function transfersExport(Request $request)
+    /** 兼容旧前端：保留平铺结构，仅查询正式办理调宿。 */
+    public function transfers(Request $request)
     {
-        $withBedNo = Schema::hasColumn('accommodation_flows', 'bed_no');
-        $rows = $this->transferQuery($request)->orderByDesc('id')->get();
+        $request->merge(['action' => 'transfer', 'stage' => 'complete']);
+        $paginator = $this->filteredQuery($request)->orderByDesc('id')
+            ->paginate((int) $request->input('pageSize', 10));
+        $paginator->setCollection($paginator->getCollection()
+            ->map(fn (AccommodationFlow $flow) => $this->toRow($flow)));
 
-        $headers = ['序号', '学号', '姓名', '原房间号', '新房间号'];
-        if ($withBedNo) {
-            $headers[] = '床位号';
-        }
-        $headers = array_merge($headers, ['调宿时间', '操作人', '调整申请', '物品清理', '家具状态', '备注']);
+        return $this->page($paginator);
+    }
+
+    /** GET /api/accommodation-flows/export 导出住宿历史 */
+    public function export(Request $request)
+    {
+        $rows = $this->filteredQuery($request)->orderBy('student_no')->orderBy('id')->get();
+        $headers = ['序号', '学号', '姓名', '业务环节', '原房间号', '目标房间号', '床位号', '办理时间', '操作人', '关联申请', '关联预安排', '物品清理', '家具状态', '调整申请', '退宿转单', '备注'];
 
         $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('调宿历史');
-        foreach ($headers as $i => $h) {
-            $sheet->setCellValue(Coordinate::stringFromColumnIndex($i + 1).'1', $h);
+        $sheet->setTitle($request->input('_legacy_transfer') ? '调宿历史' : '住宿历史');
+        foreach ($headers as $i => $header) {
+            $sheet->setCellValue(Coordinate::stringFromColumnIndex($i + 1).'1', $header);
         }
         $lastCol = Coordinate::stringFromColumnIndex(count($headers));
         $sheet->getStyle("A1:{$lastCol}1")->getFont()->setBold(true);
@@ -62,26 +86,21 @@ class AccommodationFlowController extends Controller
         $furniture = fn ($v) => match ($v) {
             'complete' => '完好', 'missing' => '缺失', 'damaged' => '损坏', default => null,
         };
-        foreach ($rows as $r => $f) {
-            $values = [$r + 1, $f->student_no, $f->name, $f->from_room_no, $f->room_no];
-            if ($withBedNo) {
-                $values[] = $f->bed_no;
-            }
-            $values = array_merge($values, [
-                $this->formatActionAt($f->action_at),
-                $f->operator,
-                $yesNo($f->has_transfer_application),
-                $yesNo($f->is_belongings_cleared),
-                $furniture($f->furniture_state),
-                $f->remark,
-            ]);
-            foreach ($values as $c => $v) {
+        foreach ($rows as $r => $flow) {
+            $values = [
+                $r + 1, $flow->student_no, $flow->name, $this->stageLabel($flow),
+                $flow->from_room_no, $flow->room_no, $flow->bed_no,
+                $this->formatActionAt($flow->action_at), $flow->operator,
+                $flow->request_id, $flow->source_flow_id,
+                $yesNo($flow->is_belongings_cleared), $furniture($flow->furniture_state),
+                $yesNo($flow->has_transfer_application), $yesNo($flow->has_checkout_order), $flow->remark,
+            ];
+            foreach ($values as $c => $value) {
                 $coord = Coordinate::stringFromColumnIndex($c + 1).($r + 2);
-                // 学号按文本写入，避免长数字显示成科学计数法
-                if ($c === 1) {
-                    $sheet->setCellValueExplicit($coord, $v === null ? null : (string) $v, DataType::TYPE_STRING);
+                if (in_array($c, [1, 9, 10], true)) {
+                    $sheet->setCellValueExplicit($coord, $value === null ? null : (string) $value, DataType::TYPE_STRING);
                 } else {
-                    $sheet->setCellValue($coord, $v);
+                    $sheet->setCellValue($coord, $value);
                 }
             }
         }
@@ -90,7 +109,7 @@ class AccommodationFlowController extends Controller
         }
         $sheet->getStyle('B')->getNumberFormat()->setFormatCode('@');
 
-        $filename = '调宿历史_'.now()->format('Ymd_His').'.xlsx';
+        $filename = ($request->input('_legacy_transfer') ? '调宿历史_' : '住宿历史_').now()->format('Ymd_His').'.xlsx';
         ob_start();
         (new Xlsx($spreadsheet))->save('php://output');
         $content = ob_get_clean();
@@ -101,10 +120,24 @@ class AccommodationFlowController extends Controller
         ]);
     }
 
-    /** 公共筛选：仅 transfer 流水，支持关键字/房间号/日期区间 */
-    private function transferQuery(Request $request)
+    /** 兼容旧前端：仅导出正式办理调宿。 */
+    public function transfersExport(Request $request)
     {
-        $query = AccommodationFlow::query()->where('action', 'transfer');
+        $request->merge(['action' => 'transfer', 'stage' => 'complete', '_legacy_transfer' => 1]);
+
+        return $this->export($request);
+    }
+
+    /** 六环节共用筛选：业务动作 / 阶段 / 学号姓名 / 房间 / 操作人 / 日期。 */
+    private function filteredQuery(Request $request)
+    {
+        $query = AccommodationFlow::query();
+        if ($action = $request->input('action')) {
+            $query->where('action', $action);
+        }
+        if ($stage = $request->input('stage')) {
+            $query->where('stage', $stage);
+        }
         $keyword = trim((string) $request->input('keyword', ''));
         if ($keyword !== '') {
             $query->where(function ($q) use ($keyword) {
@@ -131,27 +164,39 @@ class AccommodationFlowController extends Controller
         return $query;
     }
 
-    private function toRow(AccommodationFlow $f, bool $withBedNo): array
+    private function toRow(AccommodationFlow $flow): array
     {
-        $row = [
-            'id' => $f->id,
-            'student_no' => $f->student_no,
-            'name' => $f->name,
-            'from_room_no' => $f->from_room_no,
-            'room_no' => $f->room_no,
-            'action_at' => $this->formatActionAt($f->action_at),
-            'operator' => $f->operator,
-            'has_transfer_application' => $f->has_transfer_application,
-            'is_belongings_cleared' => $f->is_belongings_cleared,
-            'furniture_state' => $f->furniture_state,
-            'remark' => $f->remark,
-            'created_at' => $f->created_at?->format('Y-m-d H:i'),
+        return [
+            'id' => $flow->id,
+            'accommodation_id' => $flow->accommodation_id,
+            'student_no' => $flow->student_no,
+            'name' => $flow->name,
+            'action' => $flow->action,
+            'stage' => $flow->stage ?: 'complete',
+            'action_label' => $this->stageLabel($flow),
+            'request_id' => $flow->request_id,
+            'source_flow_id' => $flow->source_flow_id,
+            'from_room_no' => $flow->from_room_no,
+            'room_no' => $flow->room_no,
+            'bed_no' => $flow->bed_no,
+            'action_at' => $this->formatActionAt($flow->action_at),
+            'operator' => $flow->operator,
+            'has_transfer_application' => $flow->has_transfer_application,
+            'is_belongings_cleared' => $flow->is_belongings_cleared,
+            'furniture_state' => $flow->furniture_state,
+            'has_checkout_order' => $flow->has_checkout_order,
+            'remark' => $flow->remark,
         ];
-        if ($withBedNo) {
-            $row['bed_no'] = $f->bed_no;
+    }
+
+    private function stageLabel(AccommodationFlow $flow): string
+    {
+        $action = self::ACTION_LABELS[$flow->action] ?? $flow->action;
+        if (($flow->stage ?: 'complete') === 'pre') {
+            return $flow->action === 'checkin' ? '预安排入住' : '预'.$action;
         }
 
-        return $row;
+        return '办理'.$action;
     }
 
     private function formatActionAt($actionAt): ?string

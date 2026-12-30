@@ -161,7 +161,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/rooms', [RoomController::class, 'store'])->middleware('menu:room');
     Route::put('/rooms/{room}', [RoomController::class, 'update'])->middleware('menu:room');
     Route::delete('/rooms/{room}', [RoomController::class, 'destroy'])->middleware('menu:room');
-    // 调宿历史（房源管理入口，只读住宿流水中 transfer 记录）
+    // 住宿历史（房源管理入口，只读；覆盖预安排与正式办理六个环节）
+    Route::get('/accommodation-flows', [AccommodationFlowController::class, 'index'])->middleware('menu:room');
+    Route::get('/accommodation-flows/export', [AccommodationFlowController::class, 'export'])->middleware('menu:room');
+    // 旧接口保留兼容，仅返回正式办理调宿
     Route::get('/accommodation-flows/transfers', [AccommodationFlowController::class, 'transfers'])->middleware('menu:room');
     Route::get('/accommodation-flows/transfers/export', [AccommodationFlowController::class, 'transfersExport'])->middleware('menu:room');
 

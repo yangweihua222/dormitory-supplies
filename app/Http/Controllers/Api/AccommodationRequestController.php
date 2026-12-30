@@ -27,7 +27,7 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
  *   办理成功后置 processed 即从工作人员列表消失
  * - store：房源管理三个精简弹窗提交，只写申请单；其中「预安排入住」同时落一条
  *   「待入住」住宿记录占床位（供房源管理显示人数/详情/编辑/调宿/退宿/删除），
- *   不写 todos / 工作量 / 流水
+ *   不写 todos / 工作量，但写预安排流水
  * - process：住宿办理点「办理」，入住补全该待入住记录为「已入住」，调宿/退宿复用
  *   AccommodationController 真办理逻辑，并关闭申请单
  * - search：按姓名/学号搜索在住学生，供住宿办理顶部弹「学生信息卡片」
@@ -143,7 +143,9 @@ class AccommodationRequestController extends Controller
                     $payload['created_by_name'] = $request->user()?->username;
                     $accommodation->fill($controller->existingColumnsOnly($payload))->save();
                     $accommodation->refresh();
-                    $controller->writeFlow($accommodation, 'checkin', $accommodation->check_in_at?->toDateString(), $data);
+                    $controller->writeFlow($accommodation, 'checkin', $accommodation->check_in_at?->toDateString(), array_merge($data, [
+                        '_request_id' => $accommodation_request->id,
+                    ]));
                     WorkloadRecorder::accommodation($accommodation, 'arrange_checkin', $request->user());
                     $response = $this->ok($controller->toRow($accommodation), '办理完成');
                 } else {
@@ -151,6 +153,7 @@ class AccommodationRequestController extends Controller
                     if (! $accommodation) {
                         throw new \InvalidArgumentException('未找到该学生的在住记录，无法办理');
                     }
+                    $request->merge(['_request_id' => $accommodation_request->id]);
                     $response = $type === 'transfer'
                         ? $controller->transfer($request, $accommodation)
                         : $controller->checkout($request, $accommodation);
@@ -315,7 +318,7 @@ class AccommodationRequestController extends Controller
             '2. 必填：学号、姓名、性别（男/女）、房间号；床位号选填（正整数）。',
             '3. 房间号须先在「房源管理」中存在，且房间未住满、指定床位未被占用。',
             '4. 导入后生成「待入住」占位记录（占床位）及「预安排入住」待办理申请单，',
-            '   请在「住宿办理」中逐条办理入住后才转为已入住；不写流水/工作量/待办。',
+            '   请在「住宿办理」中逐条办理入住后才转为已入住；预安排写历史流水，不写工作量/待办。',
             '5. 按学号判重：已有待办理预安排入住申请单的学生会跳过，避免重复导入。',
             '6. 兼容旧版 34 列住宿模板与 7 列申请单模板，系统按表头列名自动识别。',
         ];
@@ -702,7 +705,7 @@ class AccommodationRequestController extends Controller
             }
 
             // 预安排入住：房源管理阶段即落一条「待入住」住宿记录占床位，
-            // 使房源网格/床位窗显示人数、支持详情/编辑/调宿/退宿/删除；不写待办、工作量、流水。
+            // 使房源网格/床位窗显示人数、支持详情/编辑/调宿/退宿/删除；不写待办、工作量，写预安排流水。
             if ($type === 'checkin') {
                 $bedNo = $data['bed_no'] ?? null;
                 $this->assertRoomHasSpace($room, $bedNo);
@@ -724,7 +727,7 @@ class AccommodationRequestController extends Controller
                 ]));
             }
 
-            return AccommodationRequest::create([
+            $request = AccommodationRequest::create([
                 'type' => $type,
                 'accommodation_id' => $accommodation?->id,
                 'student_no' => $data['student_no'],
@@ -739,6 +742,23 @@ class AccommodationRequestController extends Controller
                 'created_by' => $user?->id,
                 'created_by_name' => $user?->username,
             ]);
+
+            // 预安排本身也是住宿历史的一环；正式办理时通过 request_id 关联本条流水。
+            $flowAccommodation = $accommodation ?: new Accommodation([
+                'student_no' => $request->student_no,
+                'name' => $request->name,
+                'room_id' => $request->room_id,
+                'bed_no' => $request->bed_no,
+            ]);
+            app(AccommodationController::class)->writeFlow($flowAccommodation, $type, now()->toDateTimeString(), [
+                'room_no' => $request->room_no,
+                'from_room_no' => $request->from_room_no,
+                'bed_no' => $request->bed_no,
+                '_stage' => 'pre',
+                '_request_id' => $request->id,
+            ], $user?->username);
+
+            return $request;
         });
     }
 

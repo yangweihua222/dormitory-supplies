@@ -11,7 +11,8 @@ use Illuminate\Database\Eloquent\Model;
 class AccommodationFlow extends Model
 {
     protected $fillable = [
-        'accommodation_id', 'student_no', 'name', 'action', 'action_label',
+        'accommodation_id', 'student_no', 'name', 'action', 'stage', 'action_label',
+        'request_id', 'source_flow_id',
         'room_id', 'room_no', 'from_room_no', 'bed_no', 'action_at', 'operator',
         'is_belongings_cleared', 'furniture_state', 'has_transfer_application',
         'has_checkout_order', 'card_returned', 'card_transferred', 'remark',

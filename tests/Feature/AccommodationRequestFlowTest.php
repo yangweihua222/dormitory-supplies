@@ -70,7 +70,7 @@ class AccommodationRequestFlowTest extends TestCase
         $res->assertOk()->assertJsonPath('code', 0)->assertJsonPath('data.type', 'checkin')
             ->assertJsonPath('data.type_label', '预安排入住')->assertJsonPath('data.room_no', '302');
 
-        // 预安排入住落一条「待入住」记录占床位；不写工作量/待办/流水
+        // 预安排入住落一条「待入住」记录占床位；不写工作量/待办，但写预安排流水
         $this->assertDatabaseCount('accommodations', 1);
         $this->assertDatabaseHas('accommodations', [
             'student_no' => 'S100', 'room_id' => $room->id, 'bed_no' => 2,
@@ -78,7 +78,8 @@ class AccommodationRequestFlowTest extends TestCase
         ]);
         $this->assertDatabaseCount('accommodation_events', 0);
         $this->assertDatabaseCount('todos', 0);
-        $this->assertDatabaseCount('accommodation_flows', 0);
+        $this->assertDatabaseCount('accommodation_flows', 1);
+        $this->assertDatabaseHas('accommodation_flows', ['student_no' => 'S100', 'action' => 'checkin', 'stage' => 'pre', 'action_label' => '预安排入住']);
         $this->assertSame(1, $room->fresh()->livingCount());
 
         // 申请单绑定该待入住记录
@@ -116,14 +117,16 @@ class AccommodationRequestFlowTest extends TestCase
             ->assertJsonPath('data.from_room_no', '401')
             ->assertJsonPath('data.room_id', $r1->id);
 
-        // 原在住记录完全未变，无退宿时间、无工作量、无待办
+        // 原在住记录完全未变，无退宿时间、无工作量、无待办；仅新增两条预安排流水
         $fresh = $a->fresh();
         $this->assertSame($r1->id, $fresh->room_id);
         $this->assertNull($fresh->check_out_at);
         $this->assertSame('checkin', $fresh->biz_type->value);
         $this->assertDatabaseCount('accommodation_events', 0);
         $this->assertDatabaseCount('todos', 0);
-        $this->assertDatabaseCount('accommodation_flows', 0);
+        $this->assertDatabaseCount('accommodation_flows', 2);
+        $this->assertDatabaseHas('accommodation_flows', ['student_no' => 'S200', 'action' => 'transfer', 'stage' => 'pre', 'from_room_no' => '401', 'room_no' => '402']);
+        $this->assertDatabaseHas('accommodation_flows', ['student_no' => 'S200', 'action' => 'checkout', 'stage' => 'pre', 'room_no' => '401']);
         $this->assertSame(2, AccommodationRequest::where('status', 'pending')->count());
         Carbon::setTestNow();
     }
@@ -382,7 +385,7 @@ class AccommodationRequestFlowTest extends TestCase
         $res = $this->actingAs($admin)->post('/api/accommodations/import', ['file' => $this->xlsx($rows)]);
         $res->assertOk()->assertJsonPath('code', 0)->assertJsonPath('data.imported', 1);
 
-        // 落一条「待入住」占位记录（占床位），不写工作量/待办/流水
+        // 落一条「待入住」占位记录（占床位），不写工作量/待办，写预安排入住流水
         $this->assertDatabaseCount('accommodations', 1);
         $acc = Accommodation::where('student_no', 'S900')->firstOrFail();
         $this->assertSame('pending_checkin', $acc->stay_status);
@@ -392,7 +395,8 @@ class AccommodationRequestFlowTest extends TestCase
         $this->assertSame(1, $room->fresh()->livingCount());
         $this->assertDatabaseCount('accommodation_events', 0);
         $this->assertDatabaseCount('todos', 0);
-        $this->assertDatabaseCount('accommodation_flows', 0);
+        $this->assertDatabaseCount('accommodation_flows', 1);
+        $this->assertDatabaseHas('accommodation_flows', ['student_no' => 'S900', 'action' => 'checkin', 'stage' => 'pre']);
 
         // 同步生成一条「预安排入住」待办理申请单，绑定该占位记录
         $this->assertDatabaseCount('accommodation_requests', 1);
@@ -413,7 +417,9 @@ class AccommodationRequestFlowTest extends TestCase
         $this->assertSame('已入住', $acc->fresh()->stayStatusInfo()['label']);
         $this->assertDatabaseHas('accommodation_requests', ['id' => $req->id, 'status' => 'processed']);
         $this->assertSame(1, AccommodationEvent::where('accommodation_id', $acc->id)->count());
-        $this->assertSame(1, AccommodationFlow::where('student_no', 'S900')->count());
+        $this->assertSame(2, AccommodationFlow::where('student_no', 'S900')->count());
+        $this->assertDatabaseHas('accommodation_flows', ['student_no' => 'S900', 'stage' => 'pre', 'request_id' => $req->id]);
+        $this->assertDatabaseHas('accommodation_flows', ['student_no' => 'S900', 'stage' => 'complete', 'request_id' => $req->id]);
 
         // 重复导入同一条跳过，不重复建单
         $this->actingAs($admin)->post('/api/accommodations/import', ['file' => $this->xlsx($rows)])

@@ -168,7 +168,7 @@ class AccommodationController extends Controller
             'bed_no.min' => '床位号需为正整数',
         ]);
 
-        // 计划调宿：调宿时间在未来 → 仅登记计划，到期由定时任务执行真换房（不写流水/工作量/待办）
+        // 计划调宿：仅登记计划并写预调宿流水，到期由定时任务执行真换房（不写工作量/待办）
         if (! empty($data['planned_transfer_at']) && Carbon::parse($data['planned_transfer_at'])->gt(Carbon::today())) {
             $accommodation->fill($this->existingColumnsOnly([
                 'planned_transfer_at' => $data['planned_transfer_at'],
@@ -177,6 +177,15 @@ class AccommodationController extends Controller
                 'transfer_finalized_at' => null,
                 'created_by_name' => $request->user()?->username,
             ]))->save();
+
+            $targetRoom = Room::find($data['room_id']);
+            $this->writeFlow($accommodation->refresh(), 'transfer', now()->toDateTimeString(), [
+                'from_room_no' => $accommodation->room?->room_no,
+                'room_no' => $targetRoom?->room_no,
+                'bed_no' => $data['bed_no'],
+                'remark' => '计划调宿日期：'.$data['planned_transfer_at'],
+                '_stage' => 'pre',
+            ], $request->user()?->username);
 
             return $this->ok($this->toRow($accommodation->refresh()), '计划调宿已登记，到期自动办理');
         }
@@ -225,6 +234,7 @@ class AccommodationController extends Controller
             'is_belongings_cleared' => $data['is_belongings_cleared'] ?? null,
             'furniture_state' => $data['furniture_state'] ?? null,
             'remark' => $data['remark'] ?? null,
+            '_request_id' => $request->input('_request_id'),
         ]);
 
         WorkloadRecorder::accommodation($result, 'transfer', $request->user());
@@ -270,7 +280,9 @@ class AccommodationController extends Controller
         ]))->save();
 
         $fresh = $accommodation->refresh();
-        $this->writeFlow($fresh, 'checkout', $data['check_out_at'], $data);
+        $this->writeFlow($fresh, 'checkout', $data['check_out_at'], $data + [
+            '_request_id' => $request->input('_request_id'),
+        ]);
         WorkloadRecorder::accommodation($fresh, 'checkout', $request->user());
         // 到期当日立即释放床位时直接触发待保洁；未来到期由定时任务 syncAll 覆盖
         \App\Services\RoomVacancyService::markVacatedIfEmpty($fresh->room_id);
@@ -349,13 +361,17 @@ class AccommodationController extends Controller
                 Log::warning('住宿流水表不存在，跳过流水记录：accommodation_flows');
                 return;
             }
+            $stage = ($extra['_stage'] ?? null) === 'pre' ? 'pre' : 'complete';
+            $requestId = $extra['_request_id'] ?? null;
             $labelMap = ['checkin' => '入住', 'transfer' => '调宿', 'checkout' => '退宿'];
+            $baseLabel = $labelMap[$action] ?? $action;
+            $preLabels = ['checkin' => '预安排入住', 'transfer' => '预调宿', 'checkout' => '预退宿'];
             $payload = [
                 'accommodation_id' => $a->id,
                 'student_no' => $a->student_no,
                 'name' => $a->name,
                 'action' => $action,
-                'action_label' => $labelMap[$action] ?? $action,
+                'action_label' => $stage === 'pre' ? ($preLabels[$action] ?? $baseLabel) : '办理'.$baseLabel,
                 'room_id' => $a->room_id,
                 'room_no' => $extra['room_no'] ?? $a->room?->room_no,
                 'from_room_no' => $extra['from_room_no'] ?? $a->original_room_no,
@@ -374,6 +390,15 @@ class AccommodationController extends Controller
             foreach (['card_returned', 'card_transferred'] as $column) {
                 if (Schema::hasColumn('accommodation_flows', $column)) {
                     $payload[$column] = $extra[$column] ?? null;
+                }
+            }
+            if (Schema::hasColumn('accommodation_flows', 'stage')) {
+                $payload['stage'] = $stage;
+                $payload['request_id'] = $requestId;
+                $payload['source_flow_id'] = $extra['_source_flow_id'] ?? null;
+                if ($stage === 'complete' && $requestId && empty($payload['source_flow_id'])) {
+                    $payload['source_flow_id'] = AccommodationFlow::where('request_id', $requestId)
+                        ->where('stage', 'pre')->latest('id')->value('id');
                 }
             }
             AccommodationFlow::create($payload);
@@ -947,7 +972,7 @@ class AccommodationController extends Controller
                 ], (int) $line, $errors)));
 
                 // 同步建一条「预安排入住」待办理申请单，绑定该占位记录；办理时不重复占床。
-                AccommodationRequest::create([
+                $requestOrder = AccommodationRequest::create([
                     'type' => 'checkin',
                     'accommodation_id' => $accommodation->id,
                     'student_no' => $studentNo,
@@ -960,6 +985,12 @@ class AccommodationController extends Controller
                     'created_by' => $request->user()?->id,
                     'created_by_name' => $operatorName,
                 ]);
+                $this->writeFlow($accommodation, 'checkin', now()->toDateTimeString(), [
+                    'room_no' => $room->room_no,
+                    'bed_no' => $bedNo,
+                    '_stage' => 'pre',
+                    '_request_id' => $requestOrder->id,
+                ], $operatorName);
             });
             $imported++;
         }
