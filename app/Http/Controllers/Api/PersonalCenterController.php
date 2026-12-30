@@ -258,9 +258,11 @@ class PersonalCenterController extends Controller
                 ]);
             }
         }
+        $completedRepairIds = [];
         if ($user->hasMenu('repair') && Schema::hasColumn('repairs', 'completed_at')) {
             foreach (\App\Models\Repair::where('completed_by', $user->id)->whereBetween('completed_at', [$start, $end])
                 ->orderByDesc('completed_at')->limit(20)->get() as $row) {
+                $completedRepairIds[] = $row->id;
                 $items[] = $act('repair', '报修完成', '报修完成：'.$row->location, $row->completed_at?->format('Y-m-d H:i:s'), [
                     ['label' => '报修地点', 'value' => $row->location],
                     ['label' => '报修类别', 'value' => trim((($row->category?->label()) ?: '').' '.($row->sub_category ?: ''))],
@@ -321,18 +323,28 @@ class PersonalCenterController extends Controller
                 $title = $type === 'repair'
                     ? preg_replace('/^维修待办：/', '维修完成：', $todo->title)
                     : $todo->title;
-                if (in_array($title, $existingTitles, true)) {
+                // 同一次维修可能同时有报修完成记录和待办完成记录：按来源 ID 去重。
+                // 不同维修即使地点、类别相同也各自保留，不能只按标题合并。
+                if ($type === 'repair') {
+                    if (in_array((int) $todo->source_id, $completedRepairIds, true)) {
+                        continue;
+                    }
+                } elseif (in_array($title, $existingTitles, true)) {
                     continue;
                 }
             }
-            if (in_array($title, $existingTitles, true)) {
+            if ($type !== 'repair' && in_array($title, $existingTitles, true)) {
                 continue;
             }
             if ($todo->content) {
                 $detail[] = ['label' => '事项说明', 'value' => $todo->content];
             }
             $items[] = $act($type === 'visitor' ? 'visitor_leave' : $type, $typeLabel, $title, $at, $detail);
-            $existingTitles[] = $title;
+            if ($type === 'repair') {
+                $completedRepairIds[] = (int) $todo->source_id;
+            } else {
+                $existingTitles[] = $title;
+            }
         }
 
         // 排序键精确到秒，避免同分钟内依赖 $items 拼接顺序造成视觉乱序

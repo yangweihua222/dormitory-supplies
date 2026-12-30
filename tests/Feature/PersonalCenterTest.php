@@ -478,6 +478,51 @@ class PersonalCenterTest extends TestCase
             ->assertJsonPath('data.today_activity.0.detail.0.value', '交给下一班继续处理');
     }
 
+    /** 同一次维修的报修完成记录与待办完成记录只展示一条 */
+    public function test_today_activity_deduplicates_same_repair_by_source_id(): void
+    {
+        Carbon::setTestNow('2026-12-10 15:00:00');
+        $me = $this->grantMenus($this->staffUser(), ['repair']);
+        $repair = Repair::create([
+            'report_date' => today(), 'location' => '公共区域', 'category' => 'water',
+            'sub_category' => '堵塞', 'description' => '洗手池堵塞', 'reporter_id' => $me->id,
+            'follower_id' => $me->id, 'repair_status' => 'done', 'completed_at' => now(), 'completed_by' => $me->id,
+        ]);
+        $todo = Todo::create([
+            'type' => TodoType::REPAIR, 'title' => '维修待办：公共区域 堵塞', 'status' => TodoStatus::COMPLETED,
+            'source_type' => Repair::class, 'source_id' => $repair->id, 'created_by' => $me->id, 'completed_at' => now(),
+        ]);
+        TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $me->id, 'completed_at' => now()]);
+
+        $rows = $this->actingAs($me)->getJson('/api/me/center')->assertOk()->json('data.today_activity');
+        $repairRows = collect($rows)->filter(fn ($row) => $row['type'] === 'repair')->values();
+        $this->assertCount(1, $repairRows, '同一次维修不能同时从报修表和待办各展示一次');
+        $this->assertSame('报修完成：公共区域', $repairRows[0]['title']);
+    }
+
+    /** 不同维修即使标题相同也各自保留，不能按标题误去重 */
+    public function test_today_activity_keeps_distinct_repairs_with_same_title(): void
+    {
+        Carbon::setTestNow('2026-12-10 15:00:00');
+        $me = $this->staffUser();
+        foreach (['第一条维修', '第二条维修'] as $description) {
+            $repair = Repair::create([
+                'report_date' => today(), 'location' => '办公区', 'category' => 'water',
+                'sub_category' => '堵塞', 'description' => $description, 'reporter_id' => $me->id,
+                'follower_id' => $me->id, 'repair_status' => 'done', 'completed_at' => now(), 'completed_by' => $me->id,
+            ]);
+            $todo = Todo::create([
+                'type' => TodoType::REPAIR, 'title' => '维修待办：办公区 堵塞', 'status' => TodoStatus::COMPLETED,
+                'source_type' => Repair::class, 'source_id' => $repair->id, 'created_by' => $me->id, 'completed_at' => now(),
+            ]);
+            TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $me->id, 'completed_at' => now()]);
+        }
+
+        $rows = $this->actingAs($me)->getJson('/api/me/center')->assertOk()->json('data.today_activity');
+        $this->assertCount(2, $rows);
+        $this->assertSame(['维修完成：办公区 堵塞', '维修完成：办公区 堵塞'], array_column($rows, 'title'));
+    }
+
     /** 当日工作汇总只收办结动作：交接是发起移交，不得出现；入住办理等办结动作仍保留 */
     public function test_today_activity_excludes_handover_but_keeps_completed_accommodation_actions(): void
     {
