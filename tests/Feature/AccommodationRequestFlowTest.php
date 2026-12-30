@@ -194,6 +194,51 @@ class AccommodationRequestFlowTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_checkin_without_completed_procedure_only_saves_and_notifies_creator(): void
+    {
+        Carbon::setTestNow('2026-12-25 10:00:00');
+        $admin = $this->adminUser();
+        $creator = $this->staffUser();
+        $room = $this->room('303', 4);
+        $reqId = $this->actingAs($creator)->postJson('/api/accommodation-requests', [
+            'type' => 'checkin', 'student_no' => 'S101', 'name' => '待补办学生',
+            'gender' => 'female', 'room_id' => $room->id, 'bed_no' => 2,
+        ])->assertOk()->json('data.id');
+        $acc = Accommodation::where('student_no', 'S101')->firstOrFail();
+
+        $payload = [
+            'room_id' => $room->id, 'student_no' => 'S101', 'name' => '待补办学生',
+            'gender' => 'female', 'bed_no' => 2, 'is_procedure_done' => false,
+            'foreigner_registration' => 'unregistered', 'remark' => '手续待补办',
+        ];
+        $this->actingAs($admin)->postJson("/api/accommodation-requests/{$reqId}/process", $payload)
+            ->assertOk()->assertJsonPath('code', 0);
+        // 重复保存不重复发待办
+        $this->actingAs($admin)->postJson("/api/accommodation-requests/{$reqId}/process", $payload)
+            ->assertOk()->assertJsonPath('code', 0);
+
+        $this->assertDatabaseHas('accommodations', [
+            'id' => $acc->id, 'stay_status' => 'pending_checkin', 'is_procedure_done' => 0,
+            'foreigner_registration' => 'unregistered', 'remark' => '手续待补办',
+        ]);
+        $this->assertDatabaseHas('accommodation_requests', ['id' => $reqId, 'status' => 'pending']);
+        $this->assertDatabaseCount('accommodation_flows', 1); // 仍只有预安排流水
+        $this->assertDatabaseCount('accommodation_events', 0);
+        $this->assertDatabaseCount('todos', 1);
+        $todo = Todo::firstOrFail();
+        $this->assertStringStartsWith('入住手续待补办：', $todo->title);
+        $this->assertDatabaseHas('todo_assignees', ['todo_id' => $todo->id, 'user_id' => $creator->id]);
+
+        // 补办完成后才转已入住、写办理流水并关闭补办待办
+        $this->actingAs($admin)->postJson("/api/accommodation-requests/{$reqId}/process", array_merge($payload, ['is_procedure_done' => true]))
+            ->assertOk()->assertJsonPath('code', 0);
+        $this->assertDatabaseHas('accommodation_requests', ['id' => $reqId, 'status' => 'processed']);
+        $this->assertDatabaseHas('accommodations', ['id' => $acc->id, 'is_procedure_done' => 1]);
+        $this->assertSame(2, AccommodationFlow::where('accommodation_id', $acc->id)->count());
+        $this->assertDatabaseHas('todos', ['id' => $todo->id, 'status' => 'completed']);
+        Carbon::setTestNow();
+    }
+
     public function test_beds_grid_shows_pending_checkin_as_real_occupying_record(): void
     {
         Carbon::setTestNow('2026-12-25 10:00:00');

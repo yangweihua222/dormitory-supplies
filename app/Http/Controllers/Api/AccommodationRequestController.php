@@ -3,10 +3,14 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\AccommodationStatus;
+use App\Enums\TodoStatus;
+use App\Enums\TodoType;
 use App\Http\Controllers\Controller;
 use App\Models\Accommodation;
 use App\Models\AccommodationRequest;
 use App\Models\Room;
+use App\Models\Todo;
+use App\Models\TodoAssignee;
 use App\Support\ApiResponse;
 use App\Support\WorkloadRecorder;
 use Carbon\Carbon;
@@ -128,6 +132,30 @@ class AccommodationRequestController extends Controller
                         throw new \InvalidArgumentException('未找到该预安排入住记录，无法办理');
                     }
                     $data = $request->all();
+                    // 手续未完成：仅保存本次填写的信息，保留待入住与待办理状态；
+                    // 不写正式办理流水、不记工作量、不关闭申请单，只给创建人发补办待办。
+                    if ($request->has('is_procedure_done') && ! $request->boolean('is_procedure_done')) {
+                        $payload = $controller->bizFields($data, 'checkin') + $controller->archiveFields($data);
+                        $payload['room_id'] = $data['room_id'] ?? $accommodation->room_id;
+                        $payload['bed_no'] = $data['bed_no'] ?? $accommodation->bed_no;
+                        $payload['student_no'] = $data['student_no'] ?? $accommodation->student_no;
+                        $payload['name'] = $data['name'] ?? $accommodation->name;
+                        $payload['gender'] = $data['gender'] ?? $accommodation->gender;
+                        $payload['biz_type'] = 'checkin';
+                        $payload['status'] = AccommodationStatus::LIVING;
+                        $payload['stay_status'] = 'pending_checkin';
+                        $payload['is_procedure_done'] = false;
+                        $payload['check_in_at'] = $data['check_in_at'] ?? null;
+                        $payload['check_out_at'] = null;
+                        $accommodation->fill($controller->existingColumnsOnly($payload))->save();
+                        $this->syncCheckinProcedureTodo($accommodation_request, $accommodation, $request->user()?->id);
+
+                        return [
+                            'data' => $controller->toRow($accommodation->refresh()),
+                            'message' => '信息已保存，手续未完成，已通知申请单创建人补办',
+                        ];
+                    }
+
                     $payload = $controller->bizFields($data, 'checkin') + $controller->archiveFields($data);
                     $payload['room_id'] = $data['room_id'] ?? $accommodation->room_id;
                     $payload['bed_no'] = $data['bed_no'] ?? $accommodation->bed_no;
@@ -164,6 +192,9 @@ class AccommodationRequestController extends Controller
                     throw new \RuntimeException($body['message'] ?? '办理失败');
                 }
 
+                if ($type === 'checkin') {
+                    $this->completeCheckinProcedureTodo($accommodation_request);
+                }
                 $accommodation_request->update([
                     'status' => 'processed',
                     'processed_at' => now(),
@@ -179,6 +210,51 @@ class AccommodationRequestController extends Controller
         }
 
         return $this->ok($payload['data'] ?? null, $payload['message'] ?? '办理完成');
+    }
+
+    /** 同一入住申请只保留一条未完成的补办手续待办，重复选「否」不重复发送。 */
+    private function syncCheckinProcedureTodo(AccommodationRequest $requestRow, Accommodation $accommodation, ?int $operatorId): void
+    {
+        $query = Todo::where('type', TodoType::HANDOVER)
+            ->where('source_type', Accommodation::class)
+            ->where('source_id', $accommodation->id)
+            ->where('title', 'like', '入住手续待补办：%')
+            ->where('status', TodoStatus::PENDING);
+        if ($query->exists()) {
+            return;
+        }
+
+        $ownerId = $requestRow->created_by ?: $operatorId;
+        $todo = Todo::create([
+            'type' => TodoType::HANDOVER,
+            'title' => '入住手续待补办：'.$accommodation->name,
+            'content' => sprintf('%s（学号 %s）已保存入住信息，手续尚未办理完成，请补办入住手续。', $accommodation->name, $accommodation->student_no),
+            'status' => TodoStatus::PENDING,
+            'source_type' => Accommodation::class,
+            'source_id' => $accommodation->id,
+            'created_by' => $operatorId,
+        ]);
+        if ($ownerId) {
+            TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $ownerId]);
+        }
+    }
+
+    /** 正式完成入住后关闭该记录的补办手续待办。 */
+    private function completeCheckinProcedureTodo(AccommodationRequest $requestRow): void
+    {
+        $accommodation = $this->resolveAccommodation($requestRow);
+        if (! $accommodation) {
+            return;
+        }
+        $todos = Todo::where('type', TodoType::HANDOVER)
+            ->where('source_type', Accommodation::class)
+            ->where('source_id', $accommodation->id)
+            ->where('title', 'like', '入住手续待补办：%')
+            ->where('status', TodoStatus::PENDING)->get();
+        foreach ($todos as $todo) {
+            $todo->update(['status' => TodoStatus::COMPLETED]);
+            $todo->assignees()->update(['completed_at' => now()]);
+        }
     }
 
     /** GET /api/accommodation-requests/search 搜索在住学生（住宿办理顶部搜索 → 弹住宿详情卡片） */

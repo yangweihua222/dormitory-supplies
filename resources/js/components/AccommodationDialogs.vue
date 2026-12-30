@@ -824,8 +824,8 @@ async function openProcess(request) {
         }
         Object.assign(personForm, {
             name: request.name, student_no: request.student_no, gender: request.gender || '',
-            // 办理入住完成即「已入住」，与后端派生口径一致
-            stay_status: 'normal', is_procedure_done: true,
+            // 是否完成手续由办理人明确选择；选「否」只保存信息并发送补办待办
+            stay_status: 'pending_checkin', is_procedure_done: false,
             check_in_at: personForm.check_in_at || new Date().toISOString().slice(0, 10),
         });
     } else if (type === 'transfer') {
