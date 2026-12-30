@@ -45,19 +45,7 @@
             <el-button link type="primary" size="small" @click="gotoDutyToday">今天</el-button>
           </span>
         </div>
-        <div class="duty-weekbar">
-          <span v-for="w in dutyWeekHeads" :key="w">{{ w }}</span>
-        </div>
-        <div class="duty-grid">
-          <div v-for="(c, idx) in dutyCells" :key="idx" class="duty-cell"
-            :class="{ 'is-blank': !c.date, 'is-past': c.isPast, 'is-today': c.isToday, 'is-selected': c.isSelected, 'has-duty': c.cells?.length }"
-            @click="c.date && openDutyDay(c)">
-            <template v-if="c.date">
-              <span class="duty-num">{{ c.day }}<em v-if="c.isToday">今</em></span>
-              <span v-if="c.cells?.length" class="duty-count">{{ c.cells.length }}人</span>
-            </template>
-          </div>
-        </div>
+        <ScheduleCalendar :year="dutyYear" :month="dutyMonth" :days="dutyDays" :loading="dutyLoading" @day="openDutyDay" />
       </div>
 
       <div class="qt-card pc-card">
@@ -182,7 +170,12 @@
           <span>{{ c.shift_name || '—' }}</span>
         </div>
       </div>
-      <div v-else class="muted pc-empty">当日无排班</div>
+      <div v-if="dutyDayRestMembers.length" class="duty-detail-list">
+        <div v-for="member in dutyDayRestMembers" :key="member.user_id" class="duty-detail-row">
+          <b>{{ member.username }}</b><span>休息</span>
+        </div>
+      </div>
+      <div v-if="!dutyDayCells.length && !dutyDayRestMembers.length" class="muted pc-empty">当日无排班</div>
       <template #footer><el-button type="primary" @click="dutyDayVisible = false">关闭</el-button></template>
     </el-dialog>
 
@@ -194,6 +187,7 @@ import { computed, onMounted, reactive, ref, onActivated} from 'vue';
 import dayjs from 'dayjs';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
+import ScheduleCalendar from './ScheduleCalendar.vue';
 import http from '../api';
 import { useAuthStore } from '../stores/auth';
 
@@ -201,35 +195,18 @@ const auth = useAuthStore();
 const isAdmin = computed(() => !!auth.user?.is_admin);
 const center = ref({ work: {} });
 
-// 值班日历（全员只读当月排班，点日期看当天详情）
-const dutyWeekHeads = ['一', '二', '三', '四', '五', '六', '日'];
+// 值班日历（全员只读，展示与菜单值班日历一致）
 const dutyYear = ref(dayjs().year()), dutyMonth = ref(dayjs().month() + 1);
-const dutyDays = ref([]);
-const dutyDayVisible = ref(false), dutyDayTitle = ref(''), dutyDayCells = ref([]);
-const dutyCells = computed(() => {
-    const prefix = `${dutyYear.value}-${String(dutyMonth.value).padStart(2, '0')}`;
-    const first = dayjs(`${prefix}-01`);
-    const blanks = (first.day() + 6) % 7; // 周一为一周首列
-    const map = new Map((dutyDays.value || []).map((d) => [d.date, d.cells]));
-    const todayStr = dayjs().format('YYYY-MM-DD');
-    const cells = [];
-    for (let i = 0; i < blanks; i++) cells.push({ date: null });
-    for (let d = 1; d <= first.daysInMonth(); d++) {
-        const dateStr = `${prefix}-${String(d).padStart(2, '0')}`;
-        cells.push({
-            date: dateStr,
-            day: d,
-            cells: map.get(dateStr) || [],
-            isToday: dateStr === todayStr,
-            isSelected: dateStr === todayStr,
-            isPast: dayjs(dateStr).isBefore(dayjs(), 'day'),
-        });
-    }
-    return cells;
-});
+const dutyDays = ref([]), dutyLoading = ref(false);
+const dutyDayVisible = ref(false), dutyDayTitle = ref(''), dutyDayCells = ref([]), dutyDayRestMembers = ref([]);
 async function loadDutyCalendar() {
-    const res = await http.get(`/me/duty-calendar?year=${dutyYear.value}&month=${dutyMonth.value}`);
-    if (res.code === 0) dutyDays.value = res.data?.days || [];
+    dutyLoading.value = true;
+    try {
+        const res = await http.get(`/me/duty-calendar?year=${dutyYear.value}&month=${dutyMonth.value}`);
+        if (res.code === 0) dutyDays.value = res.data?.days || [];
+    } finally {
+        dutyLoading.value = false;
+    }
 }
 function shiftDutyMonth(delta) {
     const next = dayjs(`${dutyYear.value}-${String(dutyMonth.value).padStart(2, '0')}-01`).add(delta, 'month');
@@ -245,6 +222,7 @@ function gotoDutyToday() {
 function openDutyDay(c) {
     dutyDayTitle.value = `${c.date} 值班详情（共 ${c.cells.length} 人）`;
     dutyDayCells.value = c.cells;
+    dutyDayRestMembers.value = c.restMembers || [];
     dutyDayVisible.value = true;
 }
 
@@ -373,7 +351,7 @@ onActivated(() => {
 <style scoped>
 .personal-center { display: flex; flex-direction: column; gap: 16px; padding: 14px 20px 20px; min-height: 100%; }
 /* 大屏两行铺满；行高下限 260px 且允许内容撑开，避免矮屏把出勤率等卡片裁切，超出时整页滚动 */
-.pc-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(2, minmax(260px, auto)); gap: 16px; align-items: stretch; flex: 1; min-height: 0; }
+.pc-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: minmax(260px, auto); gap: 16px; align-items: stretch; flex: 1; min-height: 0; }
 .pc-card { min-width: 0; padding: 20px; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, .04); }
 .pc-work { grid-row: span 2; display: flex; flex-direction: column; }
 .pc-title { display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 600; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border-light); }
@@ -442,25 +420,11 @@ onActivated(() => {
 .attendance-bar.early { background: #f56c6c; }
 .attendance-bar.absent { background: #909399; }
 .attendance-bar.normal { background: #67c23a; }
-/* 值班日历卡片 */
-.pc-calendar { display: flex; flex-direction: column; min-height: 0; }
+/* 值班日历卡片：与菜单值班日历同款，整行展示 */
+.pc-calendar { display: flex; flex-direction: column; min-height: 0; grid-column: 1 / -1; }
 .duty-nav { display: flex; align-items: center; gap: 2px; margin-left: auto; font-size: 13px; font-weight: 500; white-space: nowrap; }
 .duty-nav b { min-width: 80px; text-align: center; font-weight: 600; color: var(--text-main); }
 .duty-nav .el-button { margin-left: 0; padding: 3px 5px; }
-.duty-weekbar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin-bottom: 4px; }
-.duty-weekbar span { text-align: center; font-size: 11px; color: var(--text-muted); padding: 3px 0; }
-.duty-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; flex: 1; align-content: start; }
-.duty-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 32px; padding: 2px 1px; border-radius: 4px; min-width: 0; cursor: pointer; transition: background .15s; }
-.duty-cell:not(.is-blank):hover { background: var(--primary-bg); }
-.duty-cell.is-blank { cursor: default; }
-.duty-cell.is-past { opacity: .45; }
-.duty-cell.is-today { background: var(--primary-bg); }
-.duty-cell.is-selected { outline: 1px solid var(--primary); }
-.duty-num { font-size: 12px; line-height: 1.2; color: var(--text-main); }
-.duty-cell.is-today .duty-num { color: var(--primary); font-weight: 600; }
-.duty-num em { font-style: normal; font-size: 9px; margin-left: 1px; color: var(--primary); }
-.duty-count { font-size: 10px; line-height: 1.2; color: var(--primary); white-space: nowrap; }
-.duty-cell.is-past .duty-count { color: var(--text-muted); }
 .duty-detail-list { max-height: 55vh; overflow-y: auto; }
 .duty-detail-row { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--border-light); font-size: 13px; }
 .duty-detail-row b { min-width: 80px; }
@@ -470,8 +434,4 @@ onActivated(() => {
 /* 视口 ≤1450px（扣掉 220px 侧边栏后内容区偏窄）改为 2 列，保证每列有足够宽度不被挤压 */
 @media (max-width: 1450px) { .pc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(240px, auto); } .pc-work { grid-row: auto; } }
 @media (max-width: 760px) { .pc-grid { grid-template-columns: 1fr; } .pc-card { padding: 16px; } }
-@media (max-width: 520px) {
-  .duty-cell { min-height: 28px; }
-  .duty-count { font-size: 9px; }
-}
 </style>

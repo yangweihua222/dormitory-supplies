@@ -1,33 +1,45 @@
 <template>
-  <div class="qt-page">
-    <!-- 工具条 -->
-    <div class="qt-filter-bar">
-      <div class="qt-filter">
-        <span class="qt-filter-label">月份</span>
-        <el-date-picker v-model="month" type="month" placeholder="选择月份" value-format="YYYY-MM"
-          style="width:140px" @change="load" />
+  <div class="calendar-scroll" v-loading="loading">
+    <div class="cal-sheet">
+      <div class="cal-title">
+        <span class="cal-title-year">{{ year }}</span>
+        <span class="cal-title-month">{{ String(month).padStart(2, '0') }} 月</span>
+        <span class="cal-title-sub">本月排班</span>
       </div>
-      <el-button type="primary" @click="load"><QtIcon name="refresh" :size="13" />&nbsp;刷新</el-button>
-      <el-button type="primary" style="margin-left:auto;" @click="$router.push('/schedule')">
-        <QtIcon name="plus" :size="13" />&nbsp;新增排班
-      </el-button>
-    </div>
-
-    <!-- 日历（原型：当月天数 7 列平铺，格内「人名 + 状态」，空格显示 —） -->
-    <div class="qt-table-wrap" v-loading="loading">
+      <div class="cal-weekbar">
+        <span v-for="(w, i) in weekHeads" :key="w.cn" class="cal-wkh"
+          :class="i === 5 ? 'is-sat' : (i === 6 ? 'is-sun' : '')">
+          <em>{{ w.cn }}</em><i>{{ w.en }}</i>
+        </span>
+      </div>
       <div class="cal-grid">
-        <div v-for="day in calendarDays" :key="day.date" class="cal-day" :class="{ 'is-today': day.isToday }">
-          <div class="cal-date">{{ day.dayOfMonth }} 日</div>
-          <template v-if="day.cells.length">
-            <div v-for="(cell, idx) in day.cells" :key="idx" class="cal-cell">
-              <span class="cal-name">{{ cell.username }}</span>
-              <span class="cal-shift">{{ cell.shift_name }}</span>
-              <el-tag :type="cell.status === 'leave' ? 'warning' : 'success'" size="small" disable-transitions>
-                {{ cell.status === 'leave' ? '请假' : '正常' }}
-              </el-tag>
+        <div v-for="n in leadingBlanks" :key="'blank-' + n" class="cal-day cal-blank"></div>
+        <div v-for="day in calendarDays" :key="day.date" class="cal-day"
+          :class="{ 'is-today': day.isToday, 'is-past': day.isPast, 'is-holiday': !!day.holiday }">
+          <div class="cal-strip" :class="day.dayOfWeek === 0 ? 'is-sun' : (day.dayOfWeek === 6 ? 'is-sat' : 'is-week')">
+            <span class="cal-daynum" @click="$emit('day', day)">{{ String(day.dayOfMonth).padStart(2, '0') }}</span>
+            <span v-if="day.isToday" class="cal-today-mark">今</span>
+            <span class="cal-strip-right">
+              <span v-if="day.cells.length" class="cal-total" @click="$emit('day', day)" title="当天排班总人数">共 {{ day.cells.length }} 人</span>
+            </span>
+          </div>
+          <div class="cal-body">
+            <div v-if="day.holiday" class="cal-holiday-tag" :title="day.holiday">{{ day.holiday }}</div>
+            <template v-if="day.cells.length">
+              <div v-for="cell in day.cells.slice(0, 4)" :key="cell.id" class="cal-cell" @click="$emit('day', day)">
+                <span class="cal-name">{{ cell.username }}</span>
+                <span class="cal-shift">{{ cell.shift_name }}</span>
+              </div>
+              <div v-if="day.cells.length > 4" class="cal-more" @click="$emit('day', day)">
+                还有 {{ day.cells.length - 4 }} 人 · 详情
+              </div>
+            </template>
+            <div v-for="member in day.restMembers" :key="`rest-${member.user_id}`"
+              class="cal-cell cal-rest-cell" @click="$emit('day', day)">
+              <span class="cal-name">{{ member.username }}</span>
+              <span class="cal-shift">休息</span>
             </div>
-          </template>
-          <div v-else class="cal-cell cal-empty">—</div>
+          </div>
         </div>
       </div>
     </div>
@@ -35,129 +47,83 @@
 </template>
 
 <script setup>
-import { onMounted, ref, computed, onActivated} from 'vue';
-import { ElMessage } from 'element-plus';
-import { scheduleApi } from '../api/schedule';
-import QtIcon from '../components/QtIcon.vue';
+import { computed } from 'vue';
 import dayjs from 'dayjs';
 
-const loading = ref(false);
-const month = ref(dayjs().format('YYYY-MM'));
-const days = ref([]);
-
-const calendarDays = computed(() => {
-    if (!month.value) return [];
-    const [year, mon] = month.value.split('-').map(Number);
-    const daysInMonth = dayjs(`${year}-${String(mon).padStart(2, '0')}-01`).daysInMonth();
-
-    const map = new Map((days.value || []).map((d) => [d.date, d.cells]));
-    const result = [];
-    for (let d = 1; d <= daysInMonth; d++) {
-        const dateStr = `${year}-${String(mon).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        // 每格最多展示 4 人；请假优先展示，避免被截断
-        const raw = map.get(dateStr) || [];
-        const cells = [...raw]
-            .sort((a, b) => (a.status === 'leave' ? 0 : 1) - (b.status === 'leave' ? 0 : 1))
-            .slice(0, 4);
-        result.push({
-            date: dateStr,
-            dayOfMonth: d,
-            isToday: dayjs(dateStr).isSame(dayjs(), 'day'),
-            cells,
-            total: raw.length,
-        });
-    }
-    return result;
+const props = defineProps({
+  year: { type: Number, required: true },
+  month: { type: Number, required: true },
+  days: { type: Array, default: () => [] },
+  loading: { type: Boolean, default: false },
 });
+defineEmits(['day']);
 
-async function load() {
-    if (!month.value) return;
-    loading.value = true;
-    try {
-        const [year, mon] = month.value.split('-').map(Number);
-        const res = await scheduleApi.calendar({ year, month: mon });
-        days.value = res.data.days || [];
-    } catch (e) {
-        ElMessage.error(e?.message || '加载失败');
-    } finally {
-        loading.value = false;
-    }
-}
-
-onMounted(() => load());
-
-// keep-alive 缓存页再次激活时静默刷新数据（首次挂载由 onMounted 加载，跳过避免重复请求）
-let _qtActivated = false;
-onActivated(() => {
-    if (!_qtActivated) { _qtActivated = true; return; }
-    load();
+const weekHeads = [
+  { cn: '一', en: 'Mon' }, { cn: '二', en: 'Tue' }, { cn: '三', en: 'Wed' },
+  { cn: '四', en: 'Thu' }, { cn: '五', en: 'Fri' }, { cn: '六', en: 'Sat' },
+  { cn: '日', en: 'Sun' },
+];
+const first = computed(() => dayjs(`${props.year}-${String(props.month).padStart(2, '0')}-01`));
+const leadingBlanks = computed(() => (first.value.day() + 6) % 7);
+const calendarDays = computed(() => {
+  const prefix = first.value.format('YYYY-MM');
+  const map = new Map((props.days || []).map((d) => [d.date, d]));
+  const today = dayjs().format('YYYY-MM-DD');
+  return Array.from({ length: first.value.daysInMonth() }, (_, index) => {
+    const date = `${prefix}-${String(index + 1).padStart(2, '0')}`;
+    const raw = map.get(date) || {};
+    return {
+      ...raw,
+      date,
+      dayOfMonth: index + 1,
+      dayOfWeek: dayjs(date).day(),
+      cells: raw.cells || [],
+      restMembers: raw.rest_members || [],
+      isToday: date === today,
+      isPast: dayjs(date).isBefore(dayjs(), 'day'),
+    };
+  });
 });
 </script>
 
 <style scoped>
-.cal-grid {
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 8px;
-    padding: 12px;
-}
-
-.cal-day {
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    /* 固定高度：日期行 + 最多 4 条人员行，多余不展示 */
-    height: 148px;
-    padding: 6px;
-    background: #fff;
-    overflow: hidden;
-}
-
-.cal-day.is-today {
-    border-color: var(--primary);
-    background: #f0f7ff;
-}
-
-.cal-date {
-    font-size: 12px;
-    color: var(--text-muted);
-    margin-bottom: 6px;
-}
-
-.cal-cell {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    height: 24px;
-    padding: 0 6px;
-    border-radius: 4px;
-    background: var(--bg-soft);
-    margin-bottom: 3px;
-    overflow: hidden;
-}
-
-.cal-cell :deep(.el-tag) {
-    height: 18px;
-    padding: 0 5px;
-    font-size: 11px;
-    flex: none;
-}
-
-.cal-cell .cal-name {
-    font-weight: 500;
-    white-space: nowrap;
-}
-
-.cal-cell .cal-shift {
-    color: var(--text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    flex: 1;
-}
-
-.cal-cell.cal-empty {
-    color: var(--text-muted);
-    justify-content: center;
-}
+.calendar-scroll { overflow-x: auto; }
+.cal-sheet { min-width: 700px; margin: -6px -8px 0; padding-bottom: 14px; border-radius: 6px; background: #edf4fa; overflow: auto; }
+.cal-title { display: flex; align-items: baseline; gap: 10px; padding: 14px 20px 10px; background: linear-gradient(180deg, #dbeaf7 0%, #edf4fa 100%); }
+.cal-title-year { font-size: 24px; font-weight: 700; letter-spacing: 2px; color: #b3ccdf; }
+.cal-title-month { font-size: 26px; font-weight: 700; letter-spacing: 1px; color: #1f5f9e; }
+.cal-title-sub { font-size: 12px; color: #8aa6bd; margin-left: 2px; }
+.cal-weekbar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; padding: 0 12px 8px; }
+.cal-wkh { display: flex; align-items: baseline; gap: 4px; background: #2e75b6; color: #fff; font-size: 12px; padding: 4px 8px; border-radius: 3px; }
+.cal-wkh em { font-style: normal; font-weight: 600; }
+.cal-wkh i { font-style: normal; font-size: 10px; opacity: .8; }
+.cal-wkh.is-sat, .cal-wkh.is-sun { background: #e07b52; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; padding: 0 12px; align-items: stretch; }
+.cal-day { display: flex; flex-direction: column; min-height: 130px; background: #fff; border: 1px solid #cfe0ef; border-radius: 3px; overflow: hidden; }
+.cal-day.cal-blank { background: transparent; border: 1px dashed #dbe7f2; }
+.cal-day.is-today { border-color: #2e75b6; box-shadow: 0 0 0 2px rgba(46, 117, 182, .25); }
+.cal-day.is-past { background: #f7f8fa; border-color: #e4e7ed; }
+.cal-day.is-past .cal-strip, .cal-day.is-past .cal-strip.is-sat, .cal-day.is-past .cal-strip.is-sun { background: #c4cad3; }
+.cal-day.is-past .cal-body { background-image: none; background: #f7f8fa; opacity: .55; }
+.cal-day.is-past .cal-cell { background: #eef0f3; }
+.cal-day.is-past .cal-total { color: #f4f6f8; }
+.cal-today-mark { margin-right: auto; font-size: 10px; font-weight: 600; line-height: 16px; height: 16px; padding: 0 5px; border-radius: 8px; background: rgba(255, 255, 255, .92); color: #2e75b6; }
+.cal-strip { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 8px; background: #2e75b6; color: #fff; }
+.cal-strip.is-sat, .cal-strip.is-sun { background: #e8a33d; }
+.cal-daynum { font-size: 15px; font-weight: 700; line-height: 20px; letter-spacing: .5px; cursor: pointer; }
+.cal-strip-right { display: flex; align-items: center; gap: 6px; flex: none; }
+.cal-total { font-size: 11px; color: #eaf3fb; white-space: nowrap; cursor: pointer; }
+.cal-total:hover { color: #fff; text-decoration: underline; }
+.cal-body { flex: 1; padding: 4px 5px 5px; background-image: repeating-linear-gradient(180deg, transparent 0, transparent 21px, #eef4fa 21px, #eef4fa 22px); }
+.cal-cell { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; height: 22px; padding: 0 8px; border-radius: 3px; background: #eaf2fa; margin-bottom: 2px; overflow: hidden; cursor: pointer; }
+.cal-cell:hover { background: #d9e8f7; }
+.cal-more { margin-top: 2px; padding: 2px 0; font-size: 11px; color: #2e75b6; text-align: center; cursor: pointer; }
+.cal-more:hover { text-decoration: underline; }
+.cal-cell.cal-rest-cell { background: #f4f5f7; color: #7c8490; }
+.cal-cell.cal-rest-cell:hover { background: #eceef1; }
+.cal-cell .cal-name { font-weight: 500; white-space: nowrap; flex: none; }
+.cal-cell .cal-shift { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; text-align: right; }
+.cal-day.is-holiday { background: #fffaf0; border-color: #f0d9a8; }
+.cal-day.is-past.is-holiday { background: #fbf7ee; border-color: #e8dec9; }
+.cal-holiday-tag { display: inline-block; margin: 4px 6px 2px; padding: 1px 6px; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 3px; background: #fff1d6; color: #b88230; font-size: 11px; }
 </style>

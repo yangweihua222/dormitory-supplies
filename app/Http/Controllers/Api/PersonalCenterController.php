@@ -6,6 +6,8 @@ use App\Enums\NoticeStatus;
 use App\Enums\TodoStatus;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
+use App\Models\AutoScheduleRestDay;
+use App\Models\Holiday;
 use App\Models\LeaveBalance;
 use App\Models\Notice;
 use App\Models\Schedule;
@@ -149,14 +151,31 @@ class PersonalCenterController extends Controller
             ->get()
             ->groupBy(fn ($s) => $s->date->format('Y-m-d'));
 
+        // 与菜单值班日历保持一致：假期标注、自动排班休息人员。
+        $restDays = AutoScheduleRestDay::with('user')
+            ->whereBetween('date', [$start->format('Y-m-d'), $end->format('Y-m-d')])
+            ->get()->groupBy(fn ($rest) => $rest->date->format('Y-m-d'));
+        $holidays = Holiday::overlapping($start->format('Y-m-d'), $end->format('Y-m-d'))
+            ->orderBy('start_date')->orderBy('id')->get();
+
         $days = [];
         for ($date = $start->copy(); $date->lte($end); $date->addDay()) {
             $dateStr = $date->format('Y-m-d');
-            $sorted = $schedules->get($dateStr, collect())
-                ->sortBy(fn ($s) => $s->shift?->check_in_time)
-                ->values();
+            $daySchedules = $schedules->get($dateStr, collect());
+            $sorted = $daySchedules->sortBy(fn ($s) => $s->shift?->check_in_time)->values();
+            $dayHolidays = $holidays->filter(fn (Holiday $h) => $h->containsDate($dateStr))->pluck('name')->all();
+            $scheduledUserIds = $daySchedules->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+            $restMembers = $dayHolidays ? [] : $restDays->get($dateStr, collect())
+                ->filter(fn ($rest) => $rest->user && ! in_array((int) $rest->user_id, $scheduledUserIds, true))
+                ->unique('user_id')->sortBy('user_id')
+                ->map(fn ($rest) => [
+                    'user_id' => $rest->user_id,
+                    'username' => $rest->user?->username,
+                ])->values()->all();
             $days[] = [
                 'date' => $dateStr,
+                'holiday' => $dayHolidays ? implode('、', $dayHolidays) : null,
+                'rest_members' => $restMembers,
                 'cells' => $sorted->map(fn ($s) => [
                     'id' => $s->id,
                     'user_id' => $s->user_id,
