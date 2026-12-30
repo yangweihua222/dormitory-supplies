@@ -173,6 +173,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref, onActivated} from 'vue';
+import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { leaveApi } from '../api/leave';
 import { useAuthStore } from '../stores/auth';
@@ -180,6 +181,7 @@ import QtIcon from '../components/QtIcon.vue';
 import dayjs from 'dayjs';
 
 const auth = useAuthStore();
+const route = useRoute();
 const isAdmin = computed(() => !!auth.user?.is_admin);
 // 数据范围：工作人员只看本人，管理员与主管看全部
 const isStaff = computed(() => auth.user?.identity === 'staff');
@@ -400,16 +402,25 @@ function onRemoveImage(file) {
     form.images = form.images.filter((n) => n !== name);
 }
 
+async function openCreateFromRoute(optionsLoaded = false) {
+    if (route.query.apply !== '1') return;
+    if (!optionsLoaded) await loadOptions();
+    openCreate();
+    await route.replace({ path: '/leave', query: {} });
+}
+
 onMounted(async () => {
     await loadOptions();
     load();
+    await openCreateFromRoute(true);
 });
 
-// keep-alive 缓存页再次激活时静默刷新数据（首次挂载由 onMounted 加载，跳过避免重复请求）
+// keep-alive 缓存页再次激活时静默刷新数据；从个人中心带入 apply=1 时打开申请弹窗
 let _qtActivated = false;
-onActivated(() => {
+onActivated(async () => {
     if (!_qtActivated) { _qtActivated = true; return; }
     load();
+    await openCreateFromRoute();
 });
 </script>
 

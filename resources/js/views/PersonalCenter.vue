@@ -19,7 +19,10 @@
       </div>
 
       <div class="qt-card pc-card">
-        <div class="pc-title"><QtIcon name="clock" :size="16" /> 出勤率 <span class="muted">{{ center.attendance?.month }}</span></div>
+        <div class="pc-title">
+          <QtIcon name="clock" :size="16" /> 出勤率 <span class="muted">{{ center.attendance?.month }}</span>
+          <el-button size="small" type="primary" plain @click="goApplyLeave">申请请假</el-button>
+        </div>
         <div class="attendance-rates">
           <div class="attendance-rate"><b>{{ center.attendance?.rate || 0 }}%</b><span class="rate-label">出勤率 · 已签到 {{ center.attendance?.actual || 0 }} / 应到 {{ center.attendance?.expected || 0 }}</span></div>
           <div class="attendance-rate is-warning"><b>{{ center.attendance?.late_early_rate || 0 }}%</b><span class="rate-label">迟到早退率 · {{ (center.attendance?.late || 0) + (center.attendance?.early || 0) }} / 应到 {{ center.attendance?.expected || 0 }}</span></div>
@@ -184,6 +187,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref, onActivated} from 'vue';
+import { useRouter } from 'vue-router';
 import dayjs from 'dayjs';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
@@ -192,7 +196,11 @@ import http from '../api';
 import { useAuthStore } from '../stores/auth';
 
 const auth = useAuthStore();
+const router = useRouter();
 const isAdmin = computed(() => !!auth.user?.is_admin);
+function goApplyLeave() {
+    router.push({ path: '/leave', query: { apply: '1' } });
+}
 const center = ref({ work: {} });
 
 // 值班日历（全员只读，展示与菜单值班日历一致）
