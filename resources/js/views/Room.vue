@@ -222,7 +222,7 @@
       </template>
     </el-dialog>
 
-    <!-- 住宿历史：按学生分组，展开查看预安排与正式办理完整时间线 -->
+    <!-- 住宿历史：一条流水一行，预安排与正式办理分别展示 -->
     <el-dialog v-model="accommodationHistory.visible" title="住宿历史" width="1080px" :close-on-click-modal="false" destroy-on-close>
       <div class="th-filter">
         <el-input v-model.trim="accommodationHistory.q.keyword" placeholder="学号 / 姓名 / 房间号 / 操作人" clearable style="width:240px" @keyup.enter="loadAccommodationHistory(1)" />
@@ -235,30 +235,24 @@
         <el-button type="primary" @click="loadAccommodationHistory(1)"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
         <el-button style="margin-left:auto" @click="onAccommodationHistoryExport"><QtIcon name="download" :size="13" />&nbsp;导出</el-button>
       </div>
-      <el-table ref="historyTableRef" :data="accommodationHistory.rows" v-loading="accommodationHistory.loading" size="small" border row-key="student_no">
-        <el-table-column type="expansion">
+      <el-table :data="accommodationHistory.rows" v-loading="accommodationHistory.loading" size="small" border>
+        <el-table-column prop="student_no" label="学号" width="160" />
+        <el-table-column prop="name" label="姓名" width="120" show-overflow-tooltip />
+        <el-table-column prop="action_label" label="业务环节" width="120">
           <template #default="{ row }">
-            <div class="ah-timeline">
-              <div v-for="event in row.events" :key="event.id" class="ah-event">
-                <span class="ah-time">{{ event.action_at || '—' }}</span>
-                <el-tag size="small" :type="event.stage === 'pre' ? 'warning' : 'success'">{{ event.action_label }}</el-tag>
-                <span class="ah-route">{{ event.from_room_no || '—' }}<i v-if="event.from_room_no && event.room_no"> → </i>{{ event.room_no || '—' }}</span>
-                <span v-if="event.bed_no" class="muted">床位 {{ event.bed_no }}</span>
-                <span class="muted">{{ event.operator || '—' }}</span>
-                <span v-if="event.remark" class="ah-remark" :title="event.remark">{{ event.remark }}</span>
-              </div>
-            </div>
+            <el-tag size="small" :type="row.stage === 'pre' ? 'warning' : 'success'">{{ row.action_label }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="student_no" label="学号" width="180" />
-        <el-table-column prop="name" label="姓名" width="140" />
-        <el-table-column prop="latest_at" label="最近发生时间" width="180" />
-        <el-table-column label="环节数" width="90">
-          <template #default="{ row }">{{ row.events.length }}</template>
+        <el-table-column label="原房间" width="100">
+          <template #default="{ row }">{{ row.from_room_no || '—' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="100">
-          <template #default="{ row }"><el-button link type="primary" size="small" @click="toggleHistoryRow(row)">{{ row.expanded ? '收起' : '展开时间线' }}</el-button></template>
+        <el-table-column label="目标房间" width="100">
+          <template #default="{ row }">{{ row.room_no || '—' }}</template>
         </el-table-column>
+        <el-table-column prop="bed_no" label="床位" width="70" />
+        <el-table-column prop="action_at" label="发生时间" width="160" />
+        <el-table-column prop="operator" label="操作人" width="110" show-overflow-tooltip />
+        <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
       </el-table>
       <div class="th-pager">
         <el-pagination layout="total, prev, pager, next" :total="accommodationHistory.total" :page-size="accommodationHistory.q.pageSize" :current-page="accommodationHistory.q.page" @current-change="loadAccommodationHistory" />
@@ -599,7 +593,6 @@ const accommodationHistory = reactive({
     visible: false, loading: false, rows: [], total: 0,
     q: { keyword: '', action: '', stage: '', page: 1, pageSize: 10 },
 });
-const historyTableRef = ref();
 function openAccommodationHistory() {
     accommodationHistory.visible = true;
     loadAccommodationHistory(1);
@@ -613,13 +606,9 @@ async function loadAccommodationHistory(page = 1) {
         if (!params.stage) delete params.stage;
         const res = await accommodationFlowApi.index(params);
         const data = res.data || {};
-        accommodationHistory.rows = (data.list || []).map((row) => ({ ...row, expanded: false }));
+        accommodationHistory.rows = data.list || [];
         accommodationHistory.total = data.total || 0;
     } catch { ElMessage.error('加载住宿历史失败'); } finally { accommodationHistory.loading = false; }
-}
-function toggleHistoryRow(row) {
-    historyTableRef.value?.toggleRowExpansion(row, !row.expanded);
-    row.expanded = !row.expanded;
 }
 async function onAccommodationHistoryExport() {
     try {
@@ -737,13 +726,6 @@ onActivated(() => {
 /* 住宿历史弹窗 */
 .th-filter{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
 .th-pager{display:flex;justify-content:flex-end;margin-top:12px}
-.ah-timeline{padding:4px 18px 8px 46px;background:var(--fill-light,#fafafa)}
-.ah-event{display:flex;align-items:center;gap:10px;min-height:34px;padding:5px 0;border-bottom:1px dashed var(--line,#ebeef5);font-size:12px}
-.ah-event:last-child{border-bottom:0}
-.ah-time{width:150px;color:var(--text-muted);flex-shrink:0}
-.ah-route{min-width:150px;font-weight:500}
-.ah-route i{font-style:normal;color:var(--text-muted);margin:0 4px}
-.ah-remark{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-muted)}
 /* 房源信息表 */
 .rg-room-info{margin-top:18px}
 .rg-sec-t{font-size:14px;font-weight:700;padding-left:9px;border-left:3px solid var(--primary,#409eff);line-height:1.2;margin-bottom:12px}

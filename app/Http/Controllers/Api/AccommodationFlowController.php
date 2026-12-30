@@ -14,7 +14,7 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
  * 住宿历史只读查询：覆盖预安排入住/调宿/退宿与正式办理入住/调宿/退宿。
- * 按学生分组展示完整时间线，导出保留逐条流水。
+ * 列表与导出均按逐条流水展示，预安排与正式办理各占一行。
  */
 class AccommodationFlowController extends Controller
 {
@@ -22,33 +22,13 @@ class AccommodationFlowController extends Controller
 
     private const ACTION_LABELS = ['checkin' => '入住', 'transfer' => '调宿', 'checkout' => '退宿'];
 
-    /** GET /api/accommodation-flows 住宿历史（按学生分组分页） */
+    /** GET /api/accommodation-flows 住宿历史（逐条流水分页） */
     public function index(Request $request)
     {
         $pageSize = max(1, min(100, (int) $request->input('pageSize', 10)));
-        $studentQuery = $this->filteredQuery($request)
-            ->select('student_no')->selectRaw('MAX(id) as latest_id')
-            ->groupBy('student_no')->orderByDesc('latest_id');
-        $paginator = $studentQuery->paginate($pageSize);
-
-        $studentNumbers = $paginator->getCollection()->pluck('student_no');
-        $events = $this->filteredQuery($request)
-            ->whereIn('student_no', $studentNumbers)
-            ->orderBy('id')->get()
-            ->groupBy('student_no');
-
-        $groups = $paginator->getCollection()->map(function ($student) use ($events) {
-            $rows = $events->get($student->student_no, collect());
-            $latest = $rows->last();
-
-            return [
-                'student_no' => $student->student_no,
-                'name' => $latest?->name,
-                'latest_at' => $latest ? $this->formatActionAt($latest->action_at) : null,
-                'events' => $rows->map(fn (AccommodationFlow $flow) => $this->toRow($flow))->values()->all(),
-            ];
-        })->values();
-        $paginator->setCollection($groups);
+        $paginator = $this->filteredQuery($request)->orderByDesc('id')->paginate($pageSize);
+        $paginator->setCollection($paginator->getCollection()
+            ->map(fn (AccommodationFlow $flow) => $this->toRow($flow)));
 
         return $this->page($paginator);
     }

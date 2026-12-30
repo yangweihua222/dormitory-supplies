@@ -59,15 +59,19 @@ class AccommodationHistoryTest extends TestCase
         }
 
         $history = $this->actingAs($admin)->getJson('/api/accommodation-flows')
-            ->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.list.0.student_no', 'S1');
+            ->assertOk()->assertJsonPath('data.total', 6)->assertJsonCount(6, 'data.list')
+            ->assertJsonPath('data.list.0.student_no', 'S1');
         $this->assertSame([
-            '预安排入住', '办理入住', '预调宿', '办理调宿', '预退宿', '办理退宿',
-        ], array_column($history->json('data.list.0.events'), 'action_label'));
+            '办理退宿', '预退宿', '办理调宿', '预调宿', '办理入住', '预安排入住',
+        ], array_column($history->json('data.list'), 'action_label'));
 
         $this->actingAs($admin)->getJson('/api/accommodation-flows?stage=pre')
-            ->assertOk()->assertJsonCount(3, 'data.list.0.events');
+            ->assertOk()->assertJsonPath('data.total', 3)->assertJsonCount(3, 'data.list');
         $this->actingAs($admin)->getJson('/api/accommodation-flows?action=transfer&stage=complete')
-            ->assertOk()->assertJsonCount(1, 'data.list.0.events')->assertJsonPath('data.list.0.events.0.from_room_no', '301');
+            ->assertOk()->assertJsonPath('data.total', 1)->assertJsonCount(1, 'data.list')
+            ->assertJsonPath('data.list.0.from_room_no', '301');
+        $this->actingAs($admin)->getJson('/api/accommodation-flows?pageSize=2&page=2')
+            ->assertOk()->assertJsonPath('data.total', 6)->assertJsonCount(2, 'data.list');
         $this->actingAs($admin)->getJson('/api/accommodation-flows?keyword=不存在')
             ->assertOk()->assertJsonPath('data.total', 0);
     }
