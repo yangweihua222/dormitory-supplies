@@ -212,7 +212,7 @@ class RepairController extends Controller
 
         $headers = [
             '日期', '报修地点', '报修类别', '报修项目', '问题描述', '维修日期', '预约时间',
-            '同意代修', '报修人联系方式', '上报平台', '跟修人', '维修情况', '创建时间', '修改时间',
+            '同意代修', '报修人联系方式', '上报平台', '跟修人', '维修情况', '填报人', '创建时间', '修改时间',
         ];
         array_unshift($headers, '序号'); // 统一导出口径：首列序号
 
@@ -241,6 +241,7 @@ class RepairController extends Controller
                 $row->is_reported_platform ? '是' : '否',
                 $row->follower?->username,
                 $row->repair_status->label(),
+                $row->reporter?->username,
                 $row->created_at?->format('Y-m-d H:i'),
                 $row->updated_at?->format('Y-m-d H:i'),
             ];

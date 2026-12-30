@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Repair;
+use App\Models\User;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -10,6 +12,30 @@ use Tests\TestCase;
 class RepairFormExportTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_list_and_xlsx_export_include_creator(): void
+    {
+        $creator = User::factory()->create(['username' => '填报人张三']);
+        Repair::create([
+            'report_date' => '2026-12-30', 'location' => 'A栋301室', 'category' => 'water',
+            'sub_category' => '水管', 'reporter_id' => $creator->id,
+        ]);
+
+        $this->assertDatabaseHas('repairs', ['reporter_id' => $creator->id]);
+        $listResponse = $this->actingAs($this->adminUser())->getJson('/api/repairs');
+        $listResponse->assertOk();
+        $this->assertSame('填报人张三', $listResponse->json('data.list.0.reporter'));
+
+        $response = $this->actingAs($this->adminUser())->get('/api/repairs/export');
+        $response->assertOk();
+        $base = $response->baseResponse ?? $response;
+        $tmp = tempnam(sys_get_temp_dir(), 'repair-export-xlsx').'.xlsx';
+        file_put_contents($tmp, (string) $base->getContent());
+        $rows = IOFactory::load($tmp)->getActiveSheet()->toArray();
+        $headers = $rows[0];
+        $this->assertContains('填报人', $headers);
+        $this->assertSame('填报人张三', $rows[1][array_search('填报人', $headers, true)]);
+    }
 
     public function test_export_rows_returns_exactly_seven_columns(): void
     {

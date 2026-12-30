@@ -61,6 +61,9 @@
             <el-tag :type="row.repair_status_type" disable-transitions>{{ row.repair_status_label }}</el-tag>
           </template>
         </el-table-column>
+        <el-table-column prop="reporter" label="填报人" min-width="100">
+          <template #default="{ row }"><span>{{ row.reporter || '—' }}</span></template>
+        </el-table-column>
         <el-table-column prop="created_at" label="创建时间" min-width="115" />
         <el-table-column prop="updated_at" label="修改时间" min-width="115" />
         <el-table-column label="操作" width="150" fixed="right">
@@ -90,6 +93,9 @@
         style="margin-bottom:14px;" />
 
       <el-form ref="formRef" class="repair-form" :model="form" :rules="rules" label-width="110px" label-position="left">
+        <el-form-item label="填报人">
+          <el-input :model-value="form.reporter" disabled placeholder="当前登录人" />
+        </el-form-item>
         <div class="form-grid-2 form-grid-top">
           <el-form-item label="报修日期" prop="report_date">
             <el-date-picker v-model="form.report_date" type="date" value-format="YYYY-MM-DD"
@@ -220,6 +226,7 @@ const form = reactive({
     report_date: '', location_type: '', room_no: '', category: '', sub_category: '', description: '',
     repair_date: '', appoint_period: 'am', is_agree_proxy: true, contact: '',
     is_reported_platform: false, follower_id: null, repair_status: 'pending',
+    reporter: auth.user?.username || '',
 });
 
 const subOptions = computed(() => (subMap.value[form.category] || []));
@@ -257,6 +264,7 @@ function openCreate() {
         sub_category: '', description: '', repair_date: '', appoint_period: 'am',
         is_agree_proxy: true, contact: '', is_reported_platform: false,
         follower_id: null, repair_status: 'pending',
+        reporter: auth.user?.username || '',
     });
     onCategoryChange();
     dialog.visible = true;
@@ -284,6 +292,7 @@ function openEdit(row) {
         is_reported_platform: !!row.is_reported_platform,
         follower_id: row.follower_id ?? null,
         repair_status: row.repair_status,
+        reporter: row.reporter || '—',
     });
     dialog.visible = true;
 }

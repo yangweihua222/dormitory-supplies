@@ -45,6 +45,7 @@ class RepairFollowTest extends TestCase
         $this->assertSame('2026-12-20 15:30:00', $data['check_at']);
         $this->assertSame('旗杆维护', $data['type_label']);
         $this->assertSame('未完成', $data['status_label']);
+        $this->assertSame($admin->username, $data['reporter']);
         $this->assertDatabaseHas('repair_follows', [
             'type' => 'pole', 'maintain_unit' => '后勤处', 'status' => 'pending',
             'reporter_id' => $admin->id,

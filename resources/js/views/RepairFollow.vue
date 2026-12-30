@@ -55,7 +55,7 @@
         <el-table-column label="状态" min-width="100">
           <template #default="{ row }"><el-tag :type="row.status_tag" disable-transitions>{{ row.status_label }}</el-tag></template>
         </el-table-column>
-        <el-table-column prop="reporter" label="登记人" min-width="110" />
+        <el-table-column prop="reporter" label="填报人" min-width="110" />
         <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
@@ -78,6 +78,9 @@
     <!-- 新增/编辑弹窗 -->
     <el-dialog v-model="dialog.visible" :title="dialogTitle" width="560px" :close-on-click-modal="false" destroy-on-close>
       <el-form ref="formRef" class="ec-form" :model="form" :rules="rules" label-width="110px" label-position="left">
+        <el-form-item label="填报人">
+          <el-input :model-value="form.reporter" disabled placeholder="当前登录人" />
+        </el-form-item>
         <el-form-item v-if="dialog.isEdit" label="检修时间">
           <el-input :model-value="formatTime(form.check_at)" disabled />
         </el-form-item>
@@ -145,7 +148,7 @@
           <el-descriptions-item label="申请是否已通过">{{ yesNoLabel(detail.row.approved) }}</el-descriptions-item>
         </template>
         <el-descriptions-item label="状态">{{ detail.row.status_label }}</el-descriptions-item>
-        <el-descriptions-item label="登记人">{{ detail.row.reporter || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="填报人">{{ detail.row.reporter || '—' }}</el-descriptions-item>
         <el-descriptions-item label="备注" :span="2">{{ detail.row.remark || '—' }}</el-descriptions-item>
       </el-descriptions>
     </el-dialog>
@@ -159,7 +162,9 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
 import { repairFollowApi } from '../api/repairFollow';
 import { roomApi } from '../api/room';
+import { useAuthStore } from '../stores/auth';
 
+const auth = useAuthStore();
 const types = ref([]);
 const statuses = ref([]);
 const yesNo = ref([]);
@@ -223,7 +228,7 @@ const emptyForm = () => ({
     type: activeTab.value, check_at: '',
     maintain_content: '', maintain_unit: '', maintain_cost: null,
     location: '', problem_desc: '', submitted: '', approved: '',
-    status: 'pending', remark: '',
+    status: 'pending', remark: '', reporter: auth.user?.username || '',
 });
 const form = reactive(emptyForm());
 const dialogTitle = computed(() => (dialog.isEdit ? '编辑维修跟修' : `${activeTypeLabel.value}登记`));
@@ -241,6 +246,7 @@ function openEdit(row) {
         location: row.location || '', problem_desc: row.problem_desc || '',
         submitted: row.submitted || '', approved: row.approved || '',
         status: row.status, remark: row.remark || '',
+        reporter: row.reporter || '—',
     });
     dialog.isEdit = true; dialog.editId = row.id; dialog.visible = true;
 }
