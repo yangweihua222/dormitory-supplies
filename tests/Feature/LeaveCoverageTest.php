@@ -221,6 +221,17 @@ class LeaveCoverageTest extends TestCase
             ->assertOk()->assertJsonPath('data.total', 1);
     }
 
+    public function test_leave_type_options_exclude_annual(): void
+    {
+        $res = $this->actingAs($this->staffA)->getJson('/api/leaves/options')
+            ->assertOk()->assertJsonPath('code', 0);
+
+        $this->assertSame([
+            ['value' => 'personal', 'label' => '事假'],
+            ['value' => 'sick', 'label' => '病假'],
+        ], $res->json('data.types'));
+    }
+
     public function test_annual_remain_endpoint(): void
     {
         LeaveBalance::create(['user_id' => $this->staffA->id, 'total_days' => 10, 'remain_days' => 4]);

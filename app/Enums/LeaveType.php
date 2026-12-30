@@ -17,12 +17,12 @@ enum LeaveType: string
         };
     }
 
-    /** @return array<array{value:string,label:string}> */
+    /** 可选请假类型：年假已下线，仅保留事假、病假；枚举值保留用于历史记录兼容。 */
     public static function options(): array
     {
         return array_map(
             fn (self $t) => ['value' => $t->value, 'label' => $t->label()],
-            self::cases()
+            [self::PERSONAL, self::SICK]
         );
     }
 }

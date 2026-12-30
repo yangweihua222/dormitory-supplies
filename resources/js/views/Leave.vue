@@ -92,13 +92,14 @@
         <div class="form-grid-2">
           <el-form-item label="请假人" prop="user_id">
             <el-select v-model="form.user_id" placeholder="请选择" style="width:100%" filterable
-              :disabled="!isAdmin" @change="loadAnnual">
+              :disabled="!isAdmin">
               <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.id" />
             </el-select>
           </el-form-item>
           <el-form-item label="类型" prop="type">
-            <el-select v-model="form.type" placeholder="请选择" style="width:100%" @change="loadAnnual">
+            <el-select v-model="form.type" placeholder="请选择" style="width:100%">
               <el-option v-for="t in types" :key="t.value" :label="t.label" :value="t.value" />
+              <el-option v-if="dialog.isEdit && form.type === 'annual'" label="年假（历史记录）" value="annual" disabled />
             </el-select>
           </el-form-item>
           <el-form-item label="申请时间" prop="applied_at">
@@ -119,11 +120,6 @@
               value-format="YYYY-MM-DD" style="width:100%" />
           </el-form-item>
         </div>
-
-        <!-- 原型：选「年假」时展示该人员剩余年假天数（常驻占位，避免页面抖动） -->
-        <el-form-item label=" " class="lv-annual">
-          <div class="lv-annual-tip">{{ annualTip }}</div>
-        </el-form-item>
 
         <el-form-item label="理由" prop="reason">
           <el-input v-model.trim="form.reason" type="textarea" :rows="3" placeholder="请输入请假理由" />
@@ -176,7 +172,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch, onActivated} from 'vue';
+import { computed, onMounted, reactive, ref, onActivated} from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { leaveApi } from '../api/leave';
 import { useAuthStore } from '../stores/auth';
@@ -258,7 +254,7 @@ function openDetail(row) {
 }
 const form = reactive({
     user_id: '',
-    type: 'annual',
+    type: 'personal',
     applied_at: '',
     start_date: '',
     end_date: '',
@@ -276,28 +272,6 @@ const rules = {
     reason: [{ required: true, message: '请填写请假理由', trigger: 'blur' }],
 };
 
-// 年假剩余提示（原型 §4.1）
-const annualRemain = ref(null);
-const annualTip = computed(() => {
-    if (form.type !== 'annual' || !form.user_id) return '';
-    if (annualRemain.value === null) return '';
-    if (!annualRemain.value.has_record) return '该人员暂无年假记录';
-    return `该人员剩余年假 ${annualRemain.value.remain_days} 天（年假总额 ${annualRemain.value.total_days} 天）`;
-});
-
-async function loadAnnual() {
-    annualRemain.value = null;
-    if (form.type !== 'annual' || !form.user_id) return;
-    try {
-        const res = await leaveApi.annualRemain(form.user_id);
-        annualRemain.value = res.data;
-    } catch (e) {
-        annualRemain.value = null;
-    }
-}
-
-watch(() => [form.type, form.user_id], loadAnnual);
-
 function openCreate() {
     dialog.isEdit = false;
     dialog.editId = null;
@@ -305,7 +279,7 @@ function openCreate() {
     const defaultUserId = users.value.some((u) => u.id === auth.user?.id) ? auth.user.id : '';
     Object.assign(form, {
         user_id: defaultUserId,
-        type: 'annual',
+        type: 'personal',
         applied_at: dayjs().format('YYYY-MM-DD HH:mm'),
         start_date: dayjs().format('YYYY-MM-DD'),
         end_date: dayjs().format('YYYY-MM-DD'),
@@ -314,7 +288,6 @@ function openCreate() {
         images: [],
     });
     dialog.visible = true;
-    loadAnnual();
 }
 
 function openEdit(row) {
@@ -331,7 +304,6 @@ function openEdit(row) {
         images: extractNames(row.images),
     });
     dialog.visible = true;
-    loadAnnual();
 }
 
 async function onSave() {
@@ -450,13 +422,6 @@ onActivated(() => {
 
 .form-grid-2 :deep(.el-form-item) {
     min-width: 0;
-}
-
-.lv-annual-tip {
-    color: #c0820a;
-    font-weight: 600;
-    min-height: 20px;
-    line-height: 1.4;
 }
 
 .lv-thumb {

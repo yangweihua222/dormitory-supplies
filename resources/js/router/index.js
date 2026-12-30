@@ -26,7 +26,7 @@ const routes = [
             // 值班日历（原排班日历）已合并进排班管理，旧地址重定向过去（兼容历史书签）
             { path: 'calendar', redirect: '/schedule' },
             { path: 'leave', name: 'leave', component: () => import('../views/Leave.vue'), meta: { menu: 'leave', title: '请假列表' } },
-            { path: 'leavebalance', name: 'leavebalance', component: () => import('../views/LeaveBalance.vue'), meta: { menu: 'leavebalance', title: '假勤管理' } },
+            { path: 'leavebalance', redirect: '/leave' },
             { path: 'rooms', name: 'room', component: () => import('../views/Room.vue'), meta: { menu: 'room', title: '房源管理' } },
             { path: 'accommodation', name: 'accommodation', component: () => import('../views/Accommodation.vue'), meta: { menu: 'accommodation', title: '住宿办理' } },
             { path: 'roomcard', name: 'card', component: () => import('../views/RoomCard.vue'), meta: { menu: 'card', title: '房卡借售' } },
@@ -71,7 +71,6 @@ export function menuPath(key) {
         'work-record': '/work-record',
         calendar: '/schedule',
         leave: '/leave',
-        leavebalance: '/leavebalance',
         room: '/rooms',
         accommodation: '/accommodation',
         card: '/roomcard',

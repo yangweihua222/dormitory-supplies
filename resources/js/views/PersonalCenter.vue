@@ -32,7 +32,6 @@
             <span class="attendance-bar-label">{{ a.label }}</span>
           </div>
         </div>
-        <div class="leave-balance"><span>个人请销假</span><b>{{ center.leave_balance?.remain_days ?? 0 }} 天</b></div>
       </div>
 
       <!-- 值班日历（原共享空间位置）：全员只读当月排班，点日期看当天值班详情 -->
@@ -443,7 +442,6 @@ onActivated(() => {
 .attendance-bar.early { background: #f56c6c; }
 .attendance-bar.absent { background: #909399; }
 .attendance-bar.normal { background: #67c23a; }
-.leave-balance { display: flex; justify-content: space-between; border-top: 1px solid var(--border-light); margin-top: 12px; padding-top: 12px; font-size: 13px; }.leave-balance b { color: var(--primary); }
 /* 值班日历卡片 */
 .pc-calendar { display: flex; flex-direction: column; min-height: 0; }
 .duty-nav { display: flex; align-items: center; gap: 2px; margin-left: auto; font-size: 13px; font-weight: 500; white-space: nowrap; }
