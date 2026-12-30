@@ -66,9 +66,9 @@ class InspectionRectifyTest extends TestCase
         $roomA = $this->room();
         $roomB = $this->room();
 
-        $pending = $this->check($roomA, 'pending', 'abnormal', ['remark' => '私拉电线未处理']);
-        $done = $this->check($roomA, 'done');
-        $normal = $this->check($roomB, null, 'normal');           // 正常记录无整改状态
+        $pending = $this->check($roomA, 'pending', 'abnormal', ['remark' => '私拉电线未处理', 'inspector_ids' => [$admin->id]]);
+        $done = $this->check($roomA, 'done', 'abnormal', ['inspector_ids' => [$admin->id]]);
+        $normal = $this->check($roomB, null, 'normal', ['inspector_ids' => [$admin->id]]); // 正常记录无整改状态
         $event = SafetyCheck::create([                            // 事件类，不属于入室检查
             'category' => 'public_order', 'check_date' => '2026-12-18',
             'event_desc' => '纠纷', 'event_time' => now(),
@@ -98,8 +98,8 @@ class InspectionRectifyTest extends TestCase
         $admin = $this->adminWithRectify();
         $roomA = $this->room();
         $roomB = $this->room();
-        $this->check($roomA, 'pending', 'abnormal', ['check_date' => '2026-12-18', 'remark' => '门口堆杂物']);
-        $this->check($roomB, 'pending', 'abnormal', ['check_date' => '2026-12-19', 'remark' => '插线板过载']);
+        $this->check($roomA, 'pending', 'abnormal', ['check_date' => '2026-12-18', 'remark' => '门口堆杂物', 'inspector_ids' => [$admin->id]]);
+        $this->check($roomB, 'pending', 'abnormal', ['check_date' => '2026-12-19', 'remark' => '插线板过载', 'inspector_ids' => [$admin->id]]);
 
         $byRoom = $this->actingAs($admin)->getJson("/api/inspection-rectify?room_id={$roomB->id}");
         $this->assertSame(1, $byRoom->json('data.total'));
@@ -115,7 +115,7 @@ class InspectionRectifyTest extends TestCase
     {
         $admin = $this->adminWithRectify();
         $room = $this->room();
-        $check = $this->check($room, 'pending', 'abnormal', ['private_wiring' => true]);
+        $check = $this->check($room, 'pending', 'abnormal', ['private_wiring' => true, 'inspector_ids' => [$admin->id]]);
 
         $res = $this->actingAs($admin)->getJson("/api/inspection-rectify/{$check->id}");
         $res->assertOk()->assertJsonPath('data.id', $check->id);
@@ -129,9 +129,9 @@ class InspectionRectifyTest extends TestCase
         $admin = $this->adminWithRectify();
         $roomA = $this->room();
         $roomB = $this->room();
-        $this->check($roomA, 'pending', 'abnormal', ['remark' => '待整改甲', 'rectify_measure' => '限期清理']);
-        $this->check($roomA, 'done');
-        $this->check($roomB, 'pending', 'abnormal', ['remark' => '待整改乙']);
+        $this->check($roomA, 'pending', 'abnormal', ['remark' => '待整改甲', 'rectify_measure' => '限期清理', 'inspector_ids' => [$admin->id]]);
+        $this->check($roomA, 'done', 'abnormal', ['inspector_ids' => [$admin->id]]);
+        $this->check($roomB, 'pending', 'abnormal', ['remark' => '待整改乙', 'inspector_ids' => [$admin->id]]);
 
         // 默认（未整改）导出：含两房间未整改 2 条，不含已整改
         $res = $this->actingAs($admin)->get('/api/inspection-rectify/export');
@@ -171,9 +171,37 @@ class InspectionRectifyTest extends TestCase
         $this->actingAs($staff)->getJson('/api/inspection-rectify')->assertStatus(403);
         $this->actingAs($staff)->getJson("/api/inspection-rectify/{$check->id}")->assertStatus(403);
 
-        // 授予 inspection-rectify 后 → 200（且不因缺少 safety 权限被拦）
+        // 授予 inspection-rectify 后 → 列表 200，但不属于本人的记录详情仍不可见
         $user = $this->userWithRectifyMenu();
-        $this->actingAs($user)->getJson('/api/inspection-rectify')->assertOk();
-        $this->actingAs($user)->getJson("/api/inspection-rectify/{$check->id}")->assertOk();
+        $this->actingAs($user)->getJson('/api/inspection-rectify')->assertOk()->assertJsonPath('data.total', 0);
+        $this->actingAs($user)->getJson("/api/inspection-rectify/{$check->id}")->assertNotFound();
+    }
+
+    public function test_each_user_only_sees_checks_they_participated_in(): void
+    {
+        $user = $this->userWithRectifyMenu();
+        $other = User::factory()->create();
+        $room = $this->room();
+        $own = $this->check($room, 'pending', 'abnormal', [
+            'remark' => '本人检查', 'inspector_ids' => [$other->id, $user->id],
+        ]);
+        $foreign = $this->check($room, 'pending', 'abnormal', [
+            'remark' => '他人检查', 'inspector_ids' => [$other->id],
+        ]);
+
+        $this->actingAs($user)->getJson('/api/inspection-rectify')
+            ->assertOk()->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.list.0.id', $own->id);
+        $this->actingAs($user)->getJson("/api/inspection-rectify/{$own->id}")->assertOk();
+        $this->actingAs($user)->getJson("/api/inspection-rectify/{$foreign->id}")->assertNotFound();
+
+        $export = $this->actingAs($user)->get('/api/inspection-rectify/export');
+        $export->assertOk();
+        $tmp = tempnam(sys_get_temp_dir(), 'xlsx').'.xlsx';
+        file_put_contents($tmp, $export->getContent());
+        $rows = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmp)->getActiveSheet()->toArray(null, true, true, true);
+        $joined = implode('|', array_map(fn ($r) => implode(',', $r), $rows));
+        $this->assertStringContainsString('本人检查', $joined);
+        $this->assertStringNotContainsString('他人检查', $joined);
     }
 }

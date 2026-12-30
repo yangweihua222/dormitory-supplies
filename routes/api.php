@@ -284,7 +284,7 @@ Route::middleware('auth')->group(function () {
     // 现场图片：入室安全检查 / 检查问题清单及整改 两处共用，任一菜单权限即可读取
     Route::get('/safety-checks/image', [SafetyCheckController::class, 'image'])->middleware('menu:safety,inspection-rectify');
 
-    // 检查问题清单及整改：全院未整改问题汇总（只读，独立权限）
+    // 检查问题清单及整改：当前登录人参与的未整改问题汇总（只读，独立权限）
     Route::get('/inspection-rectify', [SafetyCheckController::class, 'rectifyList'])->middleware('menu:inspection-rectify');
     Route::get('/inspection-rectify/export', [SafetyCheckController::class, 'rectifyExport'])->middleware('menu:inspection-rectify');
     Route::get('/inspection-rectify/{safetyCheck}', [SafetyCheckController::class, 'rectifyShow'])->middleware('menu:inspection-rectify');

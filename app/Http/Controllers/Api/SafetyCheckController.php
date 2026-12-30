@@ -245,8 +245,8 @@ class SafetyCheckController extends Controller
     }
 
     /**
-     * GET /api/inspection-rectify 检查问题清单及整改：全院未整改问题汇总（只读）。
-     * 固定口径：宿舍消防安全检查 + 结果异常（只有 abnormal 才有整改状态）。
+     * GET /api/inspection-rectify 检查问题清单及整改：当前登录人参与的异常检查汇总（只读）。
+     * 固定口径：检查人员包含当前登录人 + 宿舍消防安全检查 + 结果异常（只有 abnormal 才有整改状态）。
      * rectify 默认 pending，显式传空字符串表示全部；支持房间/楼层/日期/关键词筛选。
      */
     public function rectifyList(Request $request): JsonResponse
@@ -281,17 +281,20 @@ class SafetyCheckController extends Controller
     }
 
     /** GET /api/inspection-rectify/{safetyCheck} 清单详情（只读） */
-    public function rectifyShow(SafetyCheck $safetyCheck): JsonResponse
+    public function rectifyShow(Request $request, SafetyCheck $safetyCheck): JsonResponse
     {
+        abort_unless(in_array((int) $request->user()->id, array_map('intval', $safetyCheck->inspector_ids ?? []), true), 404);
+
         return $this->ok($this->toRow($safetyCheck->load('room')));
     }
 
-    /** 清单/导出共用的筛选口径：消防检查 + 结果异常 + 状态/房间/日期/关键词 */
+    /** 清单/导出共用的筛选口径：检查人员包含本人 + 消防检查 + 结果异常 + 状态/房间/日期/关键词 */
     private function rectifyQuery(Request $request)
     {
         $query = SafetyCheck::query()
             ->where('category', SafetyCategory::DORM_FIRE->value)
             ->where('result', 'abnormal')
+            ->whereJsonContains('inspector_ids', (int) $request->user()->id)
             ->with('room');
 
         $rectify = $request->input('rectify', 'pending');
