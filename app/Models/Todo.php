@@ -94,6 +94,7 @@ class Todo extends Model
                 'completed_at' => $t->completed_at?->format('m-d H:i'),
                 'remind_at' => $t->remind_at?->format('m-d H:i'),
                 'assignees' => $t->assignees->map(fn ($a) => ['id' => $a->user_id, 'name' => $a->user?->username])->toArray(),
+                'can_complete' => self::canOperate($user, $t),
                 // 点待办直达来源记录（值班日志功能已下线，暂无来源支持定位高亮）
                 'link' => null,
             ])->all(),
@@ -120,9 +121,17 @@ class Todo extends Model
         $query->whereHas('assignees', fn ($sq) => $sq->where('user_id', $user->id));
     }
 
-    /** 能否操作（点完成）某条待办：与可见范围同一口径 */
+    /** 能否操作（点完成）某条待办：通常与可见范围一致；维修待办仅当前跟修人可完成 */
     public static function canOperate(User $user, self $todo): bool
     {
+        // 维修待办即使派给填报人、管理员可见，也只有当前跟修人本人能完成。
+        if ($todo->type === TodoType::REPAIR && $todo->source_type === Repair::class) {
+            $repair = Repair::find($todo->source_id);
+
+            return $repair !== null && $repair->follower_id !== null
+                && (int) $repair->follower_id === (int) $user->id;
+        }
+
         if ($user->isAdmin()) {
             return true;
         }

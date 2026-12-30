@@ -76,6 +76,9 @@ class TodoController extends Controller
         // 逐条 save 而非批量 update：确保模型事件触发（维修待办完成 → 报修置「已完成」）
         $affected = 0;
         foreach ($query->get() as $todo) {
+            if (! Todo::canOperate($user, $todo)) {
+                continue;
+            }
             $todo->status = TodoStatus::COMPLETED;
             $todo->completed_at = $now;
             $todo->setRelation('completionActor', $user);

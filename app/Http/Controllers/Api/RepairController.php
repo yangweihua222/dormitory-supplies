@@ -268,11 +268,8 @@ class RepairController extends Controller
     }
 
     /**
-     * 同步维修待办：
-     * - 有跟修人 → 没有待办则新建，已有则重设接收人
-     * - 无跟修人 → 撤销尚未完成的待办
-     *
-     * 接收人仅为当前所选「跟修人」本人；未选跟修人则不生成待办。
+     * 同步维修待办：同一待办同时派给填报人与跟修人。
+     * 填报人可查看，仅当前跟修人可完成；未选跟修人时填报人仍可查看。
      */
     private function syncRepairTodo(Repair $repair, ?int $followerId, ?int $creatorId): void
     {
@@ -318,7 +315,7 @@ class RepairController extends Controller
             ->where('status', TodoStatus::PENDING)
             ->first();
 
-        if (! $followerId) {
+        if (! $repair->reporter_id && ! $followerId) {
             $todo?->delete();
 
             return;
@@ -336,9 +333,11 @@ class RepairController extends Controller
             $todo->update($payload);
         }
 
-        // 重设接收人：仅当前跟修人
+        // 同一待办派给填报人与当前跟修人；人员去重，并排除内置系统账号。
         TodoAssignee::where('todo_id', $todo->id)->delete();
-        foreach (User::repairTodoRecipientsForFollower($followerId) as $userId) {
+        $recipientIds = collect([$repair->reporter_id, $followerId])
+            ->filter()->unique()->values()->all();
+        foreach (User::withoutBuiltin()->whereKey($recipientIds)->pluck('id') as $userId) {
             TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $userId]);
         }
     }

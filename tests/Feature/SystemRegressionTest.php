@@ -403,7 +403,7 @@ class SystemRegressionTest extends TestCase
             ->assertOk()->assertJsonPath('code', 0);
     }
 
-    public function test_repair_todo_goes_only_to_selected_follower(): void
+    public function test_repair_todo_goes_to_reporter_and_selected_follower(): void
     {
         $admin = $this->adminUser();
         $xu = User::factory()->create(['username' => '徐长东']);
@@ -421,18 +421,19 @@ class SystemRegressionTest extends TestCase
         $todo = \App\Models\Todo::where('source_type', \App\Models\Repair::class)
             ->where('source_id', $id)->firstOrFail();
         $assignees = $todo->assignees()->pluck('user_id')->all();
-        $this->assertSame([$wang->id], $assignees);
+        $this->assertEqualsCanonicalizing([$admin->id, $wang->id], $assignees);
         $this->assertNotContains($xu->id, $assignees);
 
-        // 改派跟修人：待办接收人跟着变
+        // 改派跟修人：填报人保留，跟修人跟着变
         $this->actingAs($admin)->putJson("/api/repairs/{$id}", $base + ['follower_id' => $li->id])
             ->assertOk()->assertJsonPath('code', 0);
-        $this->assertSame([$li->id], $todo->assignees()->pluck('user_id')->all());
+        $this->assertEqualsCanonicalizing([$admin->id, $li->id], $todo->assignees()->pluck('user_id')->all());
 
-        // 取消跟修人：撤销未完成待办
+        // 取消跟修人：待办保留给填报人，但不可完成
         $this->actingAs($admin)->putJson("/api/repairs/{$id}", $base + ['follower_id' => null])
             ->assertOk()->assertJsonPath('code', 0);
-        $this->assertSoftDeleted('todos', ['id' => $todo->id]);
+        $this->assertSame([$admin->id], $todo->assignees()->pluck('user_id')->all());
+        $this->assertFalse(\App\Models\Todo::canOperate($admin, $todo->fresh()));
 
         // options 不再提供固定通知名单与默认跟修人
         $this->actingAs($admin)->getJson('/api/repairs/options')->assertOk()

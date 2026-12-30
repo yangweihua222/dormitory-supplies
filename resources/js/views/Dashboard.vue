@@ -106,7 +106,7 @@
       <div class="qt-card todo-card">
         <div class="card-title-row">
           <span class="card-title"><QtIcon name="list" :size="16" /> 待办事项</span>
-          <el-button v-if="todos.list?.length" type="success" size="small" plain @click="completeAll">
+          <el-button v-if="todos.list?.some((t) => t.status === 'pending' && t.can_complete)" type="success" size="small" plain @click="completeAll">
             <QtIcon name="check" :size="13" /> 一键完成
           </el-button>
         </div>
@@ -139,7 +139,7 @@
             </div>
             <div class="todo-side">
               <span class="todo-assignee muted">{{ formatAssignees(t.assignees) }}</span>
-              <el-button type="success" size="small" @click="completeTodo(t.id)">完成</el-button>
+              <el-button v-if="t.can_complete" type="success" size="small" @click="completeTodo(t.id)">完成</el-button>
             </div>
           </div>
         </div>
@@ -593,7 +593,7 @@ async function completeTodo(id) {
 
 async function completeAll() {
     if (!todos.value.list?.length) return;
-    const ids = todos.value.list.filter(t => t.status === 'pending').map(t => t.id);
+    const ids = todos.value.list.filter(t => t.status === 'pending' && t.can_complete).map(t => t.id);
     if (!ids.length) return;
     try {
         const res = await http.post('/todos/complete-all', { ids });
