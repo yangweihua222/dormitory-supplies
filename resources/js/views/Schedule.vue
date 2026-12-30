@@ -82,8 +82,8 @@
               </template>
               <div v-if="day.restMembers.length" class="cal-rest" @click="openDayDetail(day)"
                 :title="`休息：${day.restMembers.map((u) => u.username).join('、')}`">
-                <span class="cal-rest-label">休息</span>
                 <span class="cal-rest-names">{{ day.restMembers.map((u) => u.username).join('、') }}</span>
+                <span class="cal-rest-label">休息</span>
               </div>
             </div>
           </div>
