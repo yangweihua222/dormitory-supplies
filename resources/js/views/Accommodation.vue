@@ -93,7 +93,7 @@
     </el-dialog>
 
     <!-- 学生住宿详情 / 办理弹窗（办理复用完整表单） -->
-    <AccommodationDialogs ref="accDialogs" @saved="load(1)" />
+    <AccommodationDialogs ref="accDialogs" @saved="onSaved" />
   </div>
 </template>
 
@@ -161,6 +161,9 @@ function processLabel(type) {
     return type === 'checkin' ? '办理入住' : (type === 'transfer' ? '办理调宿' : '办理退宿');
 }
 function onProcess(row) { accDialogs.value.openProcess(row); }
+async function onSaved() {
+    await Promise.all([load(1), auth.refreshPendingCounts()]);
+}
 
 // ---------- 导出（申请单口径） ----------
 async function onExport() {
@@ -183,6 +186,6 @@ onMounted(() => { load(); });
 let _qtActivated = false;
 onActivated(() => {
     if (!_qtActivated) { _qtActivated = true; return; }
-    load();
+    onSaved();
 });
 </script>

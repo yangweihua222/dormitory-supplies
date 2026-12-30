@@ -212,6 +212,40 @@ class AccommodationRequestController extends Controller
         return $this->ok($payload['data'] ?? null, $payload['message'] ?? '办理完成');
     }
 
+    /**
+     * 待办点击完成 = 手续已补办完成。
+     * 复用正式办理接口，保证住宿状态、办理流水、工作量和申请单状态继续走同一流程。
+     */
+    public function completeCheckinFromTodo(int $accommodationId, ?int $operatorId): void
+    {
+        $accommodation = Accommodation::findOrFail($accommodationId);
+        if ($accommodation->is_procedure_done) {
+            return;
+        }
+        $requestRow = AccommodationRequest::where('accommodation_id', $accommodationId)
+            ->where('type', 'checkin')->where('status', 'pending')->latest('id')->firstOrFail();
+        $operator = $operatorId ? \App\Models\User::find($operatorId) : null;
+        $request = Request::create('/api/accommodation-requests/'.$requestRow->id.'/process', 'POST', [
+            'room_id' => $accommodation->room_id,
+            'student_no' => $accommodation->student_no,
+            'name' => $accommodation->name,
+            'gender' => $accommodation->gender,
+            'bed_no' => $accommodation->bed_no,
+            'is_procedure_done' => true,
+        ] + $accommodation->getAttributes());
+        foreach (['check_in_at', 'check_out_at'] as $key) {
+            if ($accommodation->{$key} instanceof \DateTimeInterface) {
+                $request->request->set($key, $accommodation->{$key}->format('Y-m-d'));
+            }
+        }
+        $request->setUserResolver(fn () => $operator);
+        $response = $this->process($request, $requestRow);
+        $body = $response->getData(true);
+        if (($body['code'] ?? null) !== 0) {
+            throw new \RuntimeException($body['message'] ?? '补办入住失败');
+        }
+    }
+
     /** 同一入住申请只保留一条未完成的补办手续待办，重复选「否」不重复发送。 */
     private function syncCheckinProcedureTodo(AccommodationRequest $requestRow, Accommodation $accommodation, ?int $operatorId): void
     {

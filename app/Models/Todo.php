@@ -179,6 +179,15 @@ class Todo extends Model
                 return;
             }
 
+            // 入住补办待办 → 等同选择「手续办理=是」，继续完成正式入住全流程。
+            if ($todo->type === TodoType::HANDOVER && $todo->source_type === Accommodation::class
+                && str_starts_with((string) $todo->title, '入住手续待补办：')) {
+                app(\App\Http\Controllers\Api\AccommodationRequestController::class)
+                    ->completeCheckinFromTodo((int) $todo->source_id, $completionActorId);
+
+                return;
+            }
+
             // 交接类 → 住宿记录置「手续已办理」（值班日志功能已下线，不再反写）
             if ($todo->type === TodoType::HANDOVER) {
                 if ($todo->source_type === Accommodation::class) {

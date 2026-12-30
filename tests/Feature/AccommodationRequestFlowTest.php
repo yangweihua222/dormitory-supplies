@@ -239,6 +239,41 @@ class AccommodationRequestFlowTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_completing_procedure_todo_finishes_checkin_and_updates_menu_badge(): void
+    {
+        Carbon::setTestNow('2026-12-25 10:00:00');
+        $admin = $this->adminUser();
+        $creator = $this->staffUser();
+        $room = $this->room('304', 4);
+        $reqId = $this->actingAs($creator)->postJson('/api/accommodation-requests', [
+            'type' => 'checkin', 'student_no' => 'S102', 'name' => '待办补办学生',
+            'gender' => 'female', 'room_id' => $room->id, 'bed_no' => 3,
+        ])->assertOk()->json('data.id');
+        $acc = Accommodation::where('student_no', 'S102')->firstOrFail();
+        $this->actingAs($admin)->postJson("/api/accommodation-requests/{$reqId}/process", [
+            'room_id' => $room->id, 'student_no' => 'S102', 'name' => '待办补办学生',
+            'gender' => 'female', 'bed_no' => 3, 'is_procedure_done' => false,
+            'remark' => '保留补办信息',
+        ])->assertOk()->assertJsonPath('code', 0);
+        $todo = Todo::firstOrFail();
+        $this->assertSame(1, \App\Services\MenuBadgeService::counts($creator)['accommodation']);
+
+        $this->actingAs($creator)->postJson("/api/todos/{$todo->id}/complete")
+            ->assertOk()->assertJsonPath('code', 0);
+
+        $this->assertDatabaseHas('accommodations', [
+            'id' => $acc->id, 'is_procedure_done' => 1, 'stay_status' => 'normal', 'remark' => '保留补办信息',
+        ]);
+        $this->assertDatabaseHas('accommodation_requests', ['id' => $reqId, 'status' => 'processed']);
+        $this->assertDatabaseHas('accommodation_flows', [
+            'accommodation_id' => $acc->id, 'action' => 'checkin', 'stage' => 'complete', 'action_label' => '办理入住',
+        ]);
+        $this->assertSame(1, AccommodationEvent::where('student_name', '待办补办学生')->count());
+        $this->assertDatabaseHas('todos', ['id' => $todo->id, 'status' => 'completed']);
+        $this->assertSame(0, \App\Services\MenuBadgeService::counts($creator)['accommodation']);
+        Carbon::setTestNow();
+    }
+
     public function test_beds_grid_shows_pending_checkin_as_real_occupying_record(): void
     {
         Carbon::setTestNow('2026-12-25 10:00:00');
