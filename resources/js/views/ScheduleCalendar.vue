@@ -90,7 +90,7 @@ const calendarDays = computed(() => {
 <style scoped>
 .calendar-scroll { overflow-x: auto; }
 .calendar-scroll.is-compact { overflow: hidden; }
-.calendar-scroll.is-compact .cal-sheet { min-width: 0; width: 181.82%; zoom: .55; margin: -8px -10px 0; }
+.calendar-scroll.is-compact .cal-sheet { min-width: 0; width: 238.1%; zoom: .42; margin: -10px -12px 0; }
 .cal-sheet { min-width: 700px; margin: -6px -8px 0; padding-bottom: 14px; border-radius: 6px; background: #edf4fa; overflow: auto; }
 .cal-title { display: flex; align-items: baseline; gap: 10px; padding: 14px 20px 10px; background: linear-gradient(180deg, #dbeaf7 0%, #edf4fa 100%); }
 .cal-title-year { font-size: 24px; font-weight: 700; letter-spacing: 2px; color: #b3ccdf; }
