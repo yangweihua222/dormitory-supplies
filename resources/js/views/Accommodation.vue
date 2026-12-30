@@ -57,10 +57,13 @@
             </el-tag>
           </template>
         </el-table-column>
+        <el-table-column v-if="canSeeAll" prop="processed_at" label="办理完成时间" width="170">
+          <template #default="{ row }"><span>{{ row.processed_at || '—' }}</span></template>
+        </el-table-column>
         <el-table-column label="操作" min-width="180">
           <template #default="{ row }">
             <a v-if="row.status !== 'processed'" class="qt-link" @click="onProcess(row)"><QtIcon name="check" :size="13" /> {{ processLabel(row.type) }}</a>
-            <span v-else class="qt-muted">已办理<span v-if="row.processed_at"> · {{ row.processed_at }}</span></span>
+            <span v-else class="qt-muted">已办理</span>
           </template>
         </el-table-column>
         <template #empty><el-empty description="暂无住宿申请" /></template>
