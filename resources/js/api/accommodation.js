@@ -18,7 +18,6 @@ export const accommodationApi = {
     transfer: (id, data) => http.post(`/accommodations/${id}/transfer`, data),
     /** 退宿：退宿时间 + 门禁是否取消 */
     checkout: (id, data) => http.post(`/accommodations/${id}/checkout`, data),
-    handover: (id) => http.post(`/accommodations/${id}/handover`),
     /** 导入住宿人 xlsx（FormData: file） */
     import: (formData) => http.post('/accommodations/import', formData, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 }),
     template: () => http.get('/accommodations/template', { responseType: 'blob' }),

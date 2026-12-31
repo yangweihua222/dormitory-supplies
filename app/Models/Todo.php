@@ -102,7 +102,6 @@ class Todo extends Model
             'done' => $done->count(),
             'total' => $total,
             'rate' => $rate,
-            'month_handover' => self::monthHandoverCount($user),
             'page' => $page,
             'pages' => $pages,
             'size' => $size,
@@ -140,23 +139,6 @@ class Todo extends Model
         }
 
         return false;
-    }
-
-    /**
-     * 当月交接数量（口径=所有交接操作）：type=HANDOVER 即计入，不区分来源模块
-     * ——住宿交接及将来其他模块的交接都算；超时提醒待办（HANDOVER_OVERDUE）是独立 type，
-     * 本就不计入。管理员看全部人，其他角色看本人（需求 §1.1）。
-     */
-    public static function monthHandoverCount(User $user): int
-    {
-        $query = self::where('type', TodoType::HANDOVER)
-            ->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()]);
-
-        if (! $user->isAdmin()) {
-            $query->whereHas('assignees', fn ($sq) => $sq->where('user_id', $user->id));
-        }
-
-        return $query->count();
     }
 
     protected static function booted(): void

@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Enums\AccommodationBizType;
 use App\Enums\AccommodationStatus;
-use App\Enums\TodoType;
 use App\Models\AccommodationFlow;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -135,24 +134,6 @@ class Accommodation extends Model
         } catch (\Throwable) {
             return false;
         }
-    }
-
-    /**
-     * 是否可交接（2026-12-05 口径：只能交接一次）
-     * - 手续已完成 → 置灰
-     * - 已发起过交接（is_handed_over=true）→ 置灰，不再允许重复交接
-     * - 兜底：历史数据可能 is_handed_over 未同步，只要存在本记录的交接待办（任意状态）即视为已交接
-     */
-    public function canHandOver(): bool
-    {
-        if ($this->is_procedure_done || $this->is_handed_over) {
-            return false;
-        }
-
-        return ! Todo::where('type', TodoType::HANDOVER)
-            ->where('source_type', self::class)
-            ->where('source_id', $this->id)
-            ->exists();
     }
 
     public function todos()

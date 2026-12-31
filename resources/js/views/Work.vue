@@ -153,28 +153,6 @@
         </div>
       </div>
 
-      <!-- 每日交接完成率 -->
-      <div class="work-card">
-        <div class="work-card-header"><QtIcon name="list" :size="17" /> 每日交接工作完成率</div>
-        <div class="work-legend daily-legend">
-          <span><i style="background:#67c23a"></i>完成率 ≥80%</span>
-          <span><i style="background:#e6a23c"></i>50–79%</span>
-          <span><i style="background:#f56c6c"></i>&lt;50%</span>
-          <span>柱下数字：已完成 / 交接总数</span>
-        </div>
-        <div v-if="d.handover_days.length" class="daily-bars">
-          <div v-for="day in d.handover_days" :key="day.date" class="daily-col" :class="{ today: day.is_today }">
-            <div class="daily-pct">{{ day.pct }}%</div>
-            <div class="daily-track">
-              <div class="daily-fill" :class="rateClass(day.pct)" :style="{ height: Math.max(day.pct, 2) + '%' }"></div>
-            </div>
-            <div class="daily-num">{{ day.done }}/{{ day.total }}</div>
-            <div class="bar-label">{{ day.is_today ? '今天' : day.label }}</div>
-          </div>
-        </div>
-        <div v-else style="padding:24px;color:#909399;text-align:center;">暂无交接数据</div>
-      </div>
-
       <!-- 月度考核统计（按年=全年各月平均分 / 按月=当月得分） -->
       <div class="work-card">
         <div class="work-card-header"><QtIcon name="chart" :size="17" /> 月度考核统计
@@ -231,7 +209,6 @@ const d = reactive({
     svc_by_month: new Array(12).fill(0),
     train_by_month: new Array(12).fill(0),
     duty: { month: '', total: 0, on_duty: 0, on_time: 0, leave: 0, duty_rate: 0, time_rate: 0, by_user: [] },
-    handover_days: [],
     repair_by_category: [],
     room_cards: { borrow_count: 0, resell_qty: 0 },
 });
@@ -282,12 +259,6 @@ function barH(v, max) {
 
 function hbarW(v, max) {
     return v > 0 ? Math.max((v / max) * 100, 2) + '%' : '0%';
-}
-
-function rateClass(pct) {
-    if (pct >= 80) return 'good';
-    if (pct >= 50) return 'mid';
-    return 'low';
 }
 
 async function load() {

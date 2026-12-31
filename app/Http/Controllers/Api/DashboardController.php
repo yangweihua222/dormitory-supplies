@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Enums\TodoStatus;
-use App\Enums\TodoType;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
 use App\Models\Menu;
@@ -177,22 +175,6 @@ class DashboardController extends Controller
 
     private function adminStats(Carbon $today): array
     {
-        $monthStart = $today->copy()->startOfMonth();
-        $monthEnd = $today->copy()->endOfMonth();
-
-        // 交接统计口径=所有交接操作：type=HANDOVER 即计入，不区分来源模块
-        // ——住宿交接及将来其他模块的交接都算；超时提醒待办（HANDOVER_OVERDUE）独立 type 不计入。
-        $handoverTotal = Todo::where('type', TodoType::HANDOVER)
-            ->whereBetween('created_at', [$monthStart, $monthEnd])
-            ->count();
-
-        // 分子与分母统一按「本月创建的交接」口径：分子在分母集合内再筛已完成，
-        // 保证 已完成 ≤ 总数、完成率恒 ≤100%（否则跨月「上月建、本月完成」会让分子越界）。
-        $handoverDone = Todo::where('type', TodoType::HANDOVER)
-            ->where('status', TodoStatus::COMPLETED)
-            ->whereBetween('created_at', [$monthStart, $monthEnd])
-            ->count();
-
         // 今日已签人数：今日有签到记录且未签退，或已签退都算
         $signedCount = AttendanceRecord::where('date', $today)
             ->whereNotNull('check_in_at')
@@ -200,9 +182,6 @@ class DashboardController extends Controller
             ->count('user_id');
 
         return [
-            'handover_total' => $handoverTotal,
-            'handover_done' => $handoverDone,
-            'handover_rate' => $handoverTotal > 0 ? round($handoverDone / $handoverTotal * 100) : 0,
             'signed_count' => $signedCount,
         ];
     }

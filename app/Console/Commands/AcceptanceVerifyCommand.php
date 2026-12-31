@@ -90,7 +90,7 @@ class AcceptanceVerifyCommand extends Command
         $c = app(DashboardController::class);
 
         $admin = $this->data($c->index($this->req($p['liu'])));
-        $this->check('管理员工作台返回交接统计', true, isset($admin['stats']['handover_total']));
+        $this->check('管理员工作台返回签到统计', true, isset($admin['stats']['signed_count']));
         $this->check('今日值班人员为徐婷婷', true, in_array('徐婷婷', array_column($admin['duty_users'], 'name'), true));
 
         $staff = $this->data($c->index($this->req($p['li'])));

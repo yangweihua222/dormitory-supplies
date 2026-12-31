@@ -4,17 +4,12 @@ namespace App\Http\Controllers\Api;
 
 use App\Enums\AccommodationStatus;
 use App\Enums\RoomType;
-use App\Enums\TodoStatus;
-use App\Enums\TodoType;
 use App\Http\Controllers\Controller;
 use App\Models\Accommodation;
 use App\Models\AccommodationFlow;
 use App\Models\AccommodationRequest;
 use App\Models\Room;
-use App\Models\Todo;
-use App\Models\TodoAssignee;
 use App\Models\User;
-use App\Services\HandoverService;
 use App\Support\ApiResponse;
 use App\Support\WorkloadRecorder;
 use Carbon\Carbon;
@@ -610,57 +605,6 @@ class AccommodationController extends Controller
         }
 
         return $this->ok(null, '已删除');
-    }
-
-    /** POST /api/accommodations/{accommodation}/handover 交接（需求 §5.2.4） */
-    public function handover(Request $request, Accommodation $accommodation): JsonResponse
-    {
-        if (! $accommodation->canHandOver()) {
-            return $this->fail(3002, '该记录无需交接（手续已完成或交接已办结）');
-        }
-
-        $message = DB::transaction(function () use ($accommodation, $request) {
-            $accommodation->update($this->existingColumnsOnly([
-                'is_handed_over' => true,
-                'created_by_name' => $request->user()?->username, // 操作人=本次交接办理人
-            ]));
-
-            // 交接口径（2026-12-09）：按点交接的人当天班次接力——早班→当天晚班、晚班→次日早班，
-            // 且接收人须有「住宿」菜单权限；目标班次无人时由服务按两级兜底。
-            [$nextUsers, $sourceLabel] = app(HandoverService::class)
-                ->resolveReceivers($request->user(), now(), 'accommodation', 'accommodation');
-
-            $fallback = str_contains($sourceLabel, '无');
-            $notified = $nextUsers->pluck('username')->filter()->implode('、');
-
-            $todo = Todo::create([
-                'type' => TodoType::HANDOVER,
-                'title' => '住宿交接：'.($accommodation->room?->room_no ?? '—').' '.$accommodation->name,
-                'content' => sprintf(
-                    '%s（学号 %s）的%s记录手续未办理完成，请跟进处理。',
-                    $accommodation->name,
-                    $accommodation->student_no,
-                    $accommodation->biz_type->label()
-                ),
-                'status' => TodoStatus::PENDING,
-                'source_type' => Accommodation::class,
-                'source_id' => $accommodation->id,
-                'created_by' => $request->user()?->id,
-                'first_handover_at' => now(),
-            ]);
-
-            foreach ($nextUsers as $u) {
-                TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $u->id]);
-            }
-
-            WorkloadRecorder::accommodation($accommodation, 'handover', $request->user());
-
-            return $fallback
-                ? '目标班次无人排班，已通知主管/管理员：'.($notified ?: '无')
-                : '交接完成（'.$sourceLabel.'）：'.($notified ?: '无');
-        });
-
-        return $this->ok($this->toRow($accommodation->refresh()), $message ?: '交接完成');
     }
 
     /** GET /api/accommodations/export 导出（按搜索条件导出房间及其学生） */
@@ -1373,7 +1317,6 @@ class AccommodationController extends Controller
             'is_procedure_done' => (bool) $a->is_procedure_done,
             'is_procedure_done_label' => $a->is_procedure_done ? '是' : '否',
             'is_handed_over' => (bool) $a->is_handed_over,
-            'can_hand_over' => $a->canHandOver(),
             'remark' => $a->remark,
             // 住宿 xlsx 档案字段（2026-12-04 迁移）
             'student_category' => $a->student_category,

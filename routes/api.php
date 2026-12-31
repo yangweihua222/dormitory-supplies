@@ -182,7 +182,6 @@ Route::middleware('auth')->group(function () {
     Route::delete('/accommodations/{accommodation}', [AccommodationController::class, 'destroy'])->middleware('menu:accommodation');
     Route::post('/accommodations/{accommodation}/transfer', [AccommodationController::class, 'transfer'])->middleware('menu:accommodation');
     Route::post('/accommodations/{accommodation}/checkout', [AccommodationController::class, 'checkout'])->middleware('menu:accommodation');
-    Route::post('/accommodations/{accommodation}/handover', [AccommodationController::class, 'handover'])->middleware('menu:accommodation');
 
     // 住宿两段式预操作单（房源管理创建、住宿办理执行；两页共用，登录即可访问）
     Route::get('/accommodation-requests', [AccommodationRequestController::class, 'index']);

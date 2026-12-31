@@ -2,10 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Enums\Identity;
 use App\Enums\TodoType;
-use App\Models\Room;
-use App\Models\RoomFurniture;
 use App\Models\Todo;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -13,7 +10,6 @@ use Tests\TestCase;
 
 /**
  * 跨模块业务链路 + 身份边界：
- * - 住宿交接 → 交接待办
  * - 请假审批三身份边界
  * - 待办可见范围：管理员看全部、员工看本人
  */
@@ -21,27 +17,6 @@ class BusinessChainTest extends TestCase
 {
     use RefreshDatabase;
 
-    // ===== 住宿交接 → 待办 =====
-
-    public function test_accommodation_handover_creates_todo_for_next_day_duty_user(): void
-    {
-        $admin = $this->adminUser();
-        $room = Room::create(['room_code' => 'H1', 'room_no' => '301', 'type' => 'dorm', 'beds' => 4]);
-        $acc = \App\Models\Accommodation::create([
-            'room_id' => $room->id, 'student_no' => '20260001', 'name' => '张三', 'gender' => 'male',
-            'biz_type' => 'checkin', 'status' => 'living',
-        ]);
-        $before = Todo::where('type', TodoType::HANDOVER)->count();
-        $r = $this->actingAs($admin)->postJson("/api/accommodations/{$acc->id}/handover", [
-            'content' => '交接事项',
-        ]);
-        $r->assertOk()->assertJsonPath('code', 0);
-        $after = Todo::where('type', TodoType::HANDOVER)->count();
-        $this->assertGreaterThan($before, $after, '交接应生成待办');
-        $this->assertDatabaseHas('accommodation_events', ['accommodation_id' => $acc->id, 'action' => 'handover', 'operator_id' => $admin->id]);
-        $this->actingAs($admin)->postJson("/api/accommodations/{$acc->id}/handover")->assertJsonPath('code', 3002);
-        $this->assertSame(1, \App\Models\AccommodationEvent::where('accommodation_id', $acc->id)->where('action', 'handover')->count(), '交接不得重复计数');
-    }
     // ===== 请假审批身份边界 =====
 
     public function test_leave_approval_permission_three_identities(): void

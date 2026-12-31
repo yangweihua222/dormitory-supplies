@@ -115,10 +115,6 @@
             <div class="todo-stat-num">{{ todos.pending || 0 }}</div>
             <div class="todo-stat-label">待完成</div>
           </div>
-          <div class="todo-stat">
-            <div class="todo-stat-num">{{ todos.month_handover || 0 }}</div>
-            <div class="todo-stat-label">当月交接</div>
-          </div>
         </div>
 
         <div ref="todoListRef" class="todo-list" :class="{ 'is-switching': todosLoading }">
@@ -315,10 +311,10 @@ const dashboard = ref({
     weekday: '',
     sign_info: {},
     duty_users: [],
-    todos: { list: [], pending: 0, done: 0, total: 0, rate: 0, month_handover: 0 },
+    todos: { list: [], pending: 0, done: 0, total: 0, rate: 0 },
 });
 
-const todos = computed(() => dashboard.value.todos || { list: [], pending: 0, done: 0, total: 0, rate: 0, month_handover: 0, page: 1, pages: 1, size: 10 });
+const todos = computed(() => dashboard.value.todos || { list: [], pending: 0, done: 0, total: 0, rate: 0, page: 1, pages: 1, size: 10 });
 
 /** 待办分页最多显示 5 个页码，当前页居中滑动，避免窄中列下页码过多把「下一页」挤出卡片 */
 const visibleTodoPages = computed(() => {

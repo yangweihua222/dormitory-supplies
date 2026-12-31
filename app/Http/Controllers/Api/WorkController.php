@@ -6,8 +6,6 @@ use App\Enums\RepairCategory;
 use App\Enums\RoomCardType;
 use App\Enums\SafetyCategory;
 use App\Enums\ScheduleStatus;
-use App\Enums\TodoStatus;
-use App\Enums\TodoType;
 use App\Http\Controllers\Controller;
 use App\Models\Assessment;
 use App\Models\AttendanceRecord;
@@ -18,7 +16,6 @@ use App\Models\Room;
 use App\Models\RoomCard;
 use App\Models\SafetyCheck;
 use App\Models\Schedule;
-use App\Models\Todo;
 use App\Models\User;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -145,19 +142,6 @@ class WorkController extends Controller
             'by_user' => $byUser,
         ];
 
-        // —— 每日交接完成率（最近 7 个有交接的日期；口径=所有交接操作，不区分来源模块）——
-        $handoverDays = Todo::query()->where('type', TodoType::HANDOVER)
-            ->selectRaw('DATE(created_at) d, COUNT(*) total, SUM(status = ?) done', [TodoStatus::COMPLETED->value])
-            ->groupBy('d')->orderByDesc('d')->limit(7)->get()
-            ->map(fn ($r) => [
-                'date' => $r->d,
-                'label' => substr($r->d, 5),
-                'is_today' => $r->d === now()->toDateString(),
-                'total' => (int) $r->total,
-                'done' => (int) $r->done,
-                'pct' => $r->total ? round($r->done / $r->total * 100) : 0,
-            ])->reverse()->values();
-
         // —— 报修统计（所选年度，按报修大类计数，含 0 的类别也返回）——
         $repairCounts = Repair::query()->whereYear('report_date', $year)
             ->selectRaw('category, COUNT(*) total')->groupBy('category')
@@ -185,7 +169,6 @@ class WorkController extends Controller
             'svc_by_month' => $svcByMonth,
             'train_by_month' => $trByMonth,
             'duty' => $duty,
-            'handover_days' => $handoverDays,
             'repair_by_category' => $repairByCategory,
             'room_cards' => $roomCards,
         ]);
