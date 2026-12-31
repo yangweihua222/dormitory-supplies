@@ -108,6 +108,12 @@ class PersonalCenterController extends Controller
                 'is_pinned' => $n->is_pinned, 'is_read' => $n->reads->isNotEmpty(),
             ]) : collect();
 
+        // 未读总数按全部已发布公告统计（不限前 10 条），供工作台通知公告卡展示未读徽标
+        $noticeUnread = Schema::hasTable('notices')
+            ? Notice::where('status', NoticeStatus::PUBLISHED)
+                ->whereDoesntHave('reads', fn ($q) => $q->where('user_id', $user->id))->count()
+            : 0;
+
         return $this->ok([
             'work' => [
                 'month' => $monthStart->format('Y-m'), 'month_total' => $monthTotal, 'month_done' => $monthDone,
@@ -125,6 +131,7 @@ class PersonalCenterController extends Controller
             'leave_balance' => $balance ? ['total_days' => $balance->total_days, 'remain_days' => $balance->remain_days] : null,
             'week_schedules' => $week,
             'notices' => $latestNotices,
+            'notice_unread' => $noticeUnread,
             'today_activity' => $todayActivity,
         ]);
     }

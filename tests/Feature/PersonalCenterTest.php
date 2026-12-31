@@ -325,6 +325,38 @@ class PersonalCenterTest extends TestCase
 
     }
 
+    /** 工作台通知公告卡未读徽标：notice_unread 按全部已发布公告统计、按人隔离（2026-12-31） */
+    public function test_center_notice_unread_counts_published_unread_per_user(): void
+    {
+        $manager = $this->grantMenus($this->staffUser(), 'notice');
+        $reader = $this->grantMenus($this->staffUser(), 'dashboard');
+
+        $ids = [];
+        foreach (['公告一', '公告二', '公告三'] as $title) {
+            $id = $this->actingAs($manager)->postJson('/api/notices', ['title' => $title, 'content' => 'x'])->json('data.id');
+            $this->actingAs($manager)->postJson("/api/notices/{$id}/publish")->assertJsonPath('code', 0);
+            $ids[] = $id;
+        }
+        // 撤回的不计未读
+        $this->actingAs($manager)->postJson("/api/notices/{$ids[2]}/withdraw")->assertJsonPath('code', 0);
+
+        // 未读=已发布且本人未读：3 条发布、1 条撤回 → 2
+        $this->actingAs($reader)->getJson('/api/me/center')->assertOk()
+            ->assertJsonPath('data.notice_unread', 2);
+
+        // 读掉一条 → 1
+        $this->actingAs($reader)->getJson("/api/notices/{$ids[0]}")->assertOk();
+        $this->actingAs($reader)->getJson('/api/me/center')->assertOk()
+            ->assertJsonPath('data.notice_unread', 1);
+
+        // 一键已读 → 0；发布人自己未读仍为 2（按人隔离）
+        $this->actingAs($reader)->postJson('/api/notices/read-all')->assertOk();
+        $this->actingAs($reader)->getJson('/api/me/center')->assertOk()
+            ->assertJsonPath('data.notice_unread', 0);
+        $this->actingAs($manager)->getJson('/api/me/center')->assertOk()
+            ->assertJsonPath('data.notice_unread', 2);
+    }
+
     public function test_work_notes_admin_sees_edits_deletes_all_and_staff_only_self(): void
     {
         $admin = $this->adminUser();

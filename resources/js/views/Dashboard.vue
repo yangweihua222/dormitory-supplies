@@ -72,11 +72,11 @@
       <!-- 通知公告（签到打卡下方） -->
       <div class="qt-card notice-card">
         <div class="card-title-row">
-          <span class="card-title"><QtIcon name="bell" :size="16" /> 通知公告</span>
+          <span class="card-title"><QtIcon name="bell" :size="16" /> 通知公告<span v-if="noticeUnread > 0" class="notice-unread-count" title="未读公告数">未读 {{ noticeUnread }}</span></span>
           <el-button link type="primary" size="small" @click="goNotices">查看全部</el-button>
         </div>
         <div class="notice-list">
-          <div v-for="n in notices" :key="n.id" class="notice-summary-row" @click="openNotice(n)">
+          <div v-for="n in notices" :key="n.id" class="notice-summary-row" :class="n.is_read ? 'is-read' : 'is-unread'" @click="openNotice(n)">
             <el-tag v-if="n.is_pinned" size="small" type="warning">置顶</el-tag>
             <div class="notice-summary-main">
               <span class="qt-link notice-summary-title">{{ n.title }}</span><span v-if="n.content_summary" class="notice-summary-content" :title="n.content_summary"> — {{ n.content_summary }}</span>
@@ -321,6 +321,7 @@ const visibleTodoPages = computed(() => {
 
 const currentTime = ref('');
 const notices = ref([]);
+const noticeUnread = ref(0);
 const weekSchedules = ref([]);
 const todayActivity = ref([]);
 const activityVisible = ref(false);
@@ -401,6 +402,7 @@ async function loadNotices() {
         const res = await http.get('/me/center');
         if (res.code === 0) {
             notices.value = res.data.notices || [];
+            noticeUnread.value = res.data.notice_unread || 0;
             weekSchedules.value = res.data.week_schedules || [];
             todayActivity.value = res.data.today_activity || [];
         }
@@ -818,6 +820,20 @@ onUnmounted(() => {
     transition: background-color .15s;
 }
 .notice-summary-row:hover { background: var(--primary-bg); }
+/* 已读/未读区分：未读标题加粗强调，已读整体置灰 */
+.notice-summary-row.is-unread .notice-summary-title { font-weight: 600; }
+.notice-summary-row.is-read .notice-summary-title { color: var(--text-muted); font-weight: 400; }
+.notice-summary-row.is-read .notice-summary-content { color: var(--text-disabled, #b0b0b0); }
+/* 标题旁未读数徽标 */
+.notice-unread-count {
+    background: #f56c6c;
+    color: #fff;
+    font-size: 11px;
+    line-height: 1;
+    padding: 3px 8px;
+    border-radius: 9px;
+    flex-shrink: 0;
+}
 .notice-summary-main {
     flex: 1;
     min-width: 0;
