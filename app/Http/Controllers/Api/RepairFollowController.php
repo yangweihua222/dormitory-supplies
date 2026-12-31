@@ -20,7 +20,9 @@ class RepairFollowController extends Controller
     private function applyDateScope($query, Request $request): void
     {
         if (! $request->user()->canSeeFullHistory()) {
-            $query->where('check_at', '>=', now()->subDays(2)->startOfDay());
+            $query->where('check_at', '>=', now()->subDays(2)->startOfDay())
+                // 工作人员不展示已完成的跟修记录（2026-12-31）
+                ->where('status', '!=', EnvCleaningStatus::DONE->value);
         }
     }
 

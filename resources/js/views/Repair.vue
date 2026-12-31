@@ -19,7 +19,7 @@
       <div class="qt-filter">
         <span class="qt-filter-label">维修情况</span>
         <el-select v-model="query.repair_status" placeholder="全部" clearable style="width:140px">
-          <el-option v-for="s in statuses" :key="s.value" :label="s.label" :value="s.value" />
+          <el-option v-for="s in filterStatuses" :key="s.value" :label="s.label" :value="s.value" />
         </el-select>
       </div>
       <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
@@ -191,6 +191,8 @@ const loading = ref(false);
 const categories = ref([]);
 const subMap = ref({});
 const statuses = ref([]);
+// 筛选下拉：工作人员不展示「已完成」（后端对工作人员也不返回已完成数据），编辑弹窗仍用全量 statuses
+const filterStatuses = computed(() => auth.isAdmin ? statuses.value : statuses.value.filter((s) => s.value !== 'done'));
 const periods = ref([]);
 /** 跟修人下拉（维修待办只派给所选跟修人本人） */
 const followers = ref([]);

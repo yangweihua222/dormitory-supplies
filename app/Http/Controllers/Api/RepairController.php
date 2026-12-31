@@ -29,11 +29,13 @@ class RepairController extends Controller
 {
     use ApiResponse;
 
-    /** 时间维度数据权限：工作人员/内保仅看含今天近 3 天，管理员/主管看全部历史 */
+    /** 时间维度数据权限：工作人员/内保仅看含今天近 3 天且不含已完成，管理员/主管看全部历史 */
     private function applyDateScope($query, Request $request): void
     {
         if (! $request->user()->canSeeFullHistory()) {
-            $query->where('report_date', '>=', now()->subDays(2)->toDateString());
+            $query->where('report_date', '>=', now()->subDays(2)->toDateString())
+                // 工作人员不展示已完成的报修（2026-12-31）
+                ->where('repair_status', '!=', RepairStatus::DONE->value);
         }
     }
 

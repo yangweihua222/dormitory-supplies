@@ -9,7 +9,7 @@
       <div class="qt-filter">
         <span class="qt-filter-label">状态</span>
         <el-select v-model="query.status" placeholder="全部" clearable style="width:110px">
-          <el-option v-for="o in statuses" :key="o.value" :label="o.label" :value="o.value" />
+          <el-option v-for="o in filterStatuses" :key="o.value" :label="o.label" :value="o.value" />
         </el-select>
       </div>
       <div class="qt-filter">
@@ -167,6 +167,8 @@ import { useAuthStore } from '../stores/auth';
 const auth = useAuthStore();
 const types = ref([]);
 const statuses = ref([]);
+// 筛选下拉：工作人员不展示「已完成」（后端对工作人员也不返回已完成数据），登记表单仍用全量 statuses
+const filterStatuses = computed(() => auth.isAdmin ? statuses.value : statuses.value.filter((o) => o.value !== 'done'));
 const yesNo = ref([]);
 const roomOptions = ref([]);
 const rows = ref([]);
