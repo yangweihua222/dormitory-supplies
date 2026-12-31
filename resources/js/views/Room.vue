@@ -656,6 +656,8 @@ let _qtActivated = false;
 onActivated(() => {
     if (!_qtActivated) { _qtActivated = true; return; }
     loadGrid();
+    // 详情弹窗若还开着（切去其他页办理后切回），静默重拉最新状态
+    accDialogs.value?.refreshDetail();
 });
 </script>
 

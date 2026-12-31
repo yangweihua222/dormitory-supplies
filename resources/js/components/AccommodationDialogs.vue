@@ -492,6 +492,19 @@ async function openDetail(record) {
     showVisible.value = true;
 }
 
+// keep-alive 页面切走又切回时（如在住宿办理办理完成后回到房源管理），若详情弹窗仍开着，
+// 静默重拉该条最新状态，避免残留旧快照（如床位仍显示「待入住」）
+async function refreshDetail() {
+    if (!showVisible.value || !detail.value?.id) return;
+    try {
+        const res = await accommodationApi.show(detail.value.id);
+        detail.value = res.data || {};
+    } catch {
+        // 记录可能已被删除，静默关闭弹窗
+        showVisible.value = false;
+    }
+}
+
 // ---------- 表单弹窗（安排入住 / 编辑 / 调宿 / 退宿 / 预操作 / 办理） ----------
 const formVisible = ref(false);
 const saving = ref(false);
@@ -1002,7 +1015,7 @@ async function onPersonSave() {
     }
 }
 
-defineExpose({ openDetail, openCheckin, openEdit, openTransfer, openCheckout, openPreCheckin, openPreTransfer, openPreCheckout, openProcess });
+defineExpose({ openDetail, openCheckin, openEdit, openTransfer, openCheckout, openPreCheckin, openPreTransfer, openPreCheckout, openProcess, refreshDetail });
 </script>
 
 <style scoped>
