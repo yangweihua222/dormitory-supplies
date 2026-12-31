@@ -51,8 +51,10 @@ const rows = ref([]);
 const total = ref(0);
 const q = reactive({ keyword: '', type: '', page: 1, pageSize: 10 });
 
-function open() {
+function open(keyword = '') {
     visible.value = true;
+    // 支持外部带入关键词（如住宿办理页顶部搜索框），打开即按关键词查询
+    q.keyword = keyword || '';
     load(1);
 }
 

@@ -140,9 +140,12 @@ const studentDialog = reactive({ visible: false });
 const studentHits = ref([]);
 const accDialogs = ref();
 // 查询记录 = 住宿历史流水（与房源管理「住宿历史」同款，共用组件）
+// 与「查询学生」共用顶部搜索框：用输入的姓名/学号去搜住宿历史后弹窗
 const accommodationHistoryRef = ref();
 function openAccommodationHistory() {
-    accommodationHistoryRef.value?.open();
+    const kw = studentKeyword.value.trim();
+    if (!kw) { ElMessage.info('请输入姓名或学号'); return; }
+    accommodationHistoryRef.value?.open(kw);
 }
 
 async function searchStudent() {
