@@ -243,7 +243,7 @@ class RoomCardController extends Controller
                     $dueAt->format('H:i'),
                 ),
                 'content' => sprintf(
-                    '借卡人：%s%s学号：%s%s联系方式：%s%s借用日期：%s%s请于 %s 归还房卡。',
+                    '借卡人：%s%s学号/工种：%s%s联系方式：%s%s借用日期：%s%s请于 %s 归还房卡。',
                     $card->name ?: '—',
                     PHP_EOL,
                     $card->student_no ?: '—',
@@ -315,7 +315,7 @@ class RoomCardController extends Controller
             'type.required' => '请选择房卡类型',
             'happened_at.required' => '请选择日期',
             'room_id.required' => '请选择房间号',
-            'student_no.required' => '请填写学号',
+            'student_no.required' => '请填写学号/工种',
             'total_card.required' => '请选择房间卡',
             'name.required' => '请填写借卡人姓名',
             'is_returned.required' => '请选择房卡交回情况',

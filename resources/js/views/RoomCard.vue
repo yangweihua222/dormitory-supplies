@@ -29,7 +29,7 @@
           <el-table-column prop="total_card" label="房间卡" min-width="120" />
           <el-table-column prop="room_no" label="房间号" min-width="140" />
           <el-table-column prop="name" label="借卡人姓名" min-width="130" />
-          <el-table-column prop="student_no" label="学号" min-width="130" />
+          <el-table-column prop="student_no" label="学号/工种" min-width="130" />
           <el-table-column prop="contact" label="联系方式" min-width="140" />
           <el-table-column label="房卡交回情况" min-width="130">
             <template #default="{ row }">
@@ -80,7 +80,7 @@
           <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
           <el-table-column prop="happened_at" label="日期" min-width="120" />
           <el-table-column prop="room_no" label="房间号" min-width="160" />
-          <el-table-column prop="student_no" label="学号" min-width="160" />
+          <el-table-column prop="student_no" label="学号/工种" min-width="160" />
           <el-table-column prop="contact" label="联系方式" min-width="160" />
           <el-table-column label="支付方式" min-width="140">
             <template #default="{ row }">
@@ -123,7 +123,7 @@
           </el-radio-group>
         </el-form-item>
 
-        <el-form-item label="学号" prop="student_no">
+        <el-form-item label="学号/工种" prop="student_no">
           <el-autocomplete v-model="form.student_no" :fetch-suggestions="queryStudentNo"
             value-key="student_no" placeholder="输入学号联想在住人" @select="onStudentSelect"
             @blur="onStudentNoBlur" class="stu-autocomplete" style="width:100%">
@@ -272,7 +272,7 @@ const dialogTitle = computed(() => (dialog.isEdit ? '编辑房卡登记' : '房�
 const rules = {
     happened_at: [{ required: true, message: '请选择日期', trigger: 'change' }],
     room_id: [{ required: true, message: '请选择房间号', trigger: 'change' }],
-    student_no: [{ required: true, message: '请填写学号', trigger: 'blur' }],
+    student_no: [{ required: true, message: '请填写学号/工种', trigger: 'blur' }],
     total_card: [{ required: true, message: '请选择房间卡', trigger: 'change' }],
     name: [{ required: true, message: '请填写借卡人姓名', trigger: 'blur' }],
     pay_method: [{ required: true, message: '请选择支付方式', trigger: 'change' }],
