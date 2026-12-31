@@ -414,14 +414,14 @@ class PersonalCenterTest extends TestCase
         $this->assertSame(1, $res->json('data.done'), 'done 字段保留兼容但不进列表');
     }
 
-    /** 当日工作汇总补齐当天完成的业务动作（房卡归还 / 来访离开），并与已有业务记录去重 */
+    /** 当日工作汇总只收「点击完成」的待办：房卡归还 / 来访离开按待办完成进入，登记类记录不再直接进入 */
     public function test_today_activity_appends_completed_actions_without_duplicates(): void
     {
         Carbon::setTestNow('2026-12-10 15:00:00');
         $me = $this->staffUser();
         $this->grantMenus($me, ['card', 'visitor']);
 
-        // 房卡归还：当天借出且当天归还只出「房卡归还」一条，不重复出「房卡借用」
+        // 房卡归还：当天借出且当天归还也只出「房卡归还」一条（借出登记本身不进汇总）
         $card = \App\Models\RoomCard::create(['type' => 'borrow', 'happened_at' => today(),
             'quantity' => 1, 'is_returned' => true, 'student_no' => 'S88', 'name' => '赵六',
             'created_by' => $me->id]);
@@ -429,14 +429,14 @@ class PersonalCenterTest extends TestCase
             'completed_at' => now(), 'source_type' => \App\Models\RoomCard::class, 'source_id' => $card->id, 'created_by' => $me->id]);
         TodoAssignee::create(['todo_id' => $cardTodo->id, 'user_id' => $me->id, 'completed_at' => now()]);
 
-        // 当日来访「王五」：登记条目已在汇总，「来访离开」不得重复出现
+        // 当日来访「王五」：登记不进汇总，点击完成离开待办 → 来访离开：王五
         $visitor = \App\Models\VisitorRecord::create(['visit_date' => today(), 'visit_time' => '10:00', 'visitor_name' => '王五',
             'created_by' => $me->id, 'status' => \App\Models\VisitorRecord::STATUS_COMPLETED]);
         $visitorTodo = Todo::create(['type' => TodoType::VISITOR, 'title' => '人员来访待离开：王五', 'status' => TodoStatus::COMPLETED,
             'completed_at' => now(), 'source_type' => \App\Models\VisitorRecord::class, 'source_id' => $visitor->id, 'created_by' => $me->id]);
         TodoAssignee::create(['todo_id' => $visitorTodo->id, 'user_id' => $me->id, 'completed_at' => now()]);
 
-        // 昨日登记、今日离开的访客「李四」：今日汇总无登记条目，应补「来访离开：李四」
+        // 昨日登记、今日离开的访客「李四」：同上只出「来访离开：李四」
         $oldVisitor = \App\Models\VisitorRecord::create(['visit_date' => '2026-12-09', 'visit_time' => '10:00', 'visitor_name' => '李四',
             'created_by' => $me->id, 'status' => \App\Models\VisitorRecord::STATUS_COMPLETED]);
         \Illuminate\Support\Facades\DB::table('visitor_records')->where('id', $oldVisitor->id)
@@ -449,9 +449,10 @@ class PersonalCenterTest extends TestCase
             ->json('data.today_activity'))->pluck('title')->all();
 
         $this->assertContains('房卡归还：S88 赵六', $titles);
-        $this->assertContains('人员来访：王五', $titles);
-        $this->assertNotContains('来访离开：王五', $titles, '同日登记+离开不重复');
-        $this->assertContains('来访离开：李四', $titles, '跨日来访今日离开应补齐');
+        $this->assertContains('来访离开：王五', $titles);
+        $this->assertContains('来访离开：李四', $titles);
+        $this->assertNotContains('人员来访：王五', $titles, '来访登记不再直接进入汇总');
+        $this->assertCount(3, $titles);
     }
 
     /** 所有当天点击完成的待办都进入当日汇总，即使没有对应业务记录或菜单权限 */
@@ -473,7 +474,7 @@ class PersonalCenterTest extends TestCase
         $this->actingAs($me)->postJson("/api/todos/{$todo->id}/complete")->assertOk()->assertJsonPath('code', 0);
         $this->actingAs($me)->getJson('/api/me/center')->assertOk()
             ->assertJsonPath('data.today_activity.0.type', 'handover')
-            ->assertJsonPath('data.today_activity.0.type_label', '交接完成')
+            ->assertJsonPath('data.today_activity.0.type_label', '宿舍交接')
             ->assertJsonPath('data.today_activity.0.title', '交接：张三 101')
             ->assertJsonPath('data.today_activity.0.detail.0.value', '交给下一班继续处理');
     }
@@ -520,11 +521,11 @@ class PersonalCenterTest extends TestCase
 
         $rows = $this->actingAs($me)->getJson('/api/me/center')->assertOk()->json('data.today_activity');
         $this->assertCount(2, $rows);
-        $this->assertSame(['维修完成：办公区 堵塞', '维修完成：办公区 堵塞'], array_column($rows, 'title'));
+        $this->assertSame(['报修完成：办公区', '报修完成：办公区'], array_column($rows, 'title'));
     }
 
-    /** 当日工作汇总只收办结动作：交接是发起移交，不得出现；入住办理等办结动作仍保留 */
-    public function test_today_activity_excludes_handover_but_keeps_completed_accommodation_actions(): void
+    /** 当日汇总只收待办完成：住宿直接办理（入住/调宿/退宿）与发起移交均不进入，交接待办点击完成才计入 */
+    public function test_today_activity_only_contains_completed_todos(): void
     {
         Carbon::setTestNow('2026-12-10 15:00:00');
         $me = $this->grantMenus($this->staffUser(), ['room']);
@@ -538,105 +539,115 @@ class PersonalCenterTest extends TestCase
                 'room_no' => '101', 'occurred_at' => now()]);
         }
 
-        $titles = collect($this->actingAs($me)->getJson('/api/me/center')->assertOk()
-            ->json('data.today_activity'))->pluck('title')->all();
+        // 交接待办由接收人点击完成 → 进入汇总
+        $todo = Todo::create(['type' => TodoType::HANDOVER, 'title' => '交接：张三 101', 'status' => TodoStatus::PENDING,
+            'source_type' => \App\Models\Accommodation::class, 'source_id' => $acc->id, 'created_by' => $me->id]);
+        TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $me->id]);
+        $this->actingAs($me)->postJson("/api/todos/{$todo->id}/complete")->assertOk()->assertJsonPath('code', 0);
 
-        $this->assertNotContains('交接：张三 101', $titles, '交接是发起移交，不算当日办结工作');
-        $this->assertContains('入住办理：张三 101', $titles);
-        $this->assertContains('调宿：张三 101', $titles);
-        $this->assertContains('退宿：张三 101', $titles);
+        $rows = $this->actingAs($me)->getJson('/api/me/center')->assertOk()->json('data.today_activity');
+        $this->assertSame(['宿舍交接'], array_column($rows, 'type_label'), '住宿直接办理与发起移交不进入当日汇总');
+        $this->assertSame('交接：张三 101', $rows[0]['title']);
+        $detail = collect($rows[0]['detail'])->keyBy('label')->map(fn ($d) => $d['value']);
+        $this->assertSame('张三', $detail['学生姓名']);
+        $this->assertSame('101', $detail['房间号']);
     }
 
-    /** 房卡：借用不再错显「代售」；当天借出且当天归只出「房卡归还」一条，不重复 */
-    public function test_today_activity_card_label_and_same_day_borrow_return_dedup(): void
+    /** 房卡借售登记不直接进入汇总；只有归还待办点击完成才出现「房卡归还」 */
+    public function test_today_activity_card_return_only_via_todo(): void
     {
         Carbon::setTestNow('2026-12-24 12:10:00');
         $me = $this->grantMenus($this->staffUser(), ['card']);
 
-        // 1) 借用未还：应显示「房卡借用：学号 姓名」，不得错显「代售」
-        $open = \App\Models\RoomCard::create(['type' => 'borrow', 'happened_at' => today(),
+        // 1) 借用未还：无待办，不进入汇总
+        \App\Models\RoomCard::create(['type' => 'borrow', 'happened_at' => today(),
             'quantity' => 1, 'is_returned' => false, 'student_no' => 'S1', 'name' => '甲', 'created_by' => $me->id]);
-        // 2) 当天借出且当天点完成归还：只出「房卡归还」一条，不再叠加「房卡借用/代售」
+        // 2) 当天借出且当天点完成归还：出「房卡归还」一条
         $closed = \App\Models\RoomCard::create(['type' => 'borrow', 'happened_at' => today(),
             'quantity' => 1, 'is_returned' => true, 'student_no' => '2511561', 'name' => 'CHAITRA', 'created_by' => $me->id]);
         $done = Todo::create(['type' => TodoType::CARD_RETURN, 'title' => '房卡归还提醒', 'status' => TodoStatus::COMPLETED,
             'completed_at' => now(), 'source_type' => \App\Models\RoomCard::class, 'source_id' => $closed->id, 'created_by' => $me->id]);
         TodoAssignee::create(['todo_id' => $done->id, 'user_id' => $me->id, 'completed_at' => now()]);
-        // 3) 代售：显示「房卡代售」
+        // 3) 代售：无待办，不进入汇总
         \App\Models\RoomCard::create(['type' => 'resell', 'happened_at' => today(),
             'quantity' => 2, 'is_returned' => null, 'created_by' => $me->id]);
 
         $titles = collect($this->actingAs($me)->getJson('/api/me/center')->assertOk()
             ->json('data.today_activity'))->pluck('title')->all();
 
-        $this->assertContains('房卡借用：S1 甲', $titles);
-        $this->assertContains('房卡归还：2511561 CHAITRA', $titles);
-        $this->assertContains('房卡代售', $titles);
-        $this->assertCount(3, $titles, '当天借出且当天归还的同一张卡合并为 1 条，不重复');
-        $this->assertNotContains('房卡借用：2511561 CHAITRA', $titles);
+        $this->assertSame(['房卡归还：2511561 CHAITRA'], $titles);
     }
 
-    /** 当日汇总按发生时间精确到秒倒序：同分钟内跨模块也不依赖拼接顺序；返回仍为 Y-m-d H:i */
+    /** 当日汇总按完成时间精确到秒倒序：同分钟内跨模块也不依赖拼接顺序；返回仍为 Y-m-d H:i */
     public function test_today_activity_sorts_by_second_within_same_minute(): void
     {
         Carbon::setTestNow('2026-12-24 12:20:00');
-        $me = $this->grantMenus($this->staffUser(), ['work-record', 'room']);
-        $room = \App\Models\Room::create(['room_code' => '101', 'room_no' => '101', 'type' => 'dorm', 'beds' => 4]);
-        $acc = \App\Models\Accommodation::create(['room_id' => $room->id, 'student_no' => 'S1', 'name' => '张三',
-            'gender' => 'male', 'biz_type' => 'checkin', 'status' => 'living']);
+        $me = $this->staffUser();
 
-        // 工作日志在 $items 中先拼接、但秒更早；住宿事件后拼接、但秒更晚
-        $early = \App\Models\WorkRecord::create(['record_date' => today(), 'type' => 'other',
-            'description' => '早日志', 'created_by' => $me->id]);
-        \Illuminate\Support\Facades\DB::table('work_records')->where('id', $early->id)
-            ->update(['created_at' => '2026-12-24 12:10:05']);
-        \App\Models\AccommodationEvent::create(['accommodation_id' => $acc->id, 'action' => 'checkin_complete',
-            'operator_id' => $me->id, 'student_no' => 'S1', 'student_name' => '张三',
-            'room_no' => '101', 'occurred_at' => '2026-12-24 12:10:50']);
+        // 两个待办同一分钟完成，秒不同：晚的在前
+        foreach ([['早完成', '2026-12-24 12:10:05'], ['晚完成', '2026-12-24 12:10:50']] as [$title, $at]) {
+            $todo = Todo::create(['type' => TodoType::HANDOVER, 'title' => $title, 'status' => TodoStatus::COMPLETED,
+                'completed_at' => $at, 'source_type' => Repair::class, 'source_id' => 0, 'created_by' => $me->id]);
+            TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $me->id, 'completed_at' => $at]);
+        }
 
         $rows = $this->actingAs($me)->getJson('/api/me/center')->assertOk()->json('data.today_activity');
-        $this->assertSame('入住办理：张三 101', $rows[0]['title'], '同分钟内按秒倒序，晚的在前');
-        $this->assertSame('工作日志：早日志', $rows[1]['title']);
+        $this->assertSame('晚完成', $rows[0]['title'], '同分钟内按秒倒序，晚的在前');
+        $this->assertSame('早完成', $rows[1]['title']);
         $this->assertSame('2026-12-24 12:10', $rows[0]['occurred_at'], '返回格式保持 Y-m-d H:i');
     }
 
-    /** 当日工作汇总点击弹框所需字段：事项类型 + 完整描述 + 关联业务详情（不改库） */
+    /** 当日工作汇总点击弹框所需字段：事项类型 + 标题 + 来源业务详情（不改库） */
     public function test_today_activity_returns_full_business_detail(): void
     {
         Carbon::setTestNow('2026-12-24 12:20:00');
         $me = $this->grantMenus($this->staffUser(), ['repair', 'card', 'visitor']);
 
-        Repair::create(['report_date' => today(), 'location' => '3楼东侧水房', 'category' => 'water',
+        // 报修完成：维修待办点击完成，来源报修补全详情
+        $repair = Repair::create(['report_date' => today(), 'location' => '3楼东侧水房', 'category' => 'water',
             'sub_category' => '漏水', 'description' => '水管爆裂需更换阀门', 'reporter_id' => $me->id,
             'follower_id' => $me->id, 'repair_status' => 'done', 'completed_at' => now(), 'completed_by' => $me->id]);
-        \App\Models\VisitorRecord::create(['visit_date' => today(), 'visit_time' => '12:00', 'visitor_name' => '王五',
-            'id_number' => '22018219940828701X', 'purpose' => '维修检查', 'created_by' => $me->id]);
-        \App\Models\RoomCard::create(['type' => 'borrow', 'happened_at' => today(), 'quantity' => 2,
-            'student_no' => '2026001', 'name' => '张三', 'is_returned' => false,
+        $repairTodo = Todo::create(['type' => TodoType::REPAIR, 'title' => '维修待办：3楼东侧水房 漏水', 'status' => TodoStatus::COMPLETED,
+            'completed_at' => now(), 'source_type' => Repair::class, 'source_id' => $repair->id, 'created_by' => $me->id]);
+        TodoAssignee::create(['todo_id' => $repairTodo->id, 'user_id' => $me->id, 'completed_at' => now()]);
+
+        // 来访离开：离开待办点击完成
+        $visitor = \App\Models\VisitorRecord::create(['visit_date' => today(), 'visit_time' => '12:00', 'visitor_name' => '王五',
+            'id_number' => '22018219940828701X', 'purpose' => '维修检查', 'leave_time' => '13:30', 'created_by' => $me->id]);
+        $visitorTodo = Todo::create(['type' => TodoType::VISITOR, 'title' => '人员来访待离开：王五', 'status' => TodoStatus::COMPLETED,
+            'completed_at' => now(), 'source_type' => \App\Models\VisitorRecord::class, 'source_id' => $visitor->id, 'created_by' => $me->id]);
+        TodoAssignee::create(['todo_id' => $visitorTodo->id, 'user_id' => $me->id, 'completed_at' => now()]);
+
+        // 房卡归还：归还待办点击完成
+        $card = \App\Models\RoomCard::create(['type' => 'borrow', 'happened_at' => today(), 'quantity' => 2,
+            'student_no' => '2026001', 'name' => '张三', 'is_returned' => true,
             'pay_method' => 'wechat', 'card_status' => 'active', 'created_by' => $me->id]);
+        $cardTodo = Todo::create(['type' => TodoType::CARD_RETURN, 'title' => '房卡归还提醒', 'status' => TodoStatus::COMPLETED,
+            'completed_at' => now(), 'source_type' => \App\Models\RoomCard::class, 'source_id' => $card->id, 'created_by' => $me->id]);
+        TodoAssignee::create(['todo_id' => $cardTodo->id, 'user_id' => $me->id, 'completed_at' => now()]);
 
         $rows = $this->actingAs($me)->getJson('/api/me/center')->assertOk()->json('data.today_activity');
         $this->assertCount(3, $rows);
         $byType = collect($rows)->keyBy('type');
 
-        $repair = $byType['repair'];
-        $this->assertSame('报修完成', $repair['type_label']);
-        $this->assertSame('报修完成：3楼东侧水房', $repair['title']);
-        $detail = collect($repair['detail'])->keyBy('label')->map(fn ($d) => $d['value']);
+        $repairRow = $byType['repair'];
+        $this->assertSame('报修完成', $repairRow['type_label']);
+        $this->assertSame('报修完成：3楼东侧水房', $repairRow['title']);
+        $detail = collect($repairRow['detail'])->keyBy('label')->map(fn ($d) => $d['value']);
         $this->assertSame('3楼东侧水房', $detail['报修地点']);
         $this->assertSame('水管爆裂需更换阀门', $detail['故障描述']);
         $this->assertSame('水工 漏水', $detail['报修类别']);
 
-        $visitor = $byType['visitor'];
-        $this->assertSame('人员来访', $visitor['type_label']);
-        $vDetail = collect($visitor['detail'])->keyBy('label')->map(fn ($d) => $d['value']);
+        $visitorRow = $byType['visitor'];
+        $this->assertSame('来访离开', $visitorRow['type_label']);
+        $vDetail = collect($visitorRow['detail'])->keyBy('label')->map(fn ($d) => $d['value']);
         $this->assertSame('王五', $vDetail['来访人']);
         $this->assertSame('22018219940828701X', $vDetail['证件号']);
         $this->assertSame('维修检查', $vDetail['来访事由']);
 
-        $card = $byType['room_card'];
-        $this->assertSame('房卡借用', $card['type_label']);
-        $cDetail = collect($card['detail'])->keyBy('label')->map(fn ($d) => $d['value']);
+        $cardRow = $byType['card_return'];
+        $this->assertSame('房卡归还', $cardRow['type_label']);
+        $cDetail = collect($cardRow['detail'])->keyBy('label')->map(fn ($d) => $d['value']);
         $this->assertSame('2026001', $cDetail['学号']);
         $this->assertSame('张三', $cDetail['姓名']);
     }

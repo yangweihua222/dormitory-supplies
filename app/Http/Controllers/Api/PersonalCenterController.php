@@ -191,12 +191,11 @@ class PersonalCenterController extends Controller
         return $this->ok(['year' => $year, 'month' => $month, 'days' => $days]);
     }
 
-    /** 当日工作汇总：本人、当日、按发生时间倒序（供工作台右列展示，权限口径与 workload 一致） */
+    /** 当日工作汇总：只收本人当天「点击完成」的待办，按完成时间倒序（供工作台右列展示） */
     private function todayActivity(User $user, Carbon $today): array
     {
         $start = $today->copy()->startOfDay();
         $end = $today->copy()->endOfDay();
-        $items = [];
         // 统一条目结构：type/type_label/title/occurred_at/detail，detail 为「字段名 => 值」列表
         $act = fn (string $type, string $typeLabel, string $title, ?string $occurredAt, array $detail): array => [
             'type' => $type,
@@ -206,97 +205,15 @@ class PersonalCenterController extends Controller
             'detail' => array_values(array_filter($detail, fn ($d) => $d['value'] !== null && $d['value'] !== '')),
         ];
 
-        if ($user->hasMenu('visitor')) {
-            foreach (\App\Models\VisitorRecord::where('created_by', $user->id)->whereBetween('created_at', [$start, $end])
-                ->orderByDesc('created_at')->limit(20)->get() as $row) {
-                $items[] = $act('visitor', '人员来访', '人员来访：'.$row->visitor_name, $row->created_at?->format('Y-m-d H:i:s'), [
-                    ['label' => '来访人', 'value' => $row->visitor_name],
-                    ['label' => '证件号', 'value' => $row->id_number],
-                    ['label' => '联系电话', 'value' => $row->phone],
-                    ['label' => '来访事由', 'value' => $row->purpose],
-                    ['label' => '来访日期', 'value' => trim(($row->visit_date?->format('Y-m-d') ?: '').' '.($row->visit_time ?: ''))],
-                    ['label' => '离开时间', 'value' => $row->leave_time],
-                    ['label' => '备注', 'value' => $row->remark],
-                ]);
-            }
-        }
-        if ($user->hasMenu('work-record')) {
-            foreach (\App\Models\WorkRecord::where('created_by', $user->id)->whereBetween('created_at', [$start, $end])
-                ->orderByDesc('created_at')->limit(20)->get() as $row) {
-                $items[] = $act('work_record', '工作日志', '工作日志：'.\Illuminate\Support\Str::limit($row->description ?: $row->record_date, 40), $row->created_at?->format('Y-m-d H:i:s'), [
-                    ['label' => '记录日期', 'value' => $row->record_date?->format('Y-m-d')],
-                    ['label' => '日志类型', 'value' => $row->type?->label()],
-                    ['label' => '工作内容', 'value' => $row->description],
-                    ['label' => '处理情况', 'value' => $row->handling],
-                ]);
-            }
-        }
-        if (Schema::hasTable('accommodation_events') && ($user->hasMenu('room') || $user->hasMenu('accommodation'))) {
-            // 当日工作汇总只收本人当天「办结」的住宿动作；handover 是发起移交、生成待办给下一班，
-            // 事项尚未办结且待办仍在列表中，故不进入本汇总（当月交接统计仍按 handover 事件独立计）。
-            $actions = ['arrange_checkin' => '安排入住', 'checkin_complete' => '入住办理', 'transfer' => '调宿', 'checkout' => '退宿'];
-            foreach (\App\Models\AccommodationEvent::with('accommodation')->where('operator_id', $user->id)
-                ->where('action', '!=', 'handover')
-                ->whereBetween('occurred_at', [$start, $end])->orderByDesc('occurred_at')->limit(20)->get() as $row) {
-                $actionLabel = $actions[$row->action] ?? '住宿办理';
-                $items[] = $act('accommodation', '住宿办理', $actionLabel.'：'.$row->student_name.' '.($row->room_no ?: ''), $row->occurred_at?->format('Y-m-d H:i:s'), [
-                    ['label' => '办理类型', 'value' => $actionLabel],
-                    ['label' => '学生姓名', 'value' => $row->student_name],
-                    ['label' => '学号', 'value' => $row->student_no],
-                    ['label' => '房间号', 'value' => $row->room_no],
-                    ['label' => '办理明细', 'value' => $row->detail],
-                ]);
-            }
-        }
-        // 先取本人当天点完成的待办（来访离开、房卡归还），供下方去重与补齐共用。
-        // 口径：本人、当日、todo 已完成，与上方业务记录属同一「本人当日」口径。
+        // 口径：当日工作汇总只收「当天点击完成」的待办（含宿舍交接）；未挂待办的直接业务办理
+        //（工作日志 / 来访登记 / 房卡借售 / 住宿办理等）一律不进入汇总。
+        $items = [];
         $doneTodos = \App\Models\TodoAssignee::with(['todo' => fn ($q) => $q->select('id', 'type', 'title', 'content', 'source_type', 'source_id', 'status')])
             ->where('user_id', $user->id)
             ->whereBetween('completed_at', [$start, $end])
             ->whereHas('todo', fn ($q) => $q->where('status', \App\Enums\TodoStatus::COMPLETED))
             ->get();
-        // 当天已办结「房卡归还」的房卡 id：房卡登记分支需跳过它们，避免同卡当借当还出「房卡借用/代售」+「房卡归还」两条。
-        $returnedCardIds = $doneTodos->filter(fn ($a) => $a->todo && $a->todo->getRawOriginal('type') === 'card_return')
-            ->pluck('todo.source_id')->all();
 
-        if ($user->hasMenu('card')) {
-            foreach (\App\Models\RoomCard::where('created_by', $user->id)->whereBetween('created_at', [$start, $end])
-                ->orderByDesc('created_at')->limit(20)->get() as $row) {
-                // 当天借出且当天已归还：由下方「房卡归还」补齐统一出一条，不再重复出登记条目
-                if (in_array($row->id, $returnedCardIds, true)) {
-                    continue;
-                }
-                $who = trim(($row->student_no ?: '').' '.($row->name ?: ''));
-                $items[] = $act('room_card', '房卡'.$row->type->label(), '房卡'.$row->type->label().($who !== '' ? '：'.$who : ''), $row->created_at?->format('Y-m-d H:i:s'), [
-                    ['label' => '房卡类型', 'value' => $row->type->label()],
-                    ['label' => '学号', 'value' => $row->student_no],
-                    ['label' => '姓名', 'value' => $row->name],
-                    ['label' => '联系方式', 'value' => $row->contact],
-                    ['label' => '数量', 'value' => $row->quantity],
-                    ['label' => '发生时间', 'value' => $row->happened_at?->format('Y-m-d H:i')],
-                ]);
-            }
-        }
-        $completedRepairIds = [];
-        if ($user->hasMenu('repair') && Schema::hasColumn('repairs', 'completed_at')) {
-            foreach (\App\Models\Repair::where('completed_by', $user->id)->whereBetween('completed_at', [$start, $end])
-                ->orderByDesc('completed_at')->limit(20)->get() as $row) {
-                $completedRepairIds[] = $row->id;
-                $items[] = $act('repair', '报修完成', '报修完成：'.$row->location, $row->completed_at?->format('Y-m-d H:i:s'), [
-                    ['label' => '报修地点', 'value' => $row->location],
-                    ['label' => '报修类别', 'value' => trim((($row->category?->label()) ?: '').' '.($row->sub_category ?: ''))],
-                    ['label' => '故障描述', 'value' => $row->description],
-                    ['label' => '报修日期', 'value' => $row->report_date?->format('Y-m-d')],
-                    ['label' => '联系电话', 'value' => $row->contact],
-                    ['label' => '完成时间', 'value' => $row->completed_at?->format('Y-m-d H:i')],
-                ]);
-            }
-        }
-
-        // 补齐「当天点击完成」的待办：所有类型都进入当日工作汇总。
-        // 来访离开 / 房卡归还 / 维修完成优先使用上方业务记录，按标题去重；其余类型在这里统一兜底，
-        // 避免来源记录缺失、被删除或本人没有对应菜单权限时，待办完成后汇总却没有条目。
-        $existingTitles = array_column($items, 'title');
         foreach ($doneTodos as $assignee) {
             $todo = $assignee->todo;
             if (! $todo) {
@@ -305,65 +222,74 @@ class PersonalCenterController extends Controller
             $type = $todo->getRawOriginal('type');
             $at = $assignee->completed_at?->format('Y-m-d H:i:s');
             $detail = [];
+            $typeLabel = $todo->type->label().'完成';
+            $title = $todo->title;
             if ($type === 'visitor') {
+                // 来访离开：优先用来源记录补全详情；记录已删则退回待办标题
                 $visitor = \App\Models\VisitorRecord::find($todo->source_id);
-                $name = $visitor?->visitor_name;
-                if (! $name || in_array('人员来访：'.$name, $existingTitles, true)) {
-                    continue;
-                }
                 $typeLabel = '来访离开';
-                $title = '来访离开：'.$name;
-                $detail = [
-                    ['label' => '来访人', 'value' => $name],
-                    ['label' => '证件号', 'value' => $visitor->id_number],
-                    ['label' => '联系电话', 'value' => $visitor->phone],
-                    ['label' => '来访事由', 'value' => $visitor->purpose],
-                    ['label' => '离开时间', 'value' => $visitor->leave_time ?: $at],
-                    ['label' => '备注', 'value' => $visitor->remark],
-                ];
+                if ($visitor) {
+                    $title = '来访离开：'.$visitor->visitor_name;
+                    $detail = [
+                        ['label' => '来访人', 'value' => $visitor->visitor_name],
+                        ['label' => '证件号', 'value' => $visitor->id_number],
+                        ['label' => '联系电话', 'value' => $visitor->phone],
+                        ['label' => '来访事由', 'value' => $visitor->purpose],
+                        ['label' => '离开时间', 'value' => $visitor->leave_time ?: $at],
+                        ['label' => '备注', 'value' => $visitor->remark],
+                    ];
+                }
             } elseif ($type === 'card_return') {
+                // 房卡归还：当天借出且当天归还也只出这一条（登记条目不再进入汇总）
                 $card = \App\Models\RoomCard::find($todo->source_id);
-                if (! $card) {
-                    continue;
-                }
-                $who = trim(($card->student_no ?: '').' '.($card->name ?: ''));
                 $typeLabel = '房卡归还';
-                $title = '房卡归还'.($who !== '' ? '：'.$who : '');
-                $detail = [
-                    ['label' => '房卡类型', 'value' => $card->type->label()],
-                    ['label' => '学号', 'value' => $card->student_no],
-                    ['label' => '姓名', 'value' => $card->name],
-                    ['label' => '联系方式', 'value' => $card->contact],
-                    ['label' => '数量', 'value' => $card->quantity],
-                    ['label' => '归还时间', 'value' => $at],
-                ];
-            } else {
-                $typeLabel = $todo->type->label().'完成';
-                $title = $type === 'repair'
-                    ? preg_replace('/^维修待办：/', '维修完成：', $todo->title)
-                    : $todo->title;
-                // 同一次维修可能同时有报修完成记录和待办完成记录：按来源 ID 去重。
-                // 不同维修即使地点、类别相同也各自保留，不能只按标题合并。
-                if ($type === 'repair') {
-                    if (in_array((int) $todo->source_id, $completedRepairIds, true)) {
-                        continue;
-                    }
-                } elseif (in_array($title, $existingTitles, true)) {
-                    continue;
+                if ($card) {
+                    $who = trim(($card->student_no ?: '').' '.($card->name ?: ''));
+                    $title = '房卡归还'.($who !== '' ? '：'.$who : '');
+                    $detail = [
+                        ['label' => '房卡类型', 'value' => $card->type->label()],
+                        ['label' => '学号', 'value' => $card->student_no],
+                        ['label' => '姓名', 'value' => $card->name],
+                        ['label' => '联系方式', 'value' => $card->contact],
+                        ['label' => '数量', 'value' => $card->quantity],
+                        ['label' => '归还时间', 'value' => $at],
+                    ];
                 }
-            }
-            if ($type !== 'repair' && in_array($title, $existingTitles, true)) {
-                continue;
+            } elseif ($type === 'repair') {
+                // 报修完成：只有跟修人能点完成，来源报修补全详情
+                $repair = \App\Models\Repair::find($todo->source_id);
+                $typeLabel = '报修完成';
+                if ($repair) {
+                    $title = '报修完成：'.$repair->location;
+                    $detail = [
+                        ['label' => '报修地点', 'value' => $repair->location],
+                        ['label' => '报修类别', 'value' => trim((($repair->category?->label()) ?: '').' '.($repair->sub_category ?: ''))],
+                        ['label' => '故障描述', 'value' => $repair->description],
+                        ['label' => '报修日期', 'value' => $repair->report_date?->format('Y-m-d')],
+                        ['label' => '联系电话', 'value' => $repair->contact],
+                        ['label' => '完成时间', 'value' => $repair->completed_at?->format('Y-m-d H:i')],
+                    ];
+                } else {
+                    $title = preg_replace('/^维修待办：/', '维修完成：', $todo->title);
+                }
+            } elseif ($type === 'handover') {
+                // 宿舍交接：接收人点击完成交接待办即进入汇总
+                $typeLabel = '宿舍交接';
+                $acc = $todo->source_type === \App\Models\Accommodation::class
+                    ? \App\Models\Accommodation::with('room')->find($todo->source_id)
+                    : null;
+                if ($acc) {
+                    $detail = [
+                        ['label' => '学生姓名', 'value' => $acc->name],
+                        ['label' => '学号', 'value' => $acc->student_no],
+                        ['label' => '房间号', 'value' => $acc->room?->room_no],
+                    ];
+                }
             }
             if ($todo->content) {
                 $detail[] = ['label' => '事项说明', 'value' => $todo->content];
             }
-            $items[] = $act($type === 'visitor' ? 'visitor_leave' : $type, $typeLabel, $title, $at, $detail);
-            if ($type === 'repair') {
-                $completedRepairIds[] = (int) $todo->source_id;
-            } else {
-                $existingTitles[] = $title;
-            }
+            $items[] = $act($type, $typeLabel, $title, $at, $detail);
         }
 
         // 排序键精确到秒，避免同分钟内依赖 $items 拼接顺序造成视觉乱序
