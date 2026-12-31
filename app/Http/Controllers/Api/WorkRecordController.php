@@ -19,7 +19,7 @@ class WorkRecordController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = WorkRecord::with(['attachments', 'creator:id,username']);
+        $query = WorkRecord::with(['attachments', 'creator:id,username', 'reader:id,username']);
         $this->applyFilters($query, $request);
         $paginator = $query->orderByDesc('record_date')->orderByDesc('id')
             ->paginate((int) $request->input('pageSize', 10));
@@ -35,14 +35,14 @@ class WorkRecordController extends Controller
 
     public function export(Request $request)
     {
-        $query = WorkRecord::with(['attachments', 'creator:id,username']);
+        $query = WorkRecord::with(['attachments', 'creator:id,username', 'reader:id,username']);
         $this->applyFilters($query, $request);
         $rows = $query->orderByDesc('record_date')->orderByDesc('id')->get()->map(fn ($r) => [
             $r->record_date?->format('Y-m-d'), $r->creator?->username, $r->type->label(), $r->description,
-            $r->attachments->pluck('original_name')->implode('、'), $r->is_reported ? '是' : '否', $r->handling,
+            $r->attachments->pluck('original_name')->implode('、'), $r->is_reported ? '是' : '否',
         ])->all();
 
-        return $this->xlsxDownload('工作日志导出', ['日期', '填写人', '类型', '事件描述', '图片', '是否上报', '处置情况'], $rows);
+        return $this->xlsxDownload('工作日志导出', ['日期', '填写人', '类型', '事件描述', '图片', '是否上报'], $rows);
     }
 
     public function store(Request $request): JsonResponse
@@ -60,6 +60,10 @@ class WorkRecordController extends Controller
 
     public function update(Request $request, WorkRecord $workRecord): JsonResponse
     {
+        // 工作人员/内保只能编辑自己填写的日志（主管/管理员不受限）
+        if (! $request->user()->canSeeFullHistory() && (int) $workRecord->created_by !== (int) $request->user()->id) {
+            abort(403, '只能编辑自己填写的工作日志');
+        }
         $data = $request->validate($this->rules());
         DB::transaction(function () use ($data, $request, $workRecord) {
             $workRecord->update($data);
@@ -69,8 +73,12 @@ class WorkRecordController extends Controller
         return $this->ok($this->toRow($workRecord->refresh()->load('attachments')), '已保存');
     }
 
-    public function destroy(WorkRecord $workRecord): JsonResponse
+    public function destroy(Request $request, WorkRecord $workRecord): JsonResponse
     {
+        // 删除仅限主管/管理员，工作人员不可删除
+        if (! $request->user()->canSeeFullHistory()) {
+            abort(403, '工作人员不可删除工作日志，如需删除请联系主管/管理员');
+        }
         DB::transaction(function () use ($workRecord) {
             $workRecord->attachments->each(fn ($att) => Storage::disk('local')->delete("work_record/{$att->path}"));
             $workRecord->attachments()->delete();
@@ -78,6 +86,19 @@ class WorkRecordController extends Controller
         });
 
         return $this->ok(null, '已删除');
+    }
+
+    /** POST /api/work-records/{workRecord}/read 标记已阅（仅主管/管理员） */
+    public function markRead(Request $request, WorkRecord $workRecord): JsonResponse
+    {
+        if (! $request->user()->canSeeFullHistory()) {
+            abort(403, '仅主管/管理员可标记已阅');
+        }
+        if ($workRecord->read_at === null) {
+            $workRecord->update(['read_by' => $request->user()->id, 'read_at' => now()]);
+        }
+
+        return $this->ok($this->toRow($workRecord->refresh()->load('attachments')), '已标记已阅');
     }
 
     public function upload(Request $request): JsonResponse
@@ -107,9 +128,14 @@ class WorkRecordController extends Controller
 
     private function applyFilters($query, Request $request): void
     {
-        // 时间维度数据权限：工作人员/内保仅看当日，管理员/主管看全部历史（index/export 共用）
-        if (! $request->user()->canSeeFullHistory()) {
-            $query->where('record_date', '>=', now()->toDateString());
+        $user = $request->user();
+        // 数据权限（2026-12-31 口径）：工作人员/内保仅看本人当日的日志；
+        // 管理员/主管看全部人员的全部历史，并可按已阅/未阅筛选。
+        if (! $user->canSeeFullHistory()) {
+            $query->where('record_date', '>=', now()->toDateString())
+                ->where('created_by', $user->id);
+        } elseif ($read = $request->input('read_status')) {
+            $read === 'read' ? $query->whereNotNull('read_at') : $query->whereNull('read_at');
         }
         if ($date = $request->input('date')) {
             $query->whereDate('record_date', $date);
@@ -126,7 +152,6 @@ class WorkRecordController extends Controller
             'type' => ['required', 'in:inspection,emergency,facility,public_health,lost_found,other'],
             'description' => ['required', 'string', 'max:1000'],
             'is_reported' => ['required', 'boolean'],
-            'handling' => ['nullable', 'string', 'max:1000'],
             'images' => ['nullable', 'array', 'max:9'],
             'images.*' => ['string'],
         ];
@@ -166,6 +191,9 @@ class WorkRecordController extends Controller
             'is_reported_label' => $record->is_reported ? '是' : '否',
             // 填写人=创建人，系统按当前登录人自动录入，前端表单不展示
             'creator_name' => $record->creator?->username,
+            // 已阅：整条一个状态，任一主管/管理员标记后记录阅毕人与时间
+            'is_read' => $record->read_at !== null,
+            'read_by_name' => $record->reader?->username,
         ];
     }
 }

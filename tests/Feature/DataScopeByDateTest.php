@@ -98,6 +98,8 @@ class DataScopeByDateTest extends TestCase
 
         foreach ([Identity::Staff, Identity::Security] as $identity) {
             $user = $this->userOf($identity);
+            // 工作日志 2026-12-31 起工作人员/内保仅看「本人当日」：把种子日志归属到当前身份用户
+            DB::table('work_records')->update(['created_by' => $user->id]);
 
             $cards = $this->listMarkers($user, '/api/room-cards?type=borrow', 'student_no');
             $this->assertEquals(['CARD-TODAY'], $cards, $identity->value.' 房卡仅看当日');
@@ -136,6 +138,8 @@ class DataScopeByDateTest extends TestCase
         $this->seedRows();
         $staff = $this->userOf(Identity::Staff);
         $admin = $this->userOf(Identity::Admin);
+        // 工作日志 staff 口径含「仅本人」：种子日志归属到 staff 用户
+        DB::table('work_records')->update(['created_by' => $staff->id]);
 
         $visText = $this->xlsxText($this->actingAs($staff)->get('/api/visitor-records/export'));
         $this->assertStringContainsString('VIS-TODAY', $visText);

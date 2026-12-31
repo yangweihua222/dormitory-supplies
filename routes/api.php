@@ -122,6 +122,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/work-records/export', [WorkRecordController::class, 'export'])->middleware('menu:work-record');
     Route::post('/work-records', [WorkRecordController::class, 'store'])->middleware('menu:work-record');
     Route::put('/work-records/{workRecord}', [WorkRecordController::class, 'update'])->middleware('menu:work-record');
+    Route::post('/work-records/{workRecord}/read', [WorkRecordController::class, 'markRead'])->middleware('menu:work-record');
     Route::delete('/work-records/{workRecord}', [WorkRecordController::class, 'destroy'])->middleware('menu:work-record');
     Route::post('/work-records/upload', [WorkRecordController::class, 'upload'])->middleware('menu:work-record');
     Route::get('/work-records/image', [WorkRecordController::class, 'image'])->middleware('menu:work-record');

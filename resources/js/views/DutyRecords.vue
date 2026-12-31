@@ -15,6 +15,13 @@
           <el-option v-for="t in types" :key="t.value" :label="t.label" :value="t.value" />
         </el-select>
       </div>
+      <div v-if="mode === 'work' && canReview" class="qt-filter">
+        <span class="qt-filter-label">已阅状态</span>
+        <el-select v-model="query.read_status" placeholder="全部" clearable style="width:130px">
+          <el-option label="已阅" value="read" />
+          <el-option label="未阅" value="unread" />
+        </el-select>
+      </div>
       <el-button type="primary" @click="search"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
       <el-button @click="onExport"><QtIcon name="download" :size="13" />&nbsp;导出 Excel</el-button>
       <el-button type="primary" style="margin-left:auto" @click="openCreate"><QtIcon name="plus" :size="13" />&nbsp;新增</el-button>
@@ -51,12 +58,20 @@
             </template>
           </el-table-column>
           <el-table-column label="是否上报" width="100"><template #default="{ row }"><el-tag :type="row.is_reported ? 'warning' : 'info'" disable-transitions>{{ row.is_reported_label }}</el-tag></template></el-table-column>
-          <el-table-column prop="handling" label="处置情况" min-width="240" show-overflow-tooltip />
+          <el-table-column v-if="canReview" label="已阅" width="110">
+            <template #default="{ row }">
+              <el-tooltip v-if="row.is_read" :content="`阅毕人：${row.read_by_name || '—'}　阅毕时间：${row.read_at || '—'}`" placement="top">
+                <el-tag type="success" disable-transitions>已阅</el-tag>
+              </el-tooltip>
+              <el-tag v-else type="info" disable-transitions>未阅</el-tag>
+            </template>
+          </el-table-column>
         </template>
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column label="操作" :width="mode === 'work' ? (canReview ? 200 : 90) : 150" fixed="right">
           <template #default="{ row }">
             <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-            <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+            <a v-if="mode === 'work' && canReview && !row.is_read" class="qt-link mark-read" @click="onMarkRead(row)">已阅</a>
+            <a v-if="mode !== 'work' || canReview" class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
           </template>
         </el-table-column>
         <template #empty><el-empty :description="`暂无${title}记录`" /></template>
@@ -145,15 +160,19 @@
 import { computed, onMounted, reactive, ref, watch, onActivated} from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
+import { useAuthStore } from '../stores/auth';
 import { visitorRecordApi } from '../api/visitorRecord';
 import { workRecordApi } from '../api/workRecord';
 
 const props = defineProps({ mode: { type: String, required: true } });
 const title = computed(() => props.mode === 'visitor' ? '人员来访' : '工作日志');
+// 与后端 User::canSeeFullHistory() 一致：管理员、主管可看全部人员并标记已阅；工作人员仅看本人当日、不可删除
+const auth = useAuthStore();
+const canReview = computed(() => ['admin', 'supervisor'].includes(auth.user?.identity));
 // /visitor 与 /work-record 共用本组件，路由切换会复用实例，api 必须随 mode 响应式变化
 const api = computed(() => props.mode === 'visitor' ? visitorRecordApi : workRecordApi);
 const rows = ref([]), total = ref(0), loading = ref(false), types = ref([]);
-const query = reactive({ date: '', visitor_name: '', type: '', page: 1, pageSize: 10 });
+const query = reactive({ date: '', visitor_name: '', type: '', read_status: '', page: 1, pageSize: 10 });
 const nowDateStr = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -164,7 +183,7 @@ const nowTimeStr = () => {
 };
 const emptyForm = () => props.mode === 'visitor'
   ? { visit_date: nowDateStr(), visit_time: nowTimeStr(), visitor_name: '', id_card_photo: '', id_number: '', phone: '', purpose: '', leave_time: '', status: 'pending' }
-  : { record_date: nowDateStr(), type: '', description: '', is_reported: false, handling: '', images: [] };
+  : { record_date: nowDateStr(), type: '', description: '', is_reported: false, images: [] };
 const form = reactive(emptyForm());
 const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
 const formRef = ref(), imageList = ref([]), ocrUploadRef = ref(), ocrLoading = ref(false);
@@ -186,14 +205,14 @@ async function load(page = 1) {
   try {
     const params = { page, pageSize: query.pageSize };
     if (props.mode === 'visitor') { params.date = query.date || undefined; params.visitor_name = query.visitor_name || undefined; }
-    else { params.type = query.type || undefined; }
+    else { params.type = query.type || undefined; params.read_status = canReview.value ? (query.read_status || undefined) : undefined; }
     const res = await api.value.list(params); rows.value = res.data.list || []; total.value = res.data.total || 0;
   } finally { loading.value = false; }
 }
 function search() { load(1); }
 async function onExport() {
   try {
-    const params = props.mode === 'visitor' ? { date: query.date || undefined, visitor_name: query.visitor_name || undefined } : { type: query.type || undefined };
+    const params = props.mode === 'visitor' ? { date: query.date || undefined, visitor_name: query.visitor_name || undefined } : { type: query.type || undefined, read_status: canReview.value ? (query.read_status || undefined) : undefined };
     const res = await api.value.export(params);
     const url = URL.createObjectURL(new Blob([res], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     const link = document.createElement('a'); link.href = url; link.download = `${title.value}导出_${new Date().toISOString().slice(0, 10)}.xlsx`;
@@ -204,7 +223,7 @@ function openCreate() { Object.assign(form, emptyForm()); imageList.value = []; 
 function openEdit(row) {
   Object.assign(form, props.mode === 'visitor' ? {
     visit_date: row.visit_date, visit_time: row.visit_time, visitor_name: row.visitor_name, id_card_photo: row.id_card_photo || '', id_number: row.id_number, phone: row.phone, purpose: row.purpose, leave_time: row.leave_time, status: row.status,
-  } : { record_date: row.record_date, type: row.type, description: row.description, is_reported: row.is_reported, handling: row.handling, images: [...(row.images || [])] });
+  } : { record_date: row.record_date, type: row.type, description: row.description, is_reported: row.is_reported, images: [...(row.images || [])] });
   imageList.value = (row.images || []).map((url) => ({ name: url.split('name=')[1], url }));
   idCardPreview.value = props.mode === 'visitor' && row.id_card_photo ? visitorPhotoUrl(row.id_card_photo) : '';
   dialog.editId = row.id; dialog.isEdit = true; dialog.visible = true;
@@ -240,6 +259,11 @@ async function onSave() {
     ElMessage.success('保存成功'); dialog.visible = false; await load(query.page);
   } finally { dialog.saving = false; }
 }
+async function onMarkRead(row) {
+  await api.value.markRead(row.id);
+  ElMessage.success('已标记已阅');
+  await load(query.page);
+}
 async function onDelete(row) {
   try { await ElMessageBox.confirm(`确定删除这条${title.value}记录吗？`, '提示', { type: 'warning' }); } catch { return; }
   await api.value.remove(row.id); ElMessage.success('删除成功');
@@ -250,7 +274,7 @@ async function doUpload(file) { const res = await workRecordApi.upload(file.file
 function onRemove(file) { imageList.value = imageList.value.filter((f) => f.name !== file.name); }
 async function init() {
   // 复用实例切换 mode 时，清掉上一个模块的筛选条件，避免串查
-  Object.assign(query, { date: '', visitor_name: '', type: '', page: 1, pageSize: 10 });
+  Object.assign(query, { date: '', visitor_name: '', type: '', read_status: '', page: 1, pageSize: 10 });
   rows.value = []; total.value = 0;
   dialog.visible = false;
   if (props.mode === 'work') { const res = await workRecordApi.options(); types.value = res.data.types || []; }
@@ -270,6 +294,7 @@ onActivated(() => {
 
 <style scoped>
 .record-thumb { width: 52px; height: 52px; margin-right: 6px; border-radius: 4px; }
+.mark-read { color: #67c23a; margin-right: 10px; }
 .idcard-upload { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .idcard-thumb { width: 160px; height: 102px; border-radius: 6px; border: 1px solid #e4e7ed; background: #fafafa; }
 .idcard-box { display: flex; align-items: center; gap: 12px; width: 300px; height: 102px; padding: 0 16px; box-sizing: border-box; border: 1px dashed #c0c4cc; border-radius: 8px; background: #fafafa; cursor: pointer; transition: border-color .2s, background .2s; }
