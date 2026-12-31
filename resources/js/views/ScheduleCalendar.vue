@@ -105,22 +105,23 @@ const calendarDays = computed(() => {
 <style scoped>
 .calendar-scroll { overflow-x: auto; }
 .calendar-scroll.is-compact { overflow: hidden; height: 100%; min-height: 0; }
+/* 紧凑版式统一字号体系：标题/表头/日期/正文四档（13/11/12/11），去掉大字装饰与英文副标，颜色收敛为蓝灰两档 */
 .calendar-scroll.is-compact .cal-sheet { display: flex; flex-direction: column; min-width: 0; width: 100%; height: 100%; margin: 0; padding-bottom: 4px; }
 .calendar-scroll.is-compact .cal-title { flex: none; gap: 6px; padding: 4px 8px; }
-.calendar-scroll.is-compact .cal-title-year { font-size: 13px; letter-spacing: 1px; }
-.calendar-scroll.is-compact .cal-title-month { font-size: 15px; }
-.calendar-scroll.is-compact .cal-title-sub { font-size: 8px; }
+.calendar-scroll.is-compact .cal-title-year { font-size: 13px; font-weight: 600; letter-spacing: 0; color: #1f5f9e; }
+.calendar-scroll.is-compact .cal-title-month { font-size: 13px; font-weight: 600; }
+.calendar-scroll.is-compact .cal-title-sub { font-size: 11px; }
 .calendar-scroll.is-compact .cal-weekbar { flex: none; gap: 2px; padding: 0 4px 3px; }
-.calendar-scroll.is-compact .cal-wkh { gap: 3px; padding: 2px 4px; font-size: 9px; }
-.calendar-scroll.is-compact .cal-wkh i { font-size: 7px; }
+.calendar-scroll.is-compact .cal-wkh { gap: 3px; padding: 2px 4px; font-size: 11px; justify-content: center; }
+.calendar-scroll.is-compact .cal-wkh i { display: none; }
 .calendar-scroll.is-compact .cal-grid { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); gap: 2px; padding: 0 4px; }
 .calendar-scroll.is-compact .cal-day { min-height: 0; }
 .calendar-scroll.is-compact .cal-strip { gap: 2px; padding: 1px 3px; }
-.calendar-scroll.is-compact .cal-daynum { font-size: 13px; line-height: 16px; letter-spacing: 0; }
-.calendar-scroll.is-compact .cal-today-mark { height: 11px; line-height: 11px; margin-right: auto; padding: 0 3px; font-size: 8px; }
-.calendar-scroll.is-compact .cal-total { font-size: 9px; }
+.calendar-scroll.is-compact .cal-daynum { font-size: 12px; line-height: 16px; letter-spacing: 0; }
+.calendar-scroll.is-compact .cal-today-mark { height: 12px; line-height: 12px; margin-right: auto; padding: 0 3px; font-size: 9px; }
+.calendar-scroll.is-compact .cal-total { font-size: 10px; }
 .calendar-scroll.is-compact .cal-body { min-height: 0; padding: 2px 3px; background-image: none; }
-.calendar-scroll.is-compact .cal-cell { gap: 4px; height: 12px; margin-bottom: 1px; padding: 0 4px; font-size: 10px; line-height: 12px; border-radius: 1px; }
+.calendar-scroll.is-compact .cal-cell { gap: 4px; height: 14px; margin-bottom: 1px; padding: 0 4px; font-size: 11px; line-height: 14px; border-radius: 1px; }
 .calendar-scroll.is-compact .cal-cell .cal-name { flex: none; }
 .calendar-scroll.is-compact .cal-cell .cal-shift { text-align: right; }
 .calendar-scroll.is-compact .cal-holiday-tag { display: none; }
@@ -139,10 +140,10 @@ const calendarDays = computed(() => {
 .cal-day.cal-blank { background: transparent; border: 1px dashed #dbe7f2; }
 .cal-day.is-today { border-color: #2e75b6; box-shadow: 0 0 0 2px rgba(46, 117, 182, .25); }
 .cal-day.is-past { background: #f7f8fa; border-color: #e4e7ed; }
-.cal-day.is-past .cal-strip, .cal-day.is-past .cal-strip.is-sat, .cal-day.is-past .cal-strip.is-sun { background: #c4cad3; }
-.cal-day.is-past .cal-body { background-image: none; background: #f7f8fa; opacity: .55; }
-.cal-day.is-past .cal-cell { background: #eef0f3; }
-.cal-day.is-past .cal-total { color: #f4f6f8; }
+.cal-day.is-past .cal-strip, .cal-day.is-past .cal-strip.is-sat, .cal-day.is-past .cal-strip.is-sun { background: #a8b3c0; }
+.cal-day.is-past .cal-body { background-image: none; background: #f7f8fa; }
+.cal-day.is-past .cal-cell { background: #eef0f3; color: #8b93a0; }
+.cal-day.is-past .cal-total { color: rgba(255, 255, 255, .9); }
 .cal-today-mark { margin-right: auto; font-size: 10px; font-weight: 600; line-height: 16px; height: 16px; padding: 0 5px; border-radius: 8px; background: rgba(255, 255, 255, .92); color: #2e75b6; }
 .cal-strip { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 8px; background: #2e75b6; color: #fff; }
 .cal-strip.is-sat, .cal-strip.is-sun { background: #e8a33d; }
