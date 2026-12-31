@@ -234,7 +234,8 @@ class ScheduleController extends Controller
         for ($date = $start->copy(); $date->lte($end); $date->addDay()) {
             $dateStr = $date->format('Y-m-d');
             $daySchedules = $schedules->get($dateStr, collect());
-            $sorted = $daySchedules->sortBy(fn ($s) => $s->shift->check_in_time)->values();
+            // 班次可能已被删除（软删后 with('shift') 过滤为 null），空班次排到最后
+            $sorted = $daySchedules->sortBy(fn ($s) => $s->shift?->check_in_time ?? '99:99:99')->values();
             $dayHolidays = $holidays->filter(fn (Holiday $h) => $h->containsDate($dateStr))
                 ->pluck('name')->all();
             $scheduledUserIds = $daySchedules->pluck('user_id')->map(fn ($id) => (int) $id)->all();
