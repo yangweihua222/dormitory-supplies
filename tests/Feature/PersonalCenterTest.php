@@ -208,10 +208,10 @@ class PersonalCenterTest extends TestCase
         $file = UploadedFile::fake()->createWithContent('总结.pdf', '%PDF-1.4 test');
         $up = $this->actingAs($me)->postJson('/api/me/summaries/upload', ['file' => $file])->assertJsonPath('code', 0);
         $attachmentId = $up->json('data.id');
-        $payload = ['title' => '十二月总结', 'period_type' => 'month', 'period_start' => '2026-12-01', 'period_end' => '2026-12-31', 'attachment_id' => $attachmentId];
+        $payload = ['title' => '十二月总结', 'period_type' => 'month', 'period_start' => '2026-12-01', 'period_end' => '2026-12-31', 'attachment_id' => $attachmentId, 'photo_type' => 'work'];
         $id = $this->actingAs($me)->postJson('/api/me/summaries', $payload)->assertJsonPath('code', 0)->json('data.id');
         $this->assertDatabaseHas('personal_summaries', ['id' => $id, 'user_id' => $me->id, 'attachment_id' => $attachmentId]);
-        $this->actingAs($me)->putJson("/api/me/summaries/{$id}", ['title' => '简化后的总结'])->assertJsonPath('code', 0)
+        $this->actingAs($me)->putJson("/api/me/summaries/{$id}", ['title' => '简化后的总结', 'photo_type' => 'work'])->assertJsonPath('code', 0)
             ->assertJsonPath('data.period_type', 'month')->assertJsonPath('data.period_start', '2026-12-01');
         $this->assertDatabaseHas('personal_summaries', ['id' => $id, 'title' => '简化后的总结']);
         $this->actingAs($other)->getJson("/api/me/summaries/{$id}/download")->assertJsonPath('code', 1002);
@@ -223,6 +223,8 @@ class PersonalCenterTest extends TestCase
 
         $up2 = $this->actingAs($me)->postJson('/api/me/summaries/upload', ['file' => UploadedFile::fake()->createWithContent('周报.pdf', '%PDF-1.4 test')])->assertJsonPath('code', 0);
         $this->actingAs($me)->postJson('/api/me/summaries', ['title' => '仅标题和附件', 'attachment_id' => $up2->json('data.id')])
+            ->assertJsonPath('code', 2001);
+        $this->actingAs($me)->postJson('/api/me/summaries', ['title' => '仅标题和附件', 'attachment_id' => $up2->json('data.id'), 'photo_type' => 'meeting'])
             ->assertJsonPath('code', 0)->assertJsonPath('data.period_type', 'custom')
             ->assertJsonPath('data.period_start', now()->toDateString())->assertJsonPath('data.period_end', now()->toDateString());
     }
@@ -256,12 +258,15 @@ class PersonalCenterTest extends TestCase
         ])->assertJsonPath('code', 0)->assertJsonPath('data.photo_type_label', '培训照片')->assertJsonCount(1, 'data.photos');
         $this->assertDatabaseMissing('attachments', ['id' => $photoIds[0]]);
 
-        // 类型选填，可清空；总结文件仍独立保留
+        // 照片类型必选：清空/缺省被拒，改回有效值成功；总结文件仍独立保留
         $file = UploadedFile::fake()->createWithContent('总结.pdf', '%PDF-1.4 test');
         $attachmentId = $this->actingAs($me)->postJson('/api/me/summaries/upload', ['file' => $file])->json('data.id');
         $this->actingAs($me)->putJson("/api/me/summaries/{$id}", [
             'title' => '照片总结', 'photo_type' => null, 'attachment_id' => $attachmentId,
-        ])->assertJsonPath('code', 0)->assertJsonPath('data.photo_type', null)->assertJsonCount(1, 'data.photos');
+        ])->assertJsonPath('code', 2001);
+        $this->actingAs($me)->putJson("/api/me/summaries/{$id}", [
+            'title' => '照片总结', 'photo_type' => 'meeting', 'attachment_id' => $attachmentId,
+        ])->assertJsonPath('code', 0)->assertJsonPath('data.photo_type_label', '参会照片')->assertJsonCount(1, 'data.photos');
         $this->actingAs($me)->deleteJson("/api/me/summaries/{$id}")->assertJsonPath('code', 0);
         $this->assertDatabaseMissing('attachments', ['id' => $photoIds[1]]);
         $this->assertDatabaseMissing('attachments', ['id' => $attachmentId]);
@@ -355,7 +360,7 @@ class PersonalCenterTest extends TestCase
             ->assertJsonPath('data.list.1.user_name', $me->username);
 
         // 管理员可编辑、删除他人的工作照片，但归属 user_id 不变
-        $this->actingAs($admin)->putJson("/api/me/summaries/{$theirs->id}", ['title' => '管理员修订'])
+        $this->actingAs($admin)->putJson("/api/me/summaries/{$theirs->id}", ['title' => '管理员修订', 'photo_type' => 'work'])
             ->assertJsonPath('code', 0)->assertJsonPath('data.title', '管理员修订');
         $this->assertDatabaseHas('personal_summaries', [
             'id' => $theirs->id, 'user_id' => $other->id, 'title' => '管理员修订',

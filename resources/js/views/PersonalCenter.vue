@@ -107,8 +107,8 @@
     <el-dialog v-model="summaryForm.visible" :title="summaryForm.id ? '编辑工作照片' : '上传工作照片'" width="640px" :close-on-click-modal="false">
       <el-form ref="summaryRef" :model="summaryForm" :rules="summaryRules" label-position="top">
         <el-form-item label="标题" prop="title"><el-input v-model.trim="summaryForm.title" maxlength="100" show-word-limit placeholder="请输入标题" /></el-form-item>
-        <el-form-item label="照片类型">
-          <el-select v-model="summaryForm.photo_type" clearable placeholder="选填，整组照片统一类型" style="width:100%">
+        <el-form-item label="照片类型" prop="photo_type">
+          <el-select v-model="summaryForm.photo_type" placeholder="请选择照片类型" style="width:100%">
             <el-option v-for="t in photoTypes" :key="t.value" :label="t.label" :value="t.value" />
           </el-select>
         </el-form-item>
@@ -251,7 +251,10 @@ const photoTypes = [
 ];
 const emptySummary = () => ({ id: null, title: '', file: null, file_name: '', photo_type: '', photos: [], existing_photos: [], original_photo_ids: [] });
 const summaryForm = reactive({ visible: false, ...emptySummary() });
-const summaryRules = { title: [{ required: true, message: '请输入标题', trigger: 'blur' }] };
+const summaryRules = {
+  title: [{ required: true, message: '请输入标题', trigger: 'blur' }],
+  photo_type: [{ required: true, message: '请选择照片类型', trigger: 'change' }],
+};
 
 async function loadAll() {
   const [c, m, s] = await Promise.all([

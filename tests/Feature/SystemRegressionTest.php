@@ -681,14 +681,14 @@ class SystemRegressionTest extends TestCase
             ->assertOk()->assertJsonPath('code', 0);
 
         $sum = $this->actingAs($admin)->postJson('/api/me/summaries', [
-            'title' => '系统测试总结', 'description' => '本周工作',
+            'title' => '系统测试总结', 'description' => '本周工作', 'photo_type' => 'work',
             'period_type' => 'week', 'period_start' => '2026-12-10', 'period_end' => '2026-12-16',
         ]);
         $sum->assertOk()->assertJsonPath('code', 0);
         $sumId = $sum->json('data.id');
         $this->actingAs($admin)->getJson('/api/me/summaries')->assertOk()->assertJsonPath('code', 0);
         $this->actingAs($admin)->putJson("/api/me/summaries/{$sumId}", [
-            'title' => '系统测试总结改', 'description' => '本周工作改',
+            'title' => '系统测试总结改', 'description' => '本周工作改', 'photo_type' => 'work',
         ])->assertOk()->assertJsonPath('code', 0);
         $this->actingAs($admin)->deleteJson("/api/me/summaries/{$sumId}")
             ->assertOk()->assertJsonPath('code', 0);
