@@ -70,7 +70,6 @@
           <span class="actual-item">实际签退：<b>{{ dashboard.sign_info?.check_out_at && dashboard.sign_info.check_out_at !== '—' ? dashboard.sign_info.check_out_at : '未签退' }}</b></span>
         </div>
 
-        <div v-if="signWindowTip" class="sign-window-tip">合格区间：{{ signWindowTip }}（打卡不限时，超出记迟到/早退）</div>
         <div class="sign-actions">
           <el-button type="success" :disabled="!canSignIn" :plain="signStatus !== '未签到'"
             @click="onSignIn">
@@ -367,16 +366,6 @@ const signInLabel = computed(() => {
     if (s === '请假') return '请假中';
     if (s === '今日无排班') return '今日无排班';
     return '签到';
-});
-
-/** 合格区间提示文案（后端按班次计划时间+宽限计算，仅提示不拦截） */
-const signWindowTip = computed(() => {
-    const info = dashboard.value.sign_info || {};
-    if (!info.shift_name || info.shift_name === '—') return '';
-    const inEnd = info.qualified_check_in_end;
-    const outStart = info.qualified_check_out_start;
-    if (!inEnd || !outStart) return '';
-    return `上班 ${inEnd} 之前、下班 ${outStart} 之后`;
 });
 
 const statusTagClass = computed(() => {
@@ -787,10 +776,6 @@ onUnmounted(() => {
 }
 .sign-actual .actual-item b {
     color: var(--text); font-weight: 600; margin-left: 4px;
-}
-.sign-window-tip {
-    font-size: 11px; color: var(--text-muted); text-align: center;
-    margin: 0 0 6px; line-height: 1.4;
 }
 .sign-actions {
     display: flex; gap: 10px; justify-content: center;
