@@ -402,6 +402,9 @@ class AttendanceController extends Controller
         if (! $schedule) {
             return $this->fail(4023, '关联排班不存在，无法补卡');
         }
+        if (! $schedule->shift) {
+            return $this->fail(4024, '关联排班的班次已被删除，无法补卡');
+        }
 
         $applied = DB::transaction(function () use ($record, $schedule, $user) {
             $att = AttendanceRecord::firstOrNew([
@@ -525,6 +528,11 @@ class AttendanceController extends Controller
         // 请假中的排班不允许签到（请假审批通过后排班已置为请假状态）
         if ($schedule->status->value === 'leave' || $schedule->leave_id) {
             return $this->fail(4007, '今日请假中，无需签到');
+        }
+
+        // 关联班次已被删除的排班（2026-12-31 线上事故）：无法计算计划打卡时间，明确提示而非 500
+        if (! $schedule->shift) {
+            return $this->fail(4024, '该排班关联的班次已被删除，请联系管理员调整排班后再签到');
         }
 
         // 考勤记录归属「排班当天」（夜班跨零点补签时为昨天）

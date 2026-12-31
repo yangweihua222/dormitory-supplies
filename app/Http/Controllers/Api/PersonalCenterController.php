@@ -67,10 +67,14 @@ class PersonalCenterController extends Controller
         foreach ($schedules as $schedule) {
             $isLeave = $schedule->status->value === 'leave' || $schedule->leave_id;
             if ($isLeave) { $leave++; continue; }
-            $outTime = $schedule->shift->check_out_time;
-            $end = $schedule->date->copy()->setTime((int) $outTime->format('H'), (int) $outTime->format('i'), (int) $outTime->format('s'));
-            if ($schedule->shift->check_out_time <= $schedule->shift->check_in_time) { $end->addDay(); }
-            if ($end->greaterThan(now())) { $ongoing++; continue; }
+            // 班次被删除的历史排班（shift 为 null）：无法判断是否仍在班内，按已结束处理，仅核对打卡记录
+            $inTime = $schedule->shift?->check_in_time;
+            $outTime = $schedule->shift?->check_out_time;
+            if ($inTime && $outTime) {
+                $end = $schedule->date->copy()->setTime((int) $outTime->format('H'), (int) $outTime->format('i'), (int) $outTime->format('s'));
+                if ($outTime <= $inTime) { $end->addDay(); }
+                if ($end->greaterThan(now())) { $ongoing++; continue; }
+            }
             $expected++;
             $record = $records->get($schedule->date->toDateString().'-'.$schedule->shift_id)?->first();
             if ($record) {

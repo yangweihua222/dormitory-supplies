@@ -64,6 +64,13 @@ class ShiftController extends Controller
     /** DELETE /api/shifts/{shift} 删除（软删除） */
     public function destroy(Shift $shift): JsonResponse
     {
+        // 删除校验（2026-12-31）：仍有今天及以后的排班引用时不允许删，避免排班悬空导致考勤统计/工作台报错
+        $futureCount = \App\Models\Schedule::where('shift_id', $shift->id)
+            ->where('date', '>=', today()->toDateString())->count();
+        if ($futureCount > 0) {
+            return $this->fail(1002, "该班次还有 {$futureCount} 条今天及以后的排班引用，请先调整这些排班后再删除");
+        }
+
         $shift->delete();
 
         return $this->ok(null, '已删除');
