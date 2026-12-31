@@ -456,6 +456,9 @@ import { ElMessage } from 'element-plus';
 import { accommodationApi } from '../api/accommodation';
 import { accommodationRequestApi } from '../api/accommodationRequest';
 import { roomApi } from '../api/room';
+import { useAuthStore } from '../stores/auth';
+
+const auth = useAuthStore();
 
 const emit = defineEmits(['saved']);
 
@@ -855,7 +858,7 @@ async function onPersonSave() {
     await personFormRef.value.validate();
     saving.value = true;
     try {
-        // 预操作（房源管理）：只建申请单，不动 accommodations
+        // 预操作（房源管理）：只建申请单，不动 accommodations；住宿办理红点=未办理申请数，建单后即时刷新
         if (mode.value === 'preCheckin') {
             await accommodationRequestApi.store({
                 type: 'checkin', student_no: personForm.student_no, name: personForm.name,
@@ -864,6 +867,7 @@ async function onPersonSave() {
             });
             ElMessage.success('已创建预安排入住申请单，请到「住宿办理」处理');
             formVisible.value = false;
+            auth.refreshPendingCounts();
             emit('saved');
             return;
         }
@@ -875,6 +879,7 @@ async function onPersonSave() {
             });
             ElMessage.success('已创建预调宿申请单，请到「住宿办理」处理');
             formVisible.value = false;
+            auth.refreshPendingCounts();
             emit('saved');
             return;
         }
@@ -885,6 +890,7 @@ async function onPersonSave() {
             });
             ElMessage.success('已创建预退宿申请单，请到「住宿办理」处理');
             formVisible.value = false;
+            auth.refreshPendingCounts();
             emit('saved');
             return;
         }
@@ -978,6 +984,8 @@ async function onPersonSave() {
             ? '计划调宿已登记，到期自动办理'
             : (processingRequest.value ? '办理完成' : '已保存'));
         formVisible.value = false;
+        // 办理会推动申请单转 processed / 产生补办待办，红点随之变化
+        auth.refreshPendingCounts();
         emit('saved');
     } catch (e) {
         if (e?.data?.errors) {

@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Enums\TodoStatus;
 use App\Enums\TodoType;
-use App\Models\Accommodation;
+use App\Models\AccommodationRequest;
 use App\Models\Todo;
 use App\Models\User;
 
@@ -13,8 +13,9 @@ use App\Models\User;
  *
  * 角标按菜单共享：统计该模块全部未完成待办，不按当前用户指派关系过滤。
  * 前端仅在用户拥有对应菜单权限时展示；待办列表仍按各自的指派范围展示。
- * 仅三类挂角标：住宿办理（住宿交接待办）、房卡借售（房卡归还）、设施报修（报修）。
- * 只统计未完成；交接按来源模块归类（source_type=Accommodation）。
+ * 仅三类挂角标：住宿办理（未办理的住宿申请单）、房卡借售（房卡归还）、设施报修（报修）。
+ * 只统计未完成；住宿办理红点=待办理申请数（预安排入住/预调宿/预退宿），
+ * 补办入住（办理选「否」）申请保持 pending，补办待办完成后转 processed，红点随之消除。
  */
 class MenuBadgeService
 {
@@ -23,22 +24,14 @@ class MenuBadgeService
     {
         $counts = Todo::query()
             ->where('status', TodoStatus::PENDING)
-            ->where(function ($q) {
-                $q->where(function ($repair) {
-                    $repair->where('type', TodoType::REPAIR)
-                        ->orWhere('type', TodoType::CARD_RETURN);
-                })
-                    ->orWhere(function ($handover) {
-                        $handover->where('type', TodoType::HANDOVER)
-                            ->where('source_type', Accommodation::class);
-                    });
-            })
+            ->whereIn('type', [TodoType::REPAIR->value, TodoType::CARD_RETURN->value])
             ->selectRaw('type, COUNT(*) as aggregate')
             ->groupBy('type')
             ->pluck('aggregate', 'type');
 
         return [
-            'accommodation' => (int) $counts->get(TodoType::HANDOVER->value, 0),
+            // 住宿办理：未办理申请数（含待补办手续的申请单）
+            'accommodation' => AccommodationRequest::where('status', 'pending')->count(),
             'card' => (int) $counts->get(TodoType::CARD_RETURN->value, 0),
             'repair' => (int) $counts->get(TodoType::REPAIR->value, 0),
         ];

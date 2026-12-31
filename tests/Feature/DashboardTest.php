@@ -130,16 +130,12 @@ class DashboardTest extends TestCase
     public function test_quick_entries_show_pending_counts_for_open_modules_only(): void
     {
         $admin = $this->adminUser();
-        $this->createTodo(TodoType::HANDOVER, ['source_type' => Accommodation::class, 'source_id' => 1]);
-        $this->createTodo(TodoType::HANDOVER, ['source_type' => Todo::class, 'source_id' => 1]); // 非住宿交接不归类
-        $this->createTodo(TodoType::HANDOVER, [
-            'source_type' => Accommodation::class, 'source_id' => 2,
-            'status' => TodoStatus::COMPLETED, 'completed_at' => now(),
-        ]);
+        // 住宿办理红点=未办理的住宿申请单（2026-12-31 起，交接待办已下线）
+        \App\Models\AccommodationRequest::create(['type' => 'checkin', 'student_no' => 'S901', 'name' => '待办理', 'gender' => 'male', 'status' => 'pending']);
+        \App\Models\AccommodationRequest::create(['type' => 'transfer', 'student_no' => 'S902', 'name' => '已办理', 'gender' => 'male', 'status' => 'processed']);
         $this->createTodo(TodoType::CARD_RETURN);
         $this->createTodo(TodoType::REPAIR);
         $this->createTodo(TodoType::REPAIR, ['status' => TodoStatus::COMPLETED, 'completed_at' => now()]);
-        $this->createTodo(TodoType::HANDOVER_OVERDUE); // 历史类型不计入住宿交接
 
         $entries = collect($this->actingAs($admin)->getJson('/api/dashboard')->assertOk()->json('data.quick_entries'))->keyBy('key');
 
@@ -230,8 +226,8 @@ class DashboardTest extends TestCase
     public function test_me_exposes_pending_counts_for_sidebar_badges(): void
     {
         $admin = $this->adminUser();
-        $this->createTodo(TodoType::HANDOVER, ['source_type' => Accommodation::class, 'source_id' => 1]);
-        $this->createTodo(TodoType::HANDOVER, ['source_type' => Todo::class, 'source_id' => 2]); // 非住宿交接不计
+        // 住宿办理红点=未办理的住宿申请单（2026-12-31 起，交接待办已下线）
+        \App\Models\AccommodationRequest::create(['type' => 'checkin', 'student_no' => 'S900', 'name' => '待办理', 'gender' => 'male', 'status' => 'pending']);
         $this->createTodo(TodoType::CARD_RETURN);
         $this->createTodo(TodoType::REPAIR);
         $this->createTodo(TodoType::REPAIR, ['status' => TodoStatus::COMPLETED, 'completed_at' => now()]);
