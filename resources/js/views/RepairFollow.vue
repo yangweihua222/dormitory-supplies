@@ -35,6 +35,7 @@
         <el-table-column label="检修时间" min-width="170">
           <template #default="{ row }"><span>{{ formatTime(row.check_at) }}</span></template>
         </el-table-column>
+        <el-table-column prop="reporter" label="填报人" min-width="110" />
         <template v-if="query.type === 'pole'">
           <el-table-column prop="maintain_content" label="维护内容" min-width="180" show-overflow-tooltip />
           <el-table-column prop="maintain_unit" label="维护单位" min-width="130" />
@@ -55,13 +56,12 @@
         <el-table-column label="状态" min-width="100">
           <template #default="{ row }"><el-tag :type="row.status_tag" disable-transitions>{{ row.status_label }}</el-tag></template>
         </el-table-column>
-        <el-table-column prop="reporter" label="填报人" min-width="110" />
         <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
               <a class="qt-link" @click="openDetail(row)"><QtIcon name="eye" :size="13" /> 详情</a>
-              <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-              <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+              <a v-if="canManage(row)" class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
+              <a v-if="canManage(row)" class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
             </div>
           </template>
         </el-table-column>
@@ -179,6 +179,12 @@ const query = reactive({ type: 'pole', status: '', date: '', keyword: '', page: 
 function formatTime(v) { return v ? dayjs(v).format('YYYY-MM-DD HH:mm:ss') : '—'; }
 function yesNoLabel(v) { return v === 'yes' ? '是' : (v === 'no' ? '否' : '—'); }
 const activeTypeLabel = computed(() => types.value.find((t) => t.value === activeTab.value)?.label || '');
+
+/** 编辑/删除权限（2026-12-31）：管理员/主管任意条；普通人员仅本人填报的记录 */
+function canManage(row) {
+    if (['admin', 'supervisor'].includes(auth.user?.identity)) return true;
+    return !!auth.user?.id && Number(row.reporter_id) === Number(auth.user.id);
+}
 
 async function load(page = 1) {
     query.page = page;

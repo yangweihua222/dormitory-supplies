@@ -33,7 +33,11 @@
     <!-- 列表 -->
     <div class="qt-table-wrap">
       <el-table :data="rows" v-loading="loading" style="width:100%">
+        <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
         <el-table-column prop="report_date" label="日期" min-width="80" />
+        <el-table-column prop="reporter" label="填报人" min-width="100">
+          <template #default="{ row }"><span>{{ row.reporter || '—' }}</span></template>
+        </el-table-column>
         <el-table-column prop="location" label="报修地点" min-width="85" />
         <el-table-column label="报修类别" min-width="70">
           <template #default="{ row }">
@@ -61,16 +65,13 @@
             <el-tag :type="row.repair_status_type" disable-transitions>{{ row.repair_status_label }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="reporter" label="填报人" min-width="100">
-          <template #default="{ row }"><span>{{ row.reporter || '—' }}</span></template>
-        </el-table-column>
         <el-table-column prop="created_at" label="创建时间" min-width="115" />
         <el-table-column prop="updated_at" label="修改时间" min-width="115" />
         <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
-              <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-              <a class="qt-link danger" @click="onDelete(row)">
+              <a v-if="canManage(row) || isFollowerOf(row)" class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> {{ canManage(row) ? '编辑' : '维修情况' }}</a>
+              <a v-if="canManage(row)" class="qt-link danger" @click="onDelete(row)">
                 <QtIcon name="trash" :size="13" /> 删除
               </a>
             </div>
@@ -87,13 +88,16 @@
     </div>
 
     <!-- 新增/编辑弹窗 -->
-    <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? '编辑报修' : '报修登记'"
+    <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? (dialog.statusOnly ? '修改维修情况' : '编辑报修') : '报修登记'"
       width="900px" :close-on-click-modal="false" destroy-on-close>
-      <el-alert v-if="restrictTip" :title="restrictTip" type="warning" :closable="false" show-icon
+      <el-alert v-if="dialog.isEdit && dialog.statusOnly" title="跟修人仅可修改该条报修的「维修情况」" type="info" :closable="false" show-icon
+        style="margin-bottom:14px;" />
+      <el-alert v-else-if="restrictTip" :title="restrictTip" type="warning" :closable="false" show-icon
         style="margin-bottom:14px;" />
 
       <el-form ref="formRef" class="repair-form" :model="form" :rules="rules" label-width="110px" label-position="left">
-        <div class="form-grid-2 form-grid-top">
+        <template v-if="!dialog.statusOnly">
+          <div class="form-grid-2 form-grid-top">
           <el-form-item label="报修日期" prop="report_date">
             <el-date-picker v-model="form.report_date" type="date" value-format="YYYY-MM-DD"
               placeholder="请选择" style="width:100%" />
@@ -124,8 +128,7 @@
             placeholder="请详细描述报修问题" />
         </el-form-item>
 
-        <div class="form-grid-2">
-          <el-form-item label="维修日期" prop="repair_date">
+        <div class="form-grid-2">          <el-form-item label="维修日期" prop="repair_date">
             <el-date-picker v-model="form.repair_date" type="date" value-format="YYYY-MM-DD"
               placeholder="请选择" style="width:100%" />
           </el-form-item>
@@ -155,12 +158,13 @@
             </el-select>
           </el-form-item>
         </div>
+        </template>
 
         <el-form-item label="维修情况" prop="repair_status">
-          <el-select v-model="form.repair_status" placeholder="请选择" style="width:200px" :disabled="!canEditStatus">
+          <el-select v-model="form.repair_status" placeholder="请选择" style="width:200px" :disabled="dialog.statusOnly ? false : !canEditStatus">
             <el-option v-for="s in statuses" :key="s.value" :label="s.label" :value="s.value" />
           </el-select>
-          <span v-if="!canEditStatus" class="field-tip">仅管理员与跟修人可改（跟修人选为自己即可编辑）</span>
+          <span v-if="!dialog.statusOnly && !canEditStatus" class="field-tip">仅管理员与跟修人可改（跟修人选为自己即可编辑）</span>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -201,6 +205,16 @@ const restrictTip = computed(() => {
     return '';
 });
 
+/** 编辑/删除权限（2026-12-31）：管理员/主管任意条；普通人员仅本人填报的记录 */
+const isManager = computed(() => ['admin', 'supervisor'].includes(auth.user?.identity));
+function canManage(row) {
+    return isManager.value || (!!auth.user?.id && Number(row.reporter_id) === Number(auth.user.id));
+}
+/** 该条报修的跟修人是否本人（非填报人/管理员时，仅可修改「维修情况」） */
+function isFollowerOf(row) {
+    return !!row.follower_id && !!auth.user?.id && Number(row.follower_id) === Number(auth.user.id);
+}
+
 const query = reactive({ location: '', category: '', date: '', repair_status: '', page: 1, pageSize: 10 });
 
 async function load(page = 1) {
@@ -217,7 +231,7 @@ async function load(page = 1) {
 function search() { load(1); }
 
 const formRef = ref();
-const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null });
+const dialog = reactive({ visible: false, isEdit: false, saving: false, editId: null, statusOnly: false });
 const locationTypes = ['房间号', '公共区域', '办公区', '设施'];
 const form = reactive({
     report_date: '', location_type: '', room_no: '', category: '', sub_category: '', description: '',
@@ -255,6 +269,7 @@ function today() {
 function openCreate() {
     dialog.isEdit = false;
     dialog.editId = null;
+    dialog.statusOnly = false;
     Object.assign(form, {
         report_date: today(), location_type: '', room_no: '', category: categories.value[0]?.value || '',
         sub_category: '', description: '', repair_date: '', appoint_period: 'am',
@@ -268,6 +283,8 @@ function openCreate() {
 function openEdit(row) {
     dialog.isEdit = true;
     dialog.editId = row.id;
+    // 跟修人（非填报人/管理员）只弹「维修情况」小表单，其余字段不可见不可改
+    dialog.statusOnly = !canManage(row) && isFollowerOf(row);
     const location = row.location || '';
     const matchedType = locationTypes.find(type => location === type || location.startsWith(`${type}：`));
     const roomNo = matchedType === '房间号' && location.startsWith('房间号：')
@@ -292,6 +309,19 @@ function openEdit(row) {
 }
 
 async function onSave() {
+    // 跟修人仅改维修情况：提交单字段，不走整体表单校验
+    if (dialog.statusOnly) {
+        if (!form.repair_status) return;
+        dialog.saving = true;
+        try {
+            await repairApi.update(dialog.editId, { repair_status: form.repair_status });
+            ElMessage.success('已保存');
+            dialog.visible = false;
+            load(query.page);
+        } finally { dialog.saving = false; }
+        return;
+    }
+
     await formRef.value.validate();
 
     // 仅管理员与该条跟修人可提交「维修情况」；其余人照常提交其余字段

@@ -58,9 +58,13 @@ class RepairFollowController extends Controller
         return $this->ok($this->toRow($row->load('reporter')), '已登记');
     }
 
-    /** PUT /api/repair-follows/{repairFollow} 编辑（check_at 不变） */
+    /** PUT /api/repair-follows/{repairFollow} 编辑（check_at 不变；2026-12-31：仅填报人本人或管理员/主管） */
     public function update(Request $request, RepairFollow $repairFollow): JsonResponse
     {
+        $user = $request->user();
+        if (! $user->canSeeFullHistory() && (int) $repairFollow->reporter_id !== (int) $user->id) {
+            return $this->fail(1002, '只能编辑自己填报的跟修记录');
+        }
         $data = $request->validate($this->rules(), $this->messages());
         unset($data['check_at']);
         $repairFollow->update($data);
@@ -68,9 +72,13 @@ class RepairFollowController extends Controller
         return $this->ok($this->toRow($repairFollow->refresh()->load('reporter')), '已保存');
     }
 
-    /** DELETE /api/repair-follows/{repairFollow} 删除 */
-    public function destroy(RepairFollow $repairFollow): JsonResponse
+    /** DELETE /api/repair-follows/{repairFollow} 删除（2026-12-31：仅填报人本人或管理员/主管） */
+    public function destroy(Request $request, RepairFollow $repairFollow): JsonResponse
     {
+        $user = $request->user();
+        if (! $user->canSeeFullHistory() && (int) $repairFollow->reporter_id !== (int) $user->id) {
+            return $this->fail(1002, '只能删除自己填报的跟修记录');
+        }
         $repairFollow->delete();
 
         return $this->ok(null, '已删除');

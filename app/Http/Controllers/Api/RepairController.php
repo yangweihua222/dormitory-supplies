@@ -124,6 +124,10 @@ class RepairController extends Controller
             }
             $data = $request->validate(['repair_status' => ['required', 'in:pending,processing,done']]);
         } else {
+            // 整体编辑（2026-12-31）：仅填报人本人或管理员/主管；跟修人只能走上面的「维修情况」部分更新
+            if (! $user->canSeeFullHistory() && (int) $repair->reporter_id !== (int) $user->id) {
+                return $this->fail(1002, '只能编辑自己填报的报修记录');
+            }
             $data = $request->validate($this->rules(), $this->messages());
             // 按「本次提交的跟修人」判定：编辑时把跟修人改成自己即可同时改维修情况
             $effectiveFollower = array_key_exists('follower_id', $data)
@@ -148,9 +152,14 @@ class RepairController extends Controller
         return $this->ok($this->toRow($repair->refresh()), '已保存');
     }
 
-    /** DELETE /api/repairs/{repair} 删除 */
+    /** DELETE /api/repairs/{repair} 删除（2026-12-31：仅填报人本人或管理员/主管） */
     public function destroy(Request $request, Repair $repair): JsonResponse
     {
+        $user = $request->user();
+        if (! $user->canSeeFullHistory() && (int) $repair->reporter_id !== (int) $user->id) {
+            return $this->fail(1002, '只能删除自己填报的报修记录');
+        }
+
         DB::transaction(function () use ($repair) {
             // 撤销该报修的全部维修待办（含已完成的，避免留下悬空待办）
             Todo::where('type', TodoType::REPAIR)
@@ -398,6 +407,7 @@ class RepairController extends Controller
             'report_text' => $repair->is_reported_platform ? '是' : '否',
             'follower_id' => $repair->follower_id,
             'follower' => $repair->follower?->username,
+            'reporter_id' => $repair->reporter_id,
             'reporter' => $repair->reporter?->username,
             'repair_status' => $repair->repair_status->value,
             'repair_status_label' => $repair->repair_status->label(),
