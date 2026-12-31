@@ -1,5 +1,7 @@
 /* ========== 设计令牌（与原型 style.css 一致） ========== */
 :root {
+  /* Element Plus 组件内部字体变量一并统一，避免 EP 组件仍用旧栈导致数字/汉字两种字体混排 */
+  --el-font-family: 'Microsoft YaHei', 'PingFang SC', 'Helvetica Neue', Helvetica, Arial, sans-serif;
   --primary: #1e88e5;
   --primary-dark: #1976d2;
   --primary-light: #42a5f5;
@@ -20,7 +22,8 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body, #app { height: 100%; }
 body {
-  font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Arial, sans-serif;
+  /* Windows 字体放最前：数字/英文与汉字统一走微软雅黑（原栈 Mac 字体在 Windows 全缺失，数字落到 Arial 造成混排显花） */
+  font-family: 'Microsoft YaHei', 'PingFang SC', 'Helvetica Neue', Helvetica, Arial, sans-serif;
   font-size: 14px; color: var(--text);
   -webkit-font-smoothing: antialiased;
 }
