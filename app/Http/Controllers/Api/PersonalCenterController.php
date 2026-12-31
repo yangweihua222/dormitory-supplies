@@ -12,6 +12,7 @@ use App\Models\LeaveBalance;
 use App\Models\Notice;
 use App\Models\Schedule;
 use App\Models\Todo;
+use App\Models\TodoAssignee;
 use App\Models\User;
 use App\Support\ApiResponse;
 use Carbon\Carbon;
@@ -134,6 +135,23 @@ class PersonalCenterController extends Controller
             'notice_unread' => $noticeUnread,
             'today_activity' => $todayActivity,
         ]);
+    }
+
+    /**
+     * 当日工作汇总条目标记已读：本人点击「工作办理详情」即视为已读（幂等）。
+     * 已读状态落在本人 todo_assignees 行上，按人隔离；重复点击不覆盖首次已读时间。
+     * POST /api/me/activity-read { todo_id }
+     */
+    public function markActivityRead(Request $request): JsonResponse
+    {
+        $data = $request->validate(['todo_id' => ['required', 'integer', 'exists:todos,id']]);
+
+        TodoAssignee::where('user_id', $request->user()->id)
+            ->where('todo_id', $data['todo_id'])
+            ->whereNull('activity_read_at')
+            ->update(['activity_read_at' => now()]);
+
+        return $this->ok(['marked' => true]);
     }
 
     /**
@@ -296,7 +314,10 @@ class PersonalCenterController extends Controller
             if ($todo->content) {
                 $detail[] = ['label' => '事项说明', 'value' => $todo->content];
             }
-            $items[] = $act($type, $typeLabel, $title, $at, $detail);
+            $items[] = array_merge($act($type, $typeLabel, $title, $at, $detail), [
+                'todo_id' => $todo->id,
+                'is_read' => $assignee->activity_read_at !== null,
+            ]);
         }
 
         // 排序键精确到秒，避免同分钟内依赖 $items 拼接顺序造成视觉乱序
@@ -309,6 +330,8 @@ class PersonalCenterController extends Controller
             'title' => $a['title'],
             'occurred_at' => $a['occurred_at'] ? substr($a['occurred_at'], 0, 16) : null,
             'detail' => $a['detail'],
+            'todo_id' => $a['todo_id'],
+            'is_read' => $a['is_read'],
         ], $items);
 
         return array_slice($items, 0, 20);

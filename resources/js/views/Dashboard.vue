@@ -152,8 +152,8 @@
           <span class="card-date muted">{{ dashboard.date }} {{ dashboard.weekday }}</span>
         </div>
         <div class="today-list">
-          <div v-for="(a, i) in todayActivity" :key="i" class="today-row today-row-click" @click="openActivity(a)">
-            <span class="recent-dot" />
+          <div v-for="(a, i) in todayActivity" :key="i" class="today-row today-row-click" :class="a.is_read ? 'is-read' : 'is-unread'" @click="openActivity(a)">
+            <span class="recent-dot" :class="a.is_read ? 'is-read' : 'is-unread'" />
             <span class="today-row-title" :title="a.title">{{ a.title }}</span>
             <span class="muted today-row-time">{{ a.occurred_at?.slice(11) }}</span>
           </div>
@@ -329,6 +329,12 @@ const currentActivity = ref(null);
 function openActivity(a) {
     currentActivity.value = a;
     activityVisible.value = true;
+    // 点击详情即已读：蓝点由未读转已读（置灰），并持久化到后端（幂等）
+    if (a.is_read) return;
+    a.is_read = true;
+    http.post('/me/activity-read', { todo_id: a.todo_id }).catch(() => {
+        a.is_read = false; // 失败回滚，下次进入仍提示未读
+    });
 }
 const noticeVisible = ref(false);
 const currentNotice = ref({});
@@ -783,7 +789,12 @@ onUnmounted(() => {
     padding: 12px 0; border-bottom: 1px solid var(--border-light); font-size: 13px;
 }
 .today-row:last-child { border-bottom: 0; }
-.recent-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); flex-shrink: 0; }
+.recent-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+/* 已读/未读区分：未读=蓝点+标题加粗，已读=灰点+标题置灰（点击详情即已读） */
+.recent-dot.is-unread { background: var(--primary); }
+.recent-dot.is-read { background: var(--border, #c0c4cc); }
+.today-row.is-unread .today-row-title { font-weight: 600; }
+.today-row.is-read .today-row-title { color: var(--text-muted); font-weight: 400; }
 .today-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .today-row-time { flex-shrink: 0; font-size: 11px; }
 .today-row-click { cursor: pointer; transition: background .15s; }

@@ -520,6 +520,41 @@ class PersonalCenterTest extends TestCase
             ->assertJsonPath('data.today_activity.0.detail.0.value', '交给下一班继续处理');
     }
 
+    /** 当日汇总已读/未读：完成待办后未读，本人点击详情即已读，按人隔离（2026-12-31） */
+    public function test_today_activity_mark_read_on_detail_open(): void
+    {
+        Carbon::setTestNow('2026-12-10 15:00:00');
+        $me = $this->staffUser();
+        $other = $this->staffUser();
+        $todo = Todo::create([
+            'type' => TodoType::HANDOVER, 'title' => '交接：张三 101', 'status' => TodoStatus::PENDING,
+            'source_type' => Repair::class, 'source_id' => 0, 'created_by' => $me->id,
+        ]);
+        TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $me->id]);
+        TodoAssignee::create(['todo_id' => $todo->id, 'user_id' => $other->id]);
+        $this->actingAs($me)->postJson("/api/todos/{$todo->id}/complete")->assertOk();
+        // 另一接收人视为同时完成（同一待办由完成动作统一落 completed_at）
+        TodoAssignee::where('todo_id', $todo->id)->where('user_id', $other->id)->update(['completed_at' => now()]);
+
+        // 完成后未读
+        $row = $this->actingAs($me)->getJson('/api/me/center')->assertOk()->json('data.today_activity.0');
+        $this->assertSame($todo->id, $row['todo_id']);
+        $this->assertFalse($row['is_read']);
+
+        // 点击详情标记已读：接口幂等，本地状态转已读
+        $this->actingAs($me)->postJson('/api/me/activity-read', ['todo_id' => $todo->id])
+            ->assertOk()->assertJsonPath('data.marked', true);
+        $this->actingAs($me)->getJson('/api/me/center')->assertOk()
+            ->assertJsonPath('data.today_activity.0.is_read', true);
+
+        // 重复标记不报错
+        $this->actingAs($me)->postJson('/api/me/activity-read', ['todo_id' => $todo->id])->assertOk();
+
+        // 按人隔离：另一接收人仍是未读
+        $this->actingAs($other)->getJson('/api/me/center')->assertOk()
+            ->assertJsonPath('data.today_activity.0.is_read', false);
+    }
+
     /** 同一次维修的报修完成记录与待办完成记录只展示一条 */
     public function test_today_activity_deduplicates_same_repair_by_source_id(): void
     {

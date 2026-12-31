@@ -60,6 +60,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index']);
     Route::get('/me/center', [PersonalCenterController::class, 'index']);
     Route::get('/me/duty-calendar', [PersonalCenterController::class, 'dutyCalendar']);
+    Route::post('/me/activity-read', [PersonalCenterController::class, 'markActivityRead']);
 
     // 考勤签到（工作台入口，全员可用）
     Route::post('/attendance/sign-in', [AttendanceController::class, 'signIn']);
