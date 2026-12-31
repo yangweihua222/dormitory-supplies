@@ -54,6 +54,8 @@ class LeaveCoverageTest extends TestCase
             'reason' => '家中有事',
             'start_date' => '2026-12-05',
             'end_date' => '2026-12-06',
+            // 替班人员已改必填且不能与请假人相同
+            'substitute_user_id' => $user->id === $this->staffA->id ? $this->staffB->id : $this->staffA->id,
         ], $overrides);
     }
 

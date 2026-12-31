@@ -151,7 +151,7 @@ class LeaveController extends Controller
             'reason' => ['nullable', 'string', 'max:500'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
-            'substitute_user_id' => ['nullable', 'exists:users,id'],
+            'substitute_user_id' => ['required', 'exists:users,id', 'different:user_id'],
             'images' => ['nullable', 'array', 'max:9'],
             'images.*' => ['string'],
         ], [
@@ -161,6 +161,8 @@ class LeaveController extends Controller
             'start_date.required' => '请选择开始时间',
             'end_date.required' => '请选择结束时间',
             'end_date.after_or_equal' => '结束时间不能早于开始时间',
+            'substitute_user_id.required' => '请选择替班人员',
+            'substitute_user_id.different' => '替班人员不能与请假人相同',
             'images.max' => '图片最多 9 张',
         ]);
 
@@ -216,11 +218,13 @@ class LeaveController extends Controller
             'reason' => ['nullable', 'string', 'max:500'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
-            'substitute_user_id' => ['nullable', 'exists:users,id'],
+            'substitute_user_id' => ['required', 'exists:users,id', 'different:user_id'],
             'images' => ['nullable', 'array', 'max:9'],
             'images.*' => ['string'],
         ], [
             'end_date.after_or_equal' => '结束时间不能早于开始时间',
+            'substitute_user_id.required' => '请选择替班人员',
+            'substitute_user_id.different' => '替班人员不能与请假人相同',
             'images.max' => '图片最多 9 张',
         ]);
 

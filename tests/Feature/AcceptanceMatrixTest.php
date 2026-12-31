@@ -235,6 +235,7 @@ class AcceptanceMatrixTest extends TestCase
             'reason' => '年假',
             'start_date' => '2026-12-10',
             'end_date' => '2026-12-12',
+            'substitute_user_id' => User::factory()->create(['username' => '替班甲'])->id,
         ];
 
         $res = $this->actingAs($u)->postJson('/api/leaves', $payload);

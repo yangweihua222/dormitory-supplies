@@ -54,6 +54,7 @@ class LeaveApprovalTest extends TestCase
             'reason' => '家中有事',
             'start_date' => '2026-09-20',
             'end_date' => '2026-09-21',
+            'substitute_user_id' => User::factory()->create()->id,
         ];
         $res = $this->actingAs($staff)->postJson('/api/leaves', $payload);
         $res->assertOk()->assertJsonPath('code', 0);
@@ -139,6 +140,7 @@ class LeaveApprovalTest extends TestCase
             'reason' => '休假',
             'start_date' => '2026-09-20',
             'end_date' => '2026-09-22', // 含首尾 3 天
+            'substitute_user_id' => User::factory()->create()->id,
         ];
     }
 

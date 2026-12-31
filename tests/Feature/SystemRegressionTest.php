@@ -228,6 +228,7 @@ class SystemRegressionTest extends TestCase
             'user_id' => $staff->id, 'applied_at' => '2026-12-16 09:00:00',
             'type' => 'personal', 'start_date' => '2026-12-20', 'end_date' => '2026-12-21',
             'reason' => '系统测试事假',
+            'substitute_user_id' => User::factory()->create()->id,
         ]);
         $created->assertOk()->assertJsonPath('code', 0);
         $id = $created->json('data.id');
@@ -237,6 +238,7 @@ class SystemRegressionTest extends TestCase
             'user_id' => $staff->id, 'applied_at' => '2026-12-16 09:00:00',
             'type' => 'personal', 'start_date' => '2026-12-20', 'end_date' => '2026-12-22',
             'reason' => '系统测试事假改',
+            'substitute_user_id' => User::factory()->create()->id,
         ])->assertOk()->assertJsonPath('code', 0);
 
         $this->actingAs($admin)->postJson("/api/leaves/{$id}/approve")
@@ -252,6 +254,7 @@ class SystemRegressionTest extends TestCase
         $leave2 = $this->actingAs($admin)->postJson('/api/leaves', [
             'user_id' => $staff->id, 'applied_at' => '2026-12-16 09:00:00',
             'type' => 'sick', 'start_date' => '2026-12-23', 'end_date' => '2026-12-23',
+            'substitute_user_id' => User::factory()->create()->id,
         ])->json('data.id');
         $staffWithMenu = $this->grantMenus($staff, ['leave']);
         $this->actingAs($staffWithMenu)->postJson("/api/leaves/{$leave2}/approve")

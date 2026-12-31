@@ -19,7 +19,7 @@
             value-format="YYYY-MM-DD HH:mm" style="width:100%" />
         </el-form-item>
         <el-form-item label="替班人员" prop="substitute_user_id">
-          <el-select v-model="form.substitute_user_id" placeholder="请选择" clearable filterable style="width:100%">
+          <el-select v-model="form.substitute_user_id" placeholder="请选择替班人员" clearable filterable style="width:100%">
             <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.id" />
           </el-select>
         </el-form-item>
@@ -95,6 +95,7 @@ const rules = {
     start_date: [{ required: true, message: '请选择开始时间', trigger: 'change' }],
     end_date: [{ required: true, message: '请选择结束时间', trigger: 'change' }],
     reason: [{ required: true, message: '请填写请假理由', trigger: 'blur' }],
+    substitute_user_id: [{ required: true, message: '请选择替班人员', trigger: 'change' }],
 };
 
 async function openCreate() {

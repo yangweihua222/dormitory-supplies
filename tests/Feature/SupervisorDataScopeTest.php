@@ -69,6 +69,7 @@ class SupervisorDataScopeTest extends TestCase
             'reason' => '家中有事',
             'start_date' => '2026-12-05',
             'end_date' => '2026-12-06',
+            'substitute_user_id' => User::factory()->create()->id,
         ])->assertOk()->assertJsonPath('code', 0);
     }
 
