@@ -28,39 +28,39 @@
     <div class="qt-table-wrap">
       <el-table :data="rows" v-loading="loading" style="width:100%">
         <el-table-column type="index" label="序号" width="70" :index="(i) => (query.page - 1) * query.pageSize + i + 1" />
-        <el-table-column label="申请类型" width="120">
+        <el-table-column label="申请类型" min-width="120">
           <template #default="{ row }">
             <el-tag size="small" :type="row.type === 'checkin' ? 'success' : (row.type === 'transfer' ? 'primary' : 'warning')" disableTransitions>
               {{ row.type_label }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="student_no" label="学号" width="140" />
-        <el-table-column prop="name" label="姓名" width="120" />
+        <el-table-column prop="student_no" label="学号" min-width="140" />
+        <el-table-column prop="name" label="姓名" min-width="120" />
         <el-table-column prop="gender_label" label="性别" width="70" />
-        <el-table-column label="原房间号" width="110">
+        <el-table-column label="原房间号" min-width="110">
           <template #default="{ row }"><span>{{ row.from_room_no || '—' }}</span></template>
         </el-table-column>
-        <el-table-column label="目标房间/床位" width="150">
+        <el-table-column label="目标房间/床位" min-width="150">
           <template #default="{ row }">
             <span>{{ row.type === 'checkout' ? '—' : (row.room_no || '—') }}<template v-if="row.type !== 'checkout' && row.bed_no"> / {{ row.bed_no }}号床</template></span>
           </template>
         </el-table-column>
-        <el-table-column prop="created_by_name" label="创建人" width="110">
+        <el-table-column prop="created_by_name" label="创建人" min-width="110">
           <template #default="{ row }"><span>{{ row.created_by_name || '—' }}</span></template>
         </el-table-column>
-        <el-table-column prop="created_at" label="创建时间" width="150" />
-        <el-table-column v-if="canSeeAll" label="办理状态" width="100">
+        <el-table-column prop="created_at" label="创建时间" min-width="150" />
+        <el-table-column v-if="canSeeAll" label="办理状态" min-width="100">
           <template #default="{ row }">
             <el-tag size="small" :type="row.status === 'processed' ? 'info' : 'warning'" disableTransitions>
               {{ row.status_label || (row.status === 'processed' ? '已办理' : '待办理') }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column v-if="canSeeAll" prop="processed_at" label="办理完成时间" width="170">
+        <el-table-column v-if="canSeeAll" prop="processed_at" label="办理完成时间" min-width="170">
           <template #default="{ row }"><span>{{ row.processed_at || '—' }}</span></template>
         </el-table-column>
-        <el-table-column label="操作" min-width="180">
+        <el-table-column label="操作" width="180">
           <template #default="{ row }">
             <a v-if="row.status !== 'processed'" class="qt-link" @click="onProcess(row)"><QtIcon name="check" :size="13" /> {{ processLabel(row.type) }}</a>
             <span v-else class="qt-muted">已办理</span>
