@@ -222,44 +222,8 @@
       </template>
     </el-dialog>
 
-    <!-- 住宿历史：一条流水一行，预安排与正式办理分别展示 -->
-    <el-dialog v-model="accommodationHistory.visible" title="住宿历史" width="1080px" :close-on-click-modal="false" destroy-on-close>
-      <div class="th-filter">
-        <el-input v-model.trim="accommodationHistory.q.keyword" placeholder="学号 / 姓名 / 房间号 / 操作人" clearable style="width:240px" @keyup.enter="loadAccommodationHistory(1)" />
-        <el-select v-model="accommodationHistory.q.type" placeholder="全部环节" clearable style="width:150px">
-          <el-option label="预安排入住" value="pre_checkin" />
-          <el-option label="预安排调宿" value="pre_transfer" />
-          <el-option label="预安排退宿" value="pre_checkout" />
-          <el-option label="办理入住" value="complete_checkin" />
-          <el-option label="办理调宿" value="complete_transfer" />
-          <el-option label="办理退宿" value="complete_checkout" />
-        </el-select>
-        <el-button type="primary" @click="loadAccommodationHistory(1)"><QtIcon name="search" :size="13" />&nbsp;查询</el-button>
-        <el-button style="margin-left:auto" @click="onAccommodationHistoryExport"><QtIcon name="download" :size="13" />&nbsp;导出</el-button>
-      </div>
-      <el-table :data="accommodationHistory.rows" v-loading="accommodationHistory.loading" size="small" border>
-        <el-table-column prop="student_no" label="学号" width="160" />
-        <el-table-column prop="name" label="姓名" width="120" show-overflow-tooltip />
-        <el-table-column prop="action_label" label="业务环节" width="120">
-          <template #default="{ row }">
-            <el-tag size="small" :type="row.stage === 'pre' ? 'warning' : 'success'">{{ row.action_label }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="原房间" width="100">
-          <template #default="{ row }">{{ row.from_room_no || '—' }}</template>
-        </el-table-column>
-        <el-table-column label="目标房间" width="100">
-          <template #default="{ row }">{{ row.room_no || '—' }}</template>
-        </el-table-column>
-        <el-table-column prop="bed_no" label="床位" width="70" />
-        <el-table-column prop="action_at" label="发生时间" width="160" />
-        <el-table-column prop="operator" label="操作人" width="110" show-overflow-tooltip />
-        <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
-      </el-table>
-      <div class="th-pager">
-        <el-pagination layout="total, prev, pager, next" :total="accommodationHistory.total" :page-size="accommodationHistory.q.pageSize" :current-page="accommodationHistory.q.page" @current-change="loadAccommodationHistory" />
-      </div>
-    </el-dialog>
+    <!-- 住宿历史：共用组件（住宿办理页同款） -->
+    <AccommodationHistoryDialog ref="accommodationHistoryRef" />
 
     <!-- 批量退宿弹窗：选文件 → 匹配预览 → 确认导入 -->
     <el-dialog v-model="batchCheckout.visible" title="批量退宿" width="760px" :close-on-click-modal="false" destroy-on-close>
@@ -307,9 +271,9 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { roomApi } from '../api/room';
 import { accommodationApi } from '../api/accommodation';
 import { accommodationRequestApi } from '../api/accommodationRequest';
-import { accommodationFlowApi } from '../api/accommodationFlow';
 import QtIcon from '../components/QtIcon.vue';
 import AccommodationDialogs from '../components/AccommodationDialogs.vue';
+import AccommodationHistoryDialog from '../components/AccommodationHistoryDialog.vue';
 
 // ---------- 网格视图 ----------
 const gridLoading = ref(false);
@@ -590,42 +554,10 @@ async function onBatchCheckoutConfirm() {
     }
 }
 
-// ---------- 住宿历史 ----------
-const accommodationHistory = reactive({
-    visible: false, loading: false, rows: [], total: 0,
-    q: { keyword: '', type: '', page: 1, pageSize: 10 },
-});
+// ---------- 住宿历史（共用组件 AccommodationHistoryDialog） ----------
+const accommodationHistoryRef = ref();
 function openAccommodationHistory() {
-    accommodationHistory.visible = true;
-    loadAccommodationHistory(1);
-}
-async function loadAccommodationHistory(page = 1) {
-    accommodationHistory.q.page = page;
-    accommodationHistory.loading = true;
-    try {
-        const params = { ...accommodationHistory.q };
-        if (!params.type) delete params.type;
-        const res = await accommodationFlowApi.index(params);
-        const data = res.data || {};
-        accommodationHistory.rows = data.list || [];
-        accommodationHistory.total = data.total || 0;
-    } catch { ElMessage.error('加载住宿历史失败'); } finally { accommodationHistory.loading = false; }
-}
-async function onAccommodationHistoryExport() {
-    try {
-        const params = { ...accommodationHistory.q };
-        delete params.page; delete params.pageSize;
-        if (!params.type) delete params.type;
-        const res = await accommodationFlowApi.export(params);
-        const blob = res instanceof Blob ? res : new Blob([res]);
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = '住宿历史.xlsx';
-        document.body.appendChild(link); link.click(); document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-        ElMessage.success('导出成功');
-    } catch { ElMessage.error('导出失败，请重试'); }
+    accommodationHistoryRef.value?.open();
 }
 
 async function onRoomExportCommand(cmd) {
@@ -725,9 +657,6 @@ onActivated(() => {
 .bc-toolbar{display:flex;gap:12px;align-items:center;margin-bottom:10px}
 .bc-loading{min-height:80px;color:var(--text-muted);font-size:13px}
 .bc-alert{margin-bottom:10px}
-/* 住宿历史弹窗 */
-.th-filter{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
-.th-pager{display:flex;justify-content:flex-end;margin-top:12px}
 /* 房源信息表 */
 .rg-room-info{margin-top:18px}
 .rg-sec-t{font-size:14px;font-weight:700;padding-left:9px;border-left:3px solid var(--primary,#409eff);line-height:1.2;margin-bottom:12px}

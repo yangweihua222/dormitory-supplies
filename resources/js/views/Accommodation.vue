@@ -6,7 +6,6 @@
         <span class="qt-filter-label">姓名/学号</span>
         <el-input v-model.trim="studentKeyword" placeholder="搜索在住学生" clearable style="width:220px" @keyup.enter="searchStudent" />
       </div>
-      <el-button type="primary" @click="searchStudent"><QtIcon name="search" :size="13" />&nbsp;查询学生</el-button>
       <div class="qt-filter">
         <span class="qt-filter-label">申请类型</span>
         <el-select v-model="query.type" placeholder="全部" clearable style="width:150px" @change="load(1)">
@@ -21,6 +20,8 @@
         </el-select>
       </div>
       <el-button @click="load(1)">刷新</el-button>
+      <el-button type="primary" @click="searchStudent"><QtIcon name="search" :size="13" />&nbsp;查询学生</el-button>
+      <el-button @click="openAccommodationHistory"><QtIcon name="history" :size="13" />&nbsp;查询记录</el-button>
       <el-button @click="onExport"><QtIcon name="download" :size="13" />&nbsp;导出申请</el-button>
     </div>
 
@@ -94,6 +95,7 @@
 
     <!-- 学生住宿详情 / 办理弹窗（办理复用完整表单） -->
     <AccommodationDialogs ref="accDialogs" @saved="onSaved" />
+    <AccommodationHistoryDialog ref="accommodationHistoryRef" />
   </div>
 </template>
 
@@ -104,6 +106,7 @@ import { useAuthStore } from '../stores/auth';
 import { accommodationRequestApi } from '../api/accommodationRequest';
 import QtIcon from '../components/QtIcon.vue';
 import AccommodationDialogs from '../components/AccommodationDialogs.vue';
+import AccommodationHistoryDialog from '../components/AccommodationHistoryDialog.vue';
 
 const auth = useAuthStore();
 // 与后端 User::canSeeFullHistory() 一致：管理员、主管看全部（含已办理）；工作人员、内保只看待办理
@@ -136,6 +139,11 @@ const studentKeyword = ref('');
 const studentDialog = reactive({ visible: false });
 const studentHits = ref([]);
 const accDialogs = ref();
+// 查询记录 = 住宿历史流水（与房源管理「住宿历史」同款，共用组件）
+const accommodationHistoryRef = ref();
+function openAccommodationHistory() {
+    accommodationHistoryRef.value?.open();
+}
 
 async function searchStudent() {
     const kw = studentKeyword.value.trim();
