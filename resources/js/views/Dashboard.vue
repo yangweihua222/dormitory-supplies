@@ -116,7 +116,7 @@
             <div class="todo-stat-label">待完成</div>
           </div>
           <div class="todo-stat">
-            <div class="todo-stat-num">{{ todos.done || 0 }}</div>
+            <div class="todo-stat-num">{{ todos.done_today || 0 }}</div>
             <div class="todo-stat-label">已完成</div>
           </div>
         </div>

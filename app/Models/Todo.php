@@ -81,6 +81,10 @@ class Todo extends Model
         $rateBase = $done->count() + $pending->count();
         $rate = $rateBase > 0 ? round($done->count() / $rateBase * 100) : 0;
 
+        // 工作台「已完成」统计口径（2026-12-31 用户拍板）：只统计当日（completed_at=今天）完成的待办，
+        // 可见范围与待办流一致；done 字段保留历史累计口径用于向后兼容。
+        $doneToday = $done->filter(fn ($t) => $t->completed_at && $t->completed_at->isToday())->count();
+
         return [
             'list' => $list->map(fn ($t) => [
                 'id' => $t->id,
@@ -100,6 +104,7 @@ class Todo extends Model
             ])->all(),
             'pending' => $pending->count(),
             'done' => $done->count(),
+            'done_today' => $doneToday,
             'total' => $total,
             'rate' => $rate,
             'page' => $page,

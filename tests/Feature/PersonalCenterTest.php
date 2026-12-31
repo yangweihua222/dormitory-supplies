@@ -406,12 +406,16 @@ class PersonalCenterTest extends TestCase
         $done = Todo::create(['type' => TodoType::REPAIR, 'title' => '已完成乙', 'status' => TodoStatus::COMPLETED,
             'completed_at' => now(), 'source_type' => Repair::class, 'source_id' => 2, 'created_by' => $me->id]);
         TodoAssignee::create(['todo_id' => $done->id, 'user_id' => $me->id, 'completed_at' => now()]);
+        $doneYesterday = Todo::create(['type' => TodoType::REPAIR, 'title' => '昨日已完成丙', 'status' => TodoStatus::COMPLETED,
+            'completed_at' => now()->subDay(), 'source_type' => Repair::class, 'source_id' => 3, 'created_by' => $me->id]);
+        TodoAssignee::create(['todo_id' => $doneYesterday->id, 'user_id' => $me->id, 'completed_at' => now()->subDay()]);
 
         $res = $this->actingAs($me)->getJson('/api/todos')->assertOk()->assertJsonPath('code', 0);
         $this->assertSame([$pending->id], collect($res->json('data.list'))->pluck('id')->all());
         $this->assertSame(1, $res->json('data.pending'));
         $this->assertSame(1, $res->json('data.total'));
-        $this->assertSame(1, $res->json('data.done'), 'done 字段保留兼容但不进列表');
+        $this->assertSame(2, $res->json('data.done'), 'done 字段保留历史累计口径但不进列表');
+        $this->assertSame(1, $res->json('data.done_today'), 'done_today 只统计当日完成的待办');
     }
 
     /** 当日工作汇总只收「点击完成」的待办：房卡归还 / 来访离开按待办完成进入，登记类记录不再直接进入 */
