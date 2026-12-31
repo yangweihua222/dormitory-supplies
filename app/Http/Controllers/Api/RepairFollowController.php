@@ -77,9 +77,9 @@ class RepairFollowController extends Controller
     /** DELETE /api/repair-follows/{repairFollow} 删除（2026-12-31：仅填报人本人或管理员/主管） */
     public function destroy(Request $request, RepairFollow $repairFollow): JsonResponse
     {
-        $user = $request->user();
-        if (! $user->canSeeFullHistory() && (int) $repairFollow->reporter_id !== (int) $user->id) {
-            return $this->fail(1002, '只能删除自己填报的跟修记录');
+        // 2026-12-31：删除仅管理员/主管（工作人员不展示删除按钮）
+        if (! $request->user()->canSeeFullHistory()) {
+            return $this->fail(1002, '仅管理员/主管可删除跟修记录');
         }
         $repairFollow->delete();
 

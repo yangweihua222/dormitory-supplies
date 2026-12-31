@@ -8,7 +8,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/** 报修/跟修编辑删除权限（2026-12-31）：填报人本人可改自己的；管理员/主管可改任何人的；跟修人仅可改维修情况 */
+/** 报修/跟修权限（2026-12-31）：填报人本人可编辑自己的；管理员/主管可编辑任何人的且独占删除；跟修人仅可改维修情况 */
 class RepairEditPermissionTest extends TestCase
 {
     use RefreshDatabase;
@@ -37,24 +37,28 @@ class RepairEditPermissionTest extends TestCase
         ];
     }
 
-    public function test_repair_reporter_can_edit_and_delete_own_only(): void
+    public function test_repair_reporter_can_edit_own_but_cannot_delete(): void
     {
         $reporter = $this->staffWithMenu('repair', 'follow-work');
         $other = $this->staffWithMenu('repair', 'follow-work');
         $mine = $this->makeRepair($reporter->id);
         $others = $this->makeRepair($other->id);
 
-        // 填报人本人：可编辑、可删除自己的
+        // 填报人本人：可编辑自己的
         $this->actingAs($reporter)->putJson("/api/repairs/{$mine->id}", $this->fullEditPayload())
             ->assertOk()->assertJsonPath('code', 0)->assertJsonPath('data.location', '房间号：302');
-        $this->actingAs($reporter)->deleteJson("/api/repairs/{$mine->id}")
-            ->assertOk()->assertJsonPath('code', 0);
 
-        // 其他人：编辑/删除别人的都被拒
+        // 删除仅管理员/主管：填报人删除自己的也被拒（工作人员不展示删除按钮）
+        $this->actingAs($reporter)->deleteJson("/api/repairs/{$mine->id}")
+            ->assertOk()->assertJsonPath('code', 1002)
+            ->assertJsonPath('message', '仅管理员/主管可删除报修记录');
+
+        // 其他人：编辑别人的被拒
         $this->actingAs($reporter)->putJson("/api/repairs/{$others->id}", $this->fullEditPayload())
             ->assertOk()->assertJsonPath('code', 1002);
         $this->actingAs($reporter)->deleteJson("/api/repairs/{$others->id}")
             ->assertOk()->assertJsonPath('code', 1002);
+        $this->assertNotSoftDeleted('repairs', ['id' => $mine->id]);
     }
 
     public function test_repair_supervisor_and_admin_can_edit_and_delete_any(): void
@@ -92,7 +96,7 @@ class RepairEditPermissionTest extends TestCase
             ->assertOk()->assertJsonPath('code', 1002);
     }
 
-    public function test_repair_follow_reporter_can_edit_and_delete_own_only(): void
+    public function test_repair_follow_reporter_can_edit_own_but_cannot_delete(): void
     {
         $reporter = $this->staffWithMenu('repair-follow');
         $other = $this->staffWithMenu('repair-follow');
@@ -100,19 +104,20 @@ class RepairEditPermissionTest extends TestCase
         $mine = RepairFollow::create(['type' => 'pole', 'status' => 'pending', 'reporter_id' => $reporter->id, 'check_at' => now()]);
         $others = RepairFollow::create(['type' => 'pole', 'status' => 'pending', 'reporter_id' => $other->id, 'check_at' => now()]);
 
-        // 填报人本人：可编辑、可删除
+        // 填报人本人：可编辑自己的
         $this->actingAs($reporter)->putJson("/api/repair-follows/{$mine->id}", [
             'type' => 'pole', 'maintain_content' => '改内容', 'status' => 'done',
         ])->assertOk()->assertJsonPath('code', 0)->assertJsonPath('data.maintain_content', '改内容');
-        $this->actingAs($reporter)->deleteJson("/api/repair-follows/{$mine->id}")
-            ->assertOk()->assertJsonPath('code', 0);
 
-        // 其他人：编辑/删除别人的都被拒
+        // 删除仅管理员/主管：填报人删除自己的也被拒
+        $this->actingAs($reporter)->deleteJson("/api/repair-follows/{$mine->id}")
+            ->assertOk()->assertJsonPath('code', 1002)
+            ->assertJsonPath('message', '仅管理员/主管可删除跟修记录');
+
+        // 其他人：编辑别人的被拒
         $this->actingAs($reporter)->putJson("/api/repair-follows/{$others->id}", [
             'type' => 'pole', 'maintain_content' => '越权改', 'status' => 'done',
         ])->assertOk()->assertJsonPath('code', 1002);
-        $this->actingAs($reporter)->deleteJson("/api/repair-follows/{$others->id}")
-            ->assertOk()->assertJsonPath('code', 1002);
         $this->assertNotSame('越权改', $others->fresh()->maintain_content);
 
         // 主管：可编辑/删除任何人的
@@ -121,5 +126,6 @@ class RepairEditPermissionTest extends TestCase
         ])->assertOk()->assertJsonPath('code', 0);
         $this->actingAs($supervisor)->deleteJson("/api/repair-follows/{$others->id}")
             ->assertOk()->assertJsonPath('code', 0);
+        $this->assertSoftDeleted('repair_follows', ['id' => $others->id]);
     }
 }

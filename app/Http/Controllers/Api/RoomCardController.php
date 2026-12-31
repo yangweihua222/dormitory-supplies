@@ -185,9 +185,12 @@ class RoomCardController extends Controller
         return $this->ok($this->toRow($roomCard->refresh()), '已保存');
     }
 
-    /** DELETE /api/room-cards/{roomCard} */
-    public function destroy(RoomCard $roomCard): JsonResponse
+    /** DELETE /api/room-cards/{roomCard} 删除（2026-12-31：仅管理员/主管；工作人员不展示删除按钮） */
+    public function destroy(Request $request, RoomCard $roomCard): JsonResponse
     {
+        if (! $request->user()->canSeeFullHistory()) {
+            return $this->fail(1002, '仅管理员/主管可删除房卡记录');
+        }
         DB::transaction(function () use ($roomCard) {
             // 撤销该房卡记录未完成的归还提醒
             Todo::where('type', TodoType::CARD_RETURN)

@@ -71,7 +71,7 @@
           <template #default="{ row }">
             <div class="row-actions">
               <a v-if="canManage(row) || isFollowerOf(row)" class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> {{ canManage(row) ? '编辑' : '维修情况' }}</a>
-              <a v-if="canManage(row)" class="qt-link danger" @click="onDelete(row)">
+              <a v-if="isManager" class="qt-link danger" @click="onDelete(row)">
                 <QtIcon name="trash" :size="13" /> 删除
               </a>
             </div>
@@ -207,7 +207,7 @@ const restrictTip = computed(() => {
     return '';
 });
 
-/** 编辑/删除权限（2026-12-31）：管理员/主管任意条；普通人员仅本人填报的记录 */
+/** 编辑权限（2026-12-31）：管理员/主管任意条；普通人员仅本人填报的记录。删除仅管理员/主管（工作人员无删除按钮） */
 const isManager = computed(() => ['admin', 'supervisor'].includes(auth.user?.identity));
 function canManage(row) {
     return isManager.value || (!!auth.user?.id && Number(row.reporter_id) === Number(auth.user.id));

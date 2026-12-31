@@ -48,7 +48,7 @@
             <template #default="{ row }">
               <div class="row-actions">
                 <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-                <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+                <a v-if="isManager" class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
               </div>
             </template>
           </el-table-column>
@@ -93,7 +93,7 @@
             <template #default="{ row }">
               <div class="row-actions">
                 <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-                <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+                <a v-if="isManager" class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
               </div>
             </template>
           </el-table-column>
@@ -227,6 +227,11 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { roomCardApi } from '../api/roomCard';
 import { roomApi } from '../api/room';
 import QtIcon from '../components/QtIcon.vue';
+import { useAuthStore } from '../stores/auth';
+
+const auth = useAuthStore();
+/** 删除仅管理员/主管（工作人员不展示删除按钮，2026-12-31） */
+const isManager = computed(() => ['admin', 'supervisor'].includes(auth.user?.identity));
 
 const activeTab = ref('borrow');
 /** 弹窗内 tab（原型 FORMS.card：借用/代售/退宿 在弹窗里切换） */

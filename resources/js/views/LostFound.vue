@@ -73,7 +73,7 @@
             <div class="row-actions">
               <a class="qt-link" @click="openDetail(row)"><QtIcon name="eye" :size="13" /> 详情</a>
               <a class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-              <a class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+              <a v-if="isManager" class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
             </div>
           </template>
         </el-table-column>
@@ -183,6 +183,11 @@ import dayjs from 'dayjs';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import QtIcon from '../components/QtIcon.vue';
 import { lostFoundApi } from '../api/lostFound';
+import { useAuthStore } from '../stores/auth';
+
+const auth = useAuthStore();
+/** 删除仅管理员/主管（工作人员不展示删除按钮，2026-12-31） */
+const isManager = computed(() => ['admin', 'supervisor'].includes(auth.user?.identity));
 
 const types = ref([]);
 const categories = ref([]);

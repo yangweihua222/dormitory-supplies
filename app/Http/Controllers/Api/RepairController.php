@@ -154,12 +154,11 @@ class RepairController extends Controller
         return $this->ok($this->toRow($repair->refresh()), '已保存');
     }
 
-    /** DELETE /api/repairs/{repair} 删除（2026-12-31：仅填报人本人或管理员/主管） */
+    /** DELETE /api/repairs/{repair} 删除（2026-12-31：仅管理员/主管；工作人员不展示删除按钮） */
     public function destroy(Request $request, Repair $repair): JsonResponse
     {
-        $user = $request->user();
-        if (! $user->canSeeFullHistory() && (int) $repair->reporter_id !== (int) $user->id) {
-            return $this->fail(1002, '只能删除自己填报的报修记录');
+        if (! $request->user()->canSeeFullHistory()) {
+            return $this->fail(1002, '仅管理员/主管可删除报修记录');
         }
 
         DB::transaction(function () use ($repair) {

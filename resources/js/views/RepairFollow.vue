@@ -61,7 +61,7 @@
             <div class="row-actions">
               <a class="qt-link" @click="openDetail(row)"><QtIcon name="eye" :size="13" /> 详情</a>
               <a v-if="canManage(row)" class="qt-link" @click="openEdit(row)"><QtIcon name="edit" :size="13" /> 编辑</a>
-              <a v-if="canManage(row)" class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
+              <a v-if="isManager" class="qt-link danger" @click="onDelete(row)"><QtIcon name="trash" :size="13" /> 删除</a>
             </div>
           </template>
         </el-table-column>
@@ -182,10 +182,10 @@ function formatTime(v) { return v ? dayjs(v).format('YYYY-MM-DD HH:mm:ss') : '�
 function yesNoLabel(v) { return v === 'yes' ? '是' : (v === 'no' ? '否' : '—'); }
 const activeTypeLabel = computed(() => types.value.find((t) => t.value === activeTab.value)?.label || '');
 
-/** 编辑/删除权限（2026-12-31）：管理员/主管任意条；普通人员仅本人填报的记录 */
+/** 编辑权限（2026-12-31）：管理员/主管任意条；普通人员仅本人填报的记录。删除仅管理员/主管（工作人员无删除按钮） */
+const isManager = computed(() => ['admin', 'supervisor'].includes(auth.user?.identity));
 function canManage(row) {
-    if (['admin', 'supervisor'].includes(auth.user?.identity)) return true;
-    return !!auth.user?.id && Number(row.reporter_id) === Number(auth.user.id);
+    return isManager.value || (!!auth.user?.id && Number(row.reporter_id) === Number(auth.user.id));
 }
 
 async function load(page = 1) {

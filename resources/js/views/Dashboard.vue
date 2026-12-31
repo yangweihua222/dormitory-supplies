@@ -790,11 +790,10 @@ onUnmounted(() => {
 }
 .today-row:last-child { border-bottom: 0; }
 .recent-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
-/* 已读/未读区分：未读=蓝点+标题加粗，已读=灰点+标题置灰（点击详情即已读） */
+/* 已读/未读区分：未读=蓝点（标题保持常规字重），已读=灰点+标题置灰（点击详情即已读） */
 .recent-dot.is-unread { background: var(--primary); }
 .recent-dot.is-read { background: var(--border, #c0c4cc); }
-.today-row.is-unread .today-row-title { font-weight: 600; }
-.today-row.is-read .today-row-title { color: var(--text-muted); font-weight: 400; }
+.today-row.is-read .today-row-title { color: var(--text-muted); }
 .today-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .today-row-time { flex-shrink: 0; font-size: 11px; }
 .today-row-click { cursor: pointer; transition: background .15s; }
