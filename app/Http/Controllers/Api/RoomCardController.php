@@ -34,6 +34,11 @@ class RoomCardController extends Controller
         // 时间维度数据权限：工作人员/内保仅看当日，管理员/主管看全部历史
         if (! $request->user()->canSeeFullHistory()) {
             $query->where('happened_at', '>=', now()->toDateString());
+
+            // 工作人员不展示已还的借用记录（2026-12-31）；代售无交回概念，不过滤
+            if ($request->input('type', 'borrow') === 'borrow') {
+                $query->where(fn ($q) => $q->whereNull('is_returned')->orWhere('is_returned', false));
+            }
         }
 
         if ($roomNo = trim((string) $request->input('room_no', ''))) {

@@ -9,7 +9,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/** 工作人员不展示已完成的报修/跟修记录；主管/管理员可见（2026-12-31 口径） */
+/** 工作人员不展示已完成的报修/跟修记录、已还的借用记录；主管/管理员可见（2026-12-31 口径） */
 class RepairStaffVisibilityTest extends TestCase
 {
     use RefreshDatabase;
@@ -30,6 +30,29 @@ class RepairStaffVisibilityTest extends TestCase
         $admin->menus()->syncWithoutDetaching([$menu->id]);
 
         return $admin->refresh();
+    }
+
+    public function test_staff_list_hides_returned_borrow_cards(): void
+    {
+        $staff = $this->staffWithMenu('card');
+        $admin = $this->adminWithMenu('card');
+
+        $returned = \App\Models\RoomCard::create(['type' => 'borrow', 'happened_at' => today(), 'quantity' => 1, 'is_returned' => true, 'created_by' => $admin->id]);
+        $unreturned = \App\Models\RoomCard::create(['type' => 'borrow', 'happened_at' => today(), 'quantity' => 1, 'is_returned' => false, 'created_by' => $admin->id]);
+        $resell = \App\Models\RoomCard::create(['type' => 'resell', 'happened_at' => today(), 'quantity' => 1, 'created_by' => $admin->id]);
+
+        $ids = collect($this->actingAs($staff)->getJson('/api/room-cards?type=borrow')->json('data.list'))->pluck('id')->all();
+        $this->assertContains($unreturned->id, $ids);
+        $this->assertNotContains($returned->id, $ids, '工作人员借用列表不展示已还记录');
+
+        // 代售记录不受影响
+        $resellIds = collect($this->actingAs($staff)->getJson('/api/room-cards?type=resell')->json('data.list'))->pluck('id')->all();
+        $this->assertContains($resell->id, $resellIds);
+
+        // 管理员已还未还都可见
+        $adminIds = collect($this->actingAs($admin)->getJson('/api/room-cards?type=borrow')->json('data.list'))->pluck('id')->all();
+        $this->assertContains($returned->id, $adminIds, '管理员可见已还借用记录');
+        $this->assertContains($unreturned->id, $adminIds);
     }
 
     public function test_staff_list_and_export_hide_done_repairs(): void
