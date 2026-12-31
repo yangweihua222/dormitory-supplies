@@ -223,6 +223,7 @@ async function onApprove(row) {
     const res = await leaveApi.approve(row.id);
     ElMessage.success(res.message || '已同意');
     load(query.page);
+    auth.refreshPendingCounts(); // 待审批数变化，刷新侧边栏请假角标
 }
 
 async function onReject(row) {
@@ -230,6 +231,7 @@ async function onReject(row) {
     const res = await leaveApi.reject(row.id);
     ElMessage.success(res.message || '已拒绝');
     load(query.page);
+    auth.refreshPendingCounts();
 }
 
 async function onDelete(row) {
@@ -237,6 +239,7 @@ async function onDelete(row) {
     await leaveApi.destroy(row.id);
     ElMessage.success('已删除');
     load(query.page);
+    auth.refreshPendingCounts();
 }
 
 onMounted(async () => {

@@ -166,7 +166,7 @@ const visibleMenu = computed(() =>
 /** 当前激活菜单 key（/users → user；/m/:key → key） */
 const activeKey = computed(() => route.meta.menu || route.params.key || '');
 
-/** 菜单项角标数：仅住宿办理/房卡借售/设施报修挂未完成待办数（来自 /api/me，全局共享） */
+/** 菜单项角标数：住宿办理/房卡借售/设施报修/请假列表（仅主管管理员）挂待办数（来自 /api/me，全局共享） */
 function badgeOf(key) {
     return Number(auth.pendingCounts?.[key] || 0);
 }

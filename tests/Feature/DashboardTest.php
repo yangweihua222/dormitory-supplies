@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\TodoStatus;
 use App\Enums\TodoType;
 use App\Models\Accommodation;
+use App\Models\Leave;
 use App\Models\Menu;
 use App\Models\Schedule;
 use App\Models\Todo;
@@ -236,6 +237,39 @@ class DashboardTest extends TestCase
             ->assertJsonPath('data.pending_counts.accommodation', 1)
             ->assertJsonPath('data.pending_counts.card', 1)
             ->assertJsonPath('data.pending_counts.repair', 1);
+    }
+
+    /** 请假列表红点：待审批单数挂主管/管理员角标，工作人员恒为 0（2026-12-31） */
+    public function test_leave_badge_counts_pending_requests_for_admin_and_supervisor_only(): void
+    {
+        $staff = $this->grantMenus($this->staffUser(), 'leave');
+        $supervisor = $this->grantMenus(User::factory()->supervisor()->create(), 'leave');
+        $admin = $this->adminUser();
+        $applicant = User::factory()->create();
+
+        $makeLeave = fn (string $status) => Leave::create([
+            'user_id' => $applicant->id,
+            'applied_at' => now(),
+            'type' => 'personal',
+            'reason' => '家中有事',
+            'start_date' => '2026-12-10',
+            'end_date' => '2026-12-11',
+            'approve_status' => $status,
+        ]);
+        $makeLeave('pending');
+        $makeLeave('pending');
+        $makeLeave('approved'); // 已审批不计入
+        $makeLeave('rejected'); // 已拒绝不计入
+
+        // 主管/管理员：红点=待审批申请单数
+        $this->actingAs($admin)->getJson('/api/me')->assertOk()
+            ->assertJsonPath('data.pending_counts.leave', 2);
+        $this->actingAs($supervisor)->getJson('/api/me')->assertOk()
+            ->assertJsonPath('data.pending_counts.leave', 2);
+
+        // 工作人员：不挂审批红点
+        $this->actingAs($staff)->getJson('/api/me')->assertOk()
+            ->assertJsonPath('data.pending_counts.leave', 0);
     }
 
     /** 首屏一次取足待办：/dashboard 支持 todo_size，避免前端二次拉 /todos 造成瀑布延迟 */

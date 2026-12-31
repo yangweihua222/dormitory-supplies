@@ -383,7 +383,11 @@ async function loadDashboard(size) {
         const res = await http.get('/dashboard', { params: { todo_size: size } });
         if (res.code === 0) {
             dashboard.value = res.data;
-            auth.pendingCounts = Object.fromEntries((res.data.quick_entries || []).map((entry) => [entry.key, entry.pending_count || 0]));
+            // 快捷入口只带部分模块角标，合并而非整体覆盖，保留 /api/me 下发的其他角标（如请假列表）
+            auth.pendingCounts = {
+                ...auth.pendingCounts,
+                ...Object.fromEntries((res.data.quick_entries || []).map((entry) => [entry.key, entry.pending_count || 0])),
+            };
             if (!dashboard.value.todos.page) dashboard.value.todos.page = 1;
             if (!dashboard.value.todos.pages) dashboard.value.todos.pages = 1;
         }
