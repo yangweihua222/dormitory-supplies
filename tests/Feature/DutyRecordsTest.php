@@ -60,9 +60,12 @@ class DutyRecordsTest extends TestCase
             'record_date' => '2026-12-09', 'type' => 'emergency', 'description' => '消防演练',
             'is_reported' => true, 'handling' => '已完成', 'images' => [$name],
         ])->assertOk()->assertJsonPath('data.type_label', '应急处置')->assertJsonPath('data.is_reported_label', '是')
+            // 填写人=创建人：系统按当前登录人自动录入，客户端传值无效
+            ->assertJsonPath('data.creator_name', $user->username)
             ->assertJsonCount(1, 'data.images')->json('data.id');
 
-        $this->actingAs($user)->getJson('/api/work-records?type=emergency')->assertOk()->assertJsonPath('data.total', 1);
+        $this->actingAs($user)->getJson('/api/work-records?type=emergency')->assertOk()->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.list.0.creator_name', $user->username);
         $this->actingAs($user)->getJson('/api/work-records?type=inspection')->assertOk()->assertJsonPath('data.total', 0);
         $this->actingAs($user)->getJson('/api/work-records/export')->assertOk()
             ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

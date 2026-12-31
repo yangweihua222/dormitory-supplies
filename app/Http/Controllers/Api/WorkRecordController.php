@@ -19,7 +19,7 @@ class WorkRecordController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = WorkRecord::with('attachments');
+        $query = WorkRecord::with(['attachments', 'creator:id,username']);
         $this->applyFilters($query, $request);
         $paginator = $query->orderByDesc('record_date')->orderByDesc('id')
             ->paginate((int) $request->input('pageSize', 10));
@@ -35,14 +35,14 @@ class WorkRecordController extends Controller
 
     public function export(Request $request)
     {
-        $query = WorkRecord::with('attachments');
+        $query = WorkRecord::with(['attachments', 'creator:id,username']);
         $this->applyFilters($query, $request);
         $rows = $query->orderByDesc('record_date')->orderByDesc('id')->get()->map(fn ($r) => [
-            $r->record_date?->format('Y-m-d'), $r->type->label(), $r->description,
+            $r->record_date?->format('Y-m-d'), $r->creator?->username, $r->type->label(), $r->description,
             $r->attachments->pluck('original_name')->implode('、'), $r->is_reported ? '是' : '否', $r->handling,
         ])->all();
 
-        return $this->xlsxDownload('工作日志导出', ['日期', '类型', '事件描述', '图片', '是否上报', '处置情况'], $rows);
+        return $this->xlsxDownload('工作日志导出', ['日期', '填写人', '类型', '事件描述', '图片', '是否上报', '处置情况'], $rows);
     }
 
     public function store(Request $request): JsonResponse
@@ -164,6 +164,8 @@ class WorkRecordController extends Controller
         return $record->toArray() + [
             'type_label' => $record->type->label(), 'images' => $images,
             'is_reported_label' => $record->is_reported ? '是' : '否',
+            // 填写人=创建人，系统按当前登录人自动录入，前端表单不展示
+            'creator_name' => $record->creator?->username,
         ];
     }
 }

@@ -41,6 +41,7 @@
         </template>
         <template v-else>
           <el-table-column prop="record_date" label="日期" width="120" />
+          <el-table-column prop="creator_name" label="填写人" width="100" show-overflow-tooltip />
           <el-table-column label="类型" width="120"><template #default="{ row }"><el-tag disable-transitions>{{ row.type_label }}</el-tag></template></el-table-column>
           <el-table-column prop="description" label="事件描述" min-width="240" show-overflow-tooltip />
           <el-table-column label="图片" width="190">
