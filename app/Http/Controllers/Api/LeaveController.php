@@ -47,7 +47,9 @@ class LeaveController extends Controller
         }
 
         if ($status = $request->input('status')) {
-            $query->where('approve_status', $status);
+            // 支持逗号分隔多状态（前端「已审批」tab = approved,rejected）
+            $values = collect(explode(',', (string) $status))->map(fn ($s) => trim($s))->filter()->unique()->values();
+            $query->whereIn('approve_status', $values->map(fn ($s) => ApproveStatus::from($s))->all());
         }
 
         if ($type = $request->input('type')) {
@@ -105,7 +107,9 @@ class LeaveController extends Controller
             $query->whereHas('user', fn ($q) => $q->where('username', 'like', "%{$kw}%"));
         }
         if ($status = $request->input('status')) {
-            $query->where('approve_status', $status);
+            // 与列表同口径：支持逗号分隔多状态
+            $values = collect(explode(',', (string) $status))->map(fn ($s) => trim($s))->filter()->unique()->values();
+            $query->whereIn('approve_status', $values->map(fn ($s) => ApproveStatus::from($s))->all());
         }
         if ($type = $request->input('type')) {
             $query->where('type', $type);

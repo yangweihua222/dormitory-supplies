@@ -1,5 +1,11 @@
 <template>
   <div class="qt-page">
+    <!-- 审批状态 tab：待审批 / 已审批（已审批=同意+拒绝） -->
+    <el-tabs v-model="query.tab" class="lv-tabs" @tab-change="onTabChange">
+      <el-tab-pane label="待审批" name="pending" />
+      <el-tab-pane label="已审批" name="approved" />
+    </el-tabs>
+
     <!-- 筛选条（原型：请假人 + 状态 + 申请时间 + 查询 + 申请请假） -->
     <div class="qt-filter-bar">
       <!-- 请假人筛选：工作人员的数据范围固定为本人，筛选无意义，不对其显示 -->
@@ -9,10 +15,11 @@
           <el-option v-for="u in users" :key="u.id" :label="u.username" :value="u.id" />
         </el-select>
       </div>
-      <div class="qt-filter">
+      <!-- 状态筛选：仅在「已审批」tab 下展示（细分同意/拒绝），待审批 tab 全是待审批无需再筛 -->
+      <div v-if="query.tab === 'approved'" class="qt-filter">
         <span class="qt-filter-label">状态</span>
         <el-select v-model="query.status" placeholder="全部" clearable style="width:130px">
-          <el-option v-for="s in statuses" :key="s.value" :label="s.label" :value="s.value" />
+          <el-option v-for="s in approvedStatuses" :key="s.value" :label="s.label" :value="s.value" />
         </el-select>
       </div>
       <div class="qt-filter">
@@ -135,7 +142,13 @@ const total = ref(0);
 const loading = ref(false);
 const users = ref([]);
 const statuses = ref([]);
-const query = reactive({ user_id: '', status: '', applied_date: '', page: 1, pageSize: 10 });
+const query = reactive({ tab: 'pending', user_id: '', status: '', applied_date: '', page: 1, pageSize: 10 });
+// 「已审批」tab 的状态下拉只给同意/拒绝（待审批由 tab 本身表达）
+const approvedStatuses = computed(() => statuses.value.filter((s) => s.value !== 'pending'));
+// tab 决定状态过滤：待审批=pending；已审批=同意+拒绝（可再被状态下拉细分）
+const statusParam = computed(() => query.tab === 'pending'
+    ? 'pending'
+    : (query.status || 'approved,rejected'));
 
 async function load(page = 1) {
     query.page = page;
@@ -145,7 +158,7 @@ async function load(page = 1) {
             page: query.page,
             pageSize: query.pageSize,
             user_id: (!isStaff.value && query.user_id) || undefined,
-            status: query.status || undefined,
+            status: statusParam.value,
             applied_date: query.applied_date || undefined,
         });
         rows.value = res.data.list || [];
@@ -153,6 +166,11 @@ async function load(page = 1) {
     } finally {
         loading.value = false;
     }
+}
+
+function onTabChange() {
+    query.status = '';
+    load(1);
 }
 
 function search() {
@@ -163,7 +181,7 @@ async function onExport() {
     try {
         const res = await leaveApi.export({
             user_id: (!isStaff.value && query.user_id) || undefined,
-            status: query.status || undefined,
+            status: statusParam.value,
             applied_date: query.applied_date || undefined,
         });
         const blob = new Blob([res], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -235,6 +253,9 @@ onActivated(() => {
 </script>
 
 <style scoped>
+.lv-tabs { margin-bottom: 4px; }
+.lv-tabs :deep(.el-tabs__header) { margin-bottom: 0; }
+
 .lv-thumb {
     width: 34px;
     height: 34px;

@@ -211,6 +211,11 @@ class LeaveCoverageTest extends TestCase
 
         $this->actingAs($this->admin)->getJson('/api/leaves?status=approved')
             ->assertOk()->assertJsonPath('data.total', 1);
+        // 多状态过滤（请假列表「已审批」tab）：approved+rejected 合查，pending 不混入
+        $this->actingAs($this->admin)->getJson('/api/leaves?status=approved,rejected')
+            ->assertOk()->assertJsonPath('data.total', 1);
+        $this->actingAs($this->admin)->getJson('/api/leaves?status=pending,approved')
+            ->assertOk()->assertJsonPath('data.total', 2);
         $this->actingAs($this->admin)->getJson('/api/leaves?type=personal')
             ->assertOk()->assertJsonPath('data.total', 1);
         $this->actingAs($this->admin)->getJson('/api/leaves?keyword='.$this->staffB->username)

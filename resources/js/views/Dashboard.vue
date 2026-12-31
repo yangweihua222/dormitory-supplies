@@ -51,18 +51,6 @@
               <span class="qt-tag" :class="statusTagClass">{{ signStatus }}</span>
             </div>
           </div>
-          <div class="meta-item">
-            <div class="meta-label muted">我的班次</div>
-            <div class="meta-value">{{ dashboard.sign_info?.shift_name || '—' }}</div>
-          </div>
-          <div class="meta-item">
-            <div class="meta-label muted">计划签到</div>
-            <div class="meta-value">{{ dashboard.sign_info?.plan_check_in || '—' }}</div>
-          </div>
-          <div class="meta-item">
-            <div class="meta-label muted">计划签退</div>
-            <div class="meta-value">{{ dashboard.sign_info?.plan_check_out || '—' }}</div>
-          </div>
         </div>
 
         <div v-if="signStatus === '已签到' || signStatus === '已签退'" class="sign-actual">
