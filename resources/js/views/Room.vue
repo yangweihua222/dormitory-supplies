@@ -655,8 +655,8 @@ onMounted(async () => {
 let _qtActivated = false;
 onActivated(() => {
     if (!_qtActivated) { _qtActivated = true; return; }
-    loadGrid();
-    // 详情弹窗若还开着（切去其他页办理后切回），静默重拉最新状态
+    // refreshBeds 内部：床位窗若还开着（切去住宿办理办完后切回）则重拉最新床位状态，并刷新网格
+    refreshBeds();
     accDialogs.value?.refreshDetail();
 });
 </script>
