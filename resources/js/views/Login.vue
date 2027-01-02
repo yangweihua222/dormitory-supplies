@@ -1,7 +1,7 @@
 <template>
   <div class="login-page">
     <div class="login-card">
-      <h1 class="login-title">前台管理系统</h1>
+      <h1 class="login-title">国际学院公寓管理服务系统</h1>
 
       <form class="login-form" @submit.prevent="submit">
         <div class="form-item">
@@ -34,7 +34,7 @@
         </button>
       </form>
 
-      <div class="login-footer">© 2026 前台管理系统 版权所有</div>
+      <div class="login-footer">© 2026 国际学院公寓管理服务系统 版权所有</div>
     </div>
 
     <div class="modal-mask" :class="{ show: forgetVisible }" @click.self="forgetVisible = false">
@@ -107,7 +107,7 @@ async function submit() {
   padding: 40px 50px 30px;
   box-shadow: 0 20px 50px rgba(0,0,0,.15);
 }
-.login-title { font-size: 26px; font-weight: 700; text-align: center; margin-bottom: 30px; }
+.login-title { font-size: 22px; font-weight: 700; text-align: center; margin-bottom: 30px; letter-spacing: 1px; }
 .login-form .form-item { display: flex; align-items: center; margin-bottom: 24px; }
 .login-form .label { display: block; flex-shrink: 0; margin-right: 12px; font-size: 13px; color: #333; letter-spacing: 2px; }
 .login-form .input-wrap {

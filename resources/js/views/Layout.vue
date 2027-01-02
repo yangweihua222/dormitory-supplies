@@ -3,7 +3,7 @@
     <aside class="qt-sidebar" :class="{ collapsed }">
       <div class="qt-sidebar-logo">
         <span style="font-size:17px;">🏠</span>
-        <span v-show="!collapsed">前台管理系统</span>
+        <span v-show="!collapsed" class="qt-logo-text">国际学院公寓管理服务系统</span>
       </div>
 
       <nav class="qt-sidebar-menu">

@@ -1,6 +1,6 @@
 <?php
 /**
- * 前台管理系统 —— 部署环境自检页
+ * 国际学院公寓管理服务系统 —— 部署环境自检页
  *
  * 用途：部署完成后访问 http://服务器地址/deploy-check.php ，逐项确认环境是否就绪。
  * 全部通过后请【立即删除本文件】（位于项目 public/deploy-check.php）。
@@ -114,7 +114,7 @@ $allPass = ! in_array(false, array_column($checks, 'pass'), true);
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>部署环境自检 - 前台管理系统</title>
+<title>部署环境自检 - 国际学院公寓管理服务系统</title>
 <style>
   body { font-family: "Microsoft YaHei", sans-serif; background:#f5f7fa; margin:0; padding:40px; }
   .box { max-width:820px; margin:0 auto; background:#fff; border-radius:8px; box-shadow:0 2px 12px rgba(0,0,0,.08); padding:32px; }
@@ -131,7 +131,7 @@ $allPass = ! in_array(false, array_column($checks, 'pass'), true);
 </head>
 <body>
 <div class="box">
-  <h1>前台管理系统 · 部署环境自检</h1>
+  <h1>国际学院公寓管理服务系统 · 部署环境自检</h1>
   <div class="summary <?= $allPass ? 'ok' : 'bad' ?>">
     <?= $allPass ? '✔ 全部检查通过，可以投入使用。' : '✘ 存在未通过项，请按下表提示处理后刷新本页。' ?>
   </div>
